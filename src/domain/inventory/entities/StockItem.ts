@@ -10,6 +10,8 @@ export type StockItemType =
 
 export type StockUnit = 'meter' | 'square_meter' | 'piece' | 'set' | 'kg' | 'box';
 
+export type StockItemMetadata = Record<string, string | number | null>;
+
 export type StockItem = {
   id: string;
   name: string;
@@ -20,6 +22,7 @@ export type StockItem = {
   purchasePrice: number | null;
   isActive: boolean;
   notes: string | null;
+  metadata: StockItemMetadata;
   createdAt: string;
   updatedAt: string;
   syncStatus: 'local' | 'pending' | 'synced' | 'conflict';

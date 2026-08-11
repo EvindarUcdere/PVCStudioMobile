@@ -1,4 +1,7 @@
 import {
+  ProfileCatalogItem,
+  ProfileVerificationStatus,
+  ProductionCuttingRule,
   ProductionProfileSystem,
   TechnicalValue,
   TechnicalValueStatus,
@@ -39,7 +42,24 @@ export type ProductionProfileFormValues = {
   fixedGlassDeductionRightMm: string;
   fixedGlassDeductionTopMm: string;
   fixedGlassDeductionBottomMm: string;
+  glazingBeadHorizontalDeductionMm: string;
+  glazingBeadVerticalDeductionMm: string;
+  steelFrameDeductionMm: string;
+  steelSashDeductionMm: string;
+  mullionDeductionMm: string;
+  transomDeductionMm: string;
+  cuttingWastePercent: string;
+  screwCountPerWindow: string;
   source: string;
+  verificationStatus: ProfileVerificationStatus;
+  sourceManufacturer: string;
+  sourceCatalogName: string;
+  sourcePublicationDate: string;
+  sourcePageNumber: string;
+  sourcePdfUrl: string;
+  sourceOfficialWebsite: string;
+  profileCatalog: ProfileCatalogItem[];
+  cuttingRules: ProductionCuttingRule[];
   note: string;
   markVerified: boolean;
 };
@@ -76,7 +96,24 @@ export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
   fixedGlassDeductionRightMm: '',
   fixedGlassDeductionTopMm: '',
   fixedGlassDeductionBottomMm: '',
+  glazingBeadHorizontalDeductionMm: '',
+  glazingBeadVerticalDeductionMm: '',
+  steelFrameDeductionMm: '',
+  steelSashDeductionMm: '',
+  mullionDeductionMm: '',
+  transomDeductionMm: '',
+  cuttingWastePercent: '',
+  screwCountPerWindow: '',
   source: '',
+  verificationStatus: 'draft',
+  sourceManufacturer: '',
+  sourceCatalogName: '',
+  sourcePublicationDate: '',
+  sourcePageNumber: '',
+  sourcePdfUrl: '',
+  sourceOfficialWebsite: '',
+  profileCatalog: [],
+  cuttingRules: [],
   note: '',
   markVerified: false,
 };
@@ -141,6 +178,18 @@ export function getCompletionSummary(values: ProductionProfileFormValues): Compl
       complete: isNonNegativeNumber(values.fixedGlassDeductionLeftMm),
     },
     {
+      label: 'Dogrulama durumu taslak',
+      complete: values.verificationStatus !== 'draft',
+    },
+    {
+      label: 'Kaynak uretici eksik',
+      complete: Boolean(values.sourceManufacturer.trim() || values.brand.trim()),
+    },
+    {
+      label: 'Katalog veya teknik foy adi eksik',
+      complete: Boolean(values.sourceCatalogName.trim() || values.source.trim()),
+    },
+    {
       label: 'Sabit cam sag dusum eksik',
       complete: isNonNegativeNumber(values.fixedGlassDeductionRightMm),
     },
@@ -197,21 +246,31 @@ export function toProductionProfileSystem(
   previous: ProductionProfileSystem | null,
   now: string,
 ): ProductionProfileSystem | null {
-  const stockLengthMm = parseDecimal(values.stockLengthMm);
+  const requestedVerified = values.markVerified && canVerifyProfileSystem(values).canVerify;
+  const parseRequiredTechnicalNumber = requestedVerified ? parseDecimal : parseDraftDecimal;
+  const stockLengthMm = parseRequiredTechnicalNumber(values.stockLengthMm);
   const horizontalAdjustment = toSignedAdjustment(values.horizontalFrameAdjustment);
   const verticalAdjustment = toSignedAdjustment(values.verticalFrameAdjustment);
-  const horizontalCutAngleDeg = parseDecimal(values.horizontalCutAngleDeg);
-  const verticalCutAngleDeg = parseDecimal(values.verticalCutAngleDeg);
-  const sawKerfMm = parseDecimal(values.sawKerfMm);
-  const startTrimMm = parseDecimal(values.startTrimMm);
-  const endTrimMm = parseDecimal(values.endTrimMm);
+  const horizontalCutAngleDeg = parseRequiredTechnicalNumber(values.horizontalCutAngleDeg);
+  const verticalCutAngleDeg = parseRequiredTechnicalNumber(values.verticalCutAngleDeg);
+  const sawKerfMm = parseRequiredTechnicalNumber(values.sawKerfMm);
+  const startTrimMm = parseRequiredTechnicalNumber(values.startTrimMm);
+  const endTrimMm = parseRequiredTechnicalNumber(values.endTrimMm);
   const weldingAllowanceMmPerEnd = shouldShowWeldingAllowance(values.weldingAllowanceMode)
-    ? parseDecimal(values.weldingAllowanceMmPerEnd)
+    ? parseRequiredTechnicalNumber(values.weldingAllowanceMmPerEnd)
     : 0;
-  const fixedGlassDeductionLeftMm = parseDecimal(values.fixedGlassDeductionLeftMm);
-  const fixedGlassDeductionRightMm = parseDecimal(values.fixedGlassDeductionRightMm);
-  const fixedGlassDeductionTopMm = parseDecimal(values.fixedGlassDeductionTopMm);
-  const fixedGlassDeductionBottomMm = parseDecimal(values.fixedGlassDeductionBottomMm);
+  const fixedGlassDeductionLeftMm = parseRequiredTechnicalNumber(values.fixedGlassDeductionLeftMm);
+  const fixedGlassDeductionRightMm = parseRequiredTechnicalNumber(values.fixedGlassDeductionRightMm);
+  const fixedGlassDeductionTopMm = parseRequiredTechnicalNumber(values.fixedGlassDeductionTopMm);
+  const fixedGlassDeductionBottomMm = parseRequiredTechnicalNumber(values.fixedGlassDeductionBottomMm);
+  const glazingBeadHorizontalDeductionMm = parseOptionalDecimal(values.glazingBeadHorizontalDeductionMm);
+  const glazingBeadVerticalDeductionMm = parseOptionalDecimal(values.glazingBeadVerticalDeductionMm);
+  const steelFrameDeductionMm = parseOptionalDecimal(values.steelFrameDeductionMm);
+  const steelSashDeductionMm = parseOptionalDecimal(values.steelSashDeductionMm);
+  const mullionDeductionMm = parseOptionalDecimal(values.mullionDeductionMm);
+  const transomDeductionMm = parseOptionalDecimal(values.transomDeductionMm);
+  const cuttingWastePercent = parseOptionalDecimal(values.cuttingWastePercent);
+  const screwCountPerWindow = parseOptionalDecimal(values.screwCountPerWindow);
 
   if (
     !values.displayName.trim() ||
@@ -232,6 +291,14 @@ export function toProductionProfileSystem(
     fixedGlassDeductionRightMm === null ||
     fixedGlassDeductionTopMm === null ||
     fixedGlassDeductionBottomMm === null ||
+    glazingBeadHorizontalDeductionMm === null ||
+    glazingBeadVerticalDeductionMm === null ||
+    steelFrameDeductionMm === null ||
+    steelSashDeductionMm === null ||
+    mullionDeductionMm === null ||
+    transomDeductionMm === null ||
+    cuttingWastePercent === null ||
+    screwCountPerWindow === null ||
     stockLengthMm < 0 ||
     horizontalCutAngleDeg < 0 ||
     verticalCutAngleDeg < 0 ||
@@ -242,14 +309,36 @@ export function toProductionProfileSystem(
     fixedGlassDeductionLeftMm < 0 ||
     fixedGlassDeductionRightMm < 0 ||
     fixedGlassDeductionTopMm < 0 ||
-    fixedGlassDeductionBottomMm < 0
+    fixedGlassDeductionBottomMm < 0 ||
+    isNegativeOptional(glazingBeadHorizontalDeductionMm) ||
+    isNegativeOptional(glazingBeadVerticalDeductionMm) ||
+    isNegativeOptional(steelFrameDeductionMm) ||
+    isNegativeOptional(steelSashDeductionMm) ||
+    isNegativeOptional(mullionDeductionMm) ||
+    isNegativeOptional(transomDeductionMm) ||
+    isNegativeOptional(cuttingWastePercent) ||
+    isNegativeOptional(screwCountPerWindow)
   ) {
     return null;
   }
 
-  const requestedVerified = values.markVerified && canVerifyProfileSystem(values).canVerify;
   const status: TechnicalValueStatus = requestedVerified ? 'VERIFIED' : 'DRAFT';
-  const source = values.source.trim();
+  const verificationStatus: ProfileVerificationStatus = requestedVerified ? values.verificationStatus : 'draft';
+  const sourceReference = {
+    manufacturer: optionalTrim(values.sourceManufacturer) ?? values.brand.trim(),
+    catalogName: optionalTrim(values.sourceCatalogName) ?? values.source.trim(),
+    ...(optionalTrim(values.sourcePublicationDate) ? { publicationDate: values.sourcePublicationDate.trim() } : {}),
+    ...(optionalTrim(values.sourcePageNumber) ? { pageNumber: values.sourcePageNumber.trim() } : {}),
+    ...(optionalTrim(values.sourcePdfUrl) ? { pdfUrl: values.sourcePdfUrl.trim() } : {}),
+    ...(optionalTrim(values.sourceOfficialWebsite) ? { officialWebsite: values.sourceOfficialWebsite.trim() } : {}),
+    ...(optionalTrim(values.note) ? { note: values.note.trim() } : {}),
+  };
+  const sourceReferences = sourceReference.catalogName ? [sourceReference] : [];
+  const source = sourceReferences[0]
+    ? `${sourceReferences[0].manufacturer} - ${sourceReferences[0].catalogName}${
+        sourceReferences[0].pageNumber ? ` s.${sourceReferences[0].pageNumber}` : ''
+      }`
+    : values.source.trim();
   const note = values.note.trim();
 
   return {
@@ -260,6 +349,9 @@ export function toProductionProfileSystem(
     seriesName: values.seriesName.trim(),
     version: values.version.trim(),
     status,
+    verificationStatus,
+    sourceReferences,
+    profileCatalog: values.profileCatalog,
     frameProfileCode: values.frameProfileCode.trim(),
     sashProfileCode: optionalTrim(values.sashProfileCode),
     mullionProfileCode: optionalTrim(values.mullionProfileCode),
@@ -310,7 +402,55 @@ export function toProductionProfileSystem(
         note,
         now,
       ),
+      ...(glazingBeadHorizontalDeductionMm !== undefined
+        ? {
+            glazingBeadHorizontalDeductionMm: createTechnicalValue(
+              glazingBeadHorizontalDeductionMm,
+              'MM',
+              status,
+              source,
+              note,
+              now,
+            ),
+          }
+        : {}),
+      ...(glazingBeadVerticalDeductionMm !== undefined
+        ? {
+            glazingBeadVerticalDeductionMm: createTechnicalValue(
+              glazingBeadVerticalDeductionMm,
+              'MM',
+              status,
+              source,
+              note,
+              now,
+            ),
+          }
+        : {}),
+      ...(steelFrameDeductionMm !== undefined
+        ? { steelFrameDeductionMm: createTechnicalValue(steelFrameDeductionMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(steelSashDeductionMm !== undefined
+        ? { steelSashDeductionMm: createTechnicalValue(steelSashDeductionMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(mullionDeductionMm !== undefined
+        ? { mullionDeductionMm: createTechnicalValue(mullionDeductionMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(transomDeductionMm !== undefined
+        ? { transomDeductionMm: createTechnicalValue(transomDeductionMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(cuttingWastePercent !== undefined
+        ? { cuttingWastePercent: createTechnicalValue(cuttingWastePercent, 'PERCENT', status, source, note, now) }
+        : {}),
+      ...(screwCountPerWindow !== undefined
+        ? { screwCountPerWindow: createTechnicalValue(screwCountPerWindow, 'PIECE', status, source, note, now) }
+        : {}),
     },
+    cuttingRules: values.cuttingRules.map((rule) => ({
+      ...rule,
+      label: rule.label.trim(),
+      quantity: Number.isFinite(rule.quantity) && rule.quantity > 0 ? rule.quantity : 1,
+      ...(rule.status === 'VERIFIED' ? { verifiedAt: rule.verifiedAt ?? now } : { verifiedAt: undefined }),
+    })),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
@@ -321,6 +461,7 @@ export function toProductionProfileFormValues(
 ): ProductionProfileFormValues {
   const technicalValues = profileSystem.technicalValues;
   const firstValue = technicalValues.stockLengthMm;
+  const firstSource = profileSystem.sourceReferences[0];
 
   return {
     displayName: profileSystem.displayName,
@@ -348,8 +489,25 @@ export function toProductionProfileFormValues(
     fixedGlassDeductionRightMm: optionalTechnicalValueToString(technicalValues.fixedGlassDeductionRightMm),
     fixedGlassDeductionTopMm: optionalTechnicalValueToString(technicalValues.fixedGlassDeductionTopMm),
     fixedGlassDeductionBottomMm: optionalTechnicalValueToString(technicalValues.fixedGlassDeductionBottomMm),
-    source: firstValue.source ?? '',
-    note: firstValue.note ?? '',
+    glazingBeadHorizontalDeductionMm: optionalTechnicalValueToString(technicalValues.glazingBeadHorizontalDeductionMm),
+    glazingBeadVerticalDeductionMm: optionalTechnicalValueToString(technicalValues.glazingBeadVerticalDeductionMm),
+    steelFrameDeductionMm: optionalTechnicalValueToString(technicalValues.steelFrameDeductionMm),
+    steelSashDeductionMm: optionalTechnicalValueToString(technicalValues.steelSashDeductionMm),
+    mullionDeductionMm: optionalTechnicalValueToString(technicalValues.mullionDeductionMm),
+    transomDeductionMm: optionalTechnicalValueToString(technicalValues.transomDeductionMm),
+    cuttingWastePercent: optionalTechnicalValueToString(technicalValues.cuttingWastePercent),
+    screwCountPerWindow: optionalTechnicalValueToString(technicalValues.screwCountPerWindow),
+    source: firstValue.source ?? firstSource?.catalogName ?? '',
+    verificationStatus: profileSystem.verificationStatus ?? 'draft',
+    sourceManufacturer: firstSource?.manufacturer ?? profileSystem.brand,
+    sourceCatalogName: firstSource?.catalogName ?? '',
+    sourcePublicationDate: firstSource?.publicationDate ?? '',
+    sourcePageNumber: firstSource?.pageNumber ?? '',
+    sourcePdfUrl: firstSource?.pdfUrl ?? '',
+    sourceOfficialWebsite: firstSource?.officialWebsite ?? '',
+    profileCatalog: profileSystem.profileCatalog ?? [],
+    cuttingRules: profileSystem.cuttingRules ?? [],
+    note: firstValue.note ?? firstSource?.note ?? '',
     markVerified: profileSystem.status === 'VERIFIED',
   };
 }
@@ -361,6 +519,26 @@ function optionalTechnicalValueToString(value: TechnicalValue | undefined): stri
 function optionalTrim(value: string): string | undefined {
   const trimmed = value.trim();
   return trimmed ? trimmed : undefined;
+}
+
+function parseOptionalDecimal(value: string): number | null | undefined {
+  if (!value.trim()) {
+    return undefined;
+  }
+
+  return parseDecimal(value);
+}
+
+function parseDraftDecimal(value: string): number | null {
+  if (!value.trim()) {
+    return 0;
+  }
+
+  return parseDecimal(value);
+}
+
+function isNegativeOptional(value: number | undefined): boolean {
+  return value !== undefined && value < 0;
 }
 
 function createTechnicalValue(

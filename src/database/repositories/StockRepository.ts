@@ -10,6 +10,7 @@ export type SaveStockItemInput = {
   purchasePrice?: number | null;
   isActive?: boolean;
   notes?: string | null;
+  metadata?: StockItem['metadata'];
   syncStatus?: StockItem['syncStatus'];
   version?: number;
 };

@@ -1,6 +1,9 @@
-import { SQLiteBindParams } from 'expo-sqlite';
+import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
+import { z } from 'zod';
 
-import { getDatabase } from '../client';
+import { RepositoryError } from '../../domain/designs/errors';
+import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
+import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
 
 export type StockConsumptionLine = {
   stockItemId: string;
@@ -15,20 +18,36 @@ export type StockConsumptionRecord = {
   lines: StockConsumptionLine[];
 };
 
-type StockConsumptionRow = {
-  design_id: string;
-  consumed_at: string;
-  items_json: string;
+type CloudStockConsumptionDocument = StockConsumptionRecord & {
+  syncedAt?: unknown;
 };
 
+const stockConsumptionLineSchema: z.ZodType<StockConsumptionLine> = z.object({
+  stockItemId: z.string().min(1),
+  stockItemName: z.string().min(1),
+  quantity: z.number().positive(),
+  unit: z.string().min(1),
+});
+
+const stockConsumptionSchema: z.ZodType<StockConsumptionRecord> = z.object({
+  designId: z.string().min(1),
+  consumedAt: z.string().min(1),
+  lines: z.array(stockConsumptionLineSchema),
+});
+
 export async function hasStockConsumptionForDesign(designId: string): Promise<boolean> {
-  const database = await getDatabase();
-  const row = await database.getFirstAsync<Pick<StockConsumptionRow, 'design_id'>>(
-    'SELECT design_id FROM stock_consumptions WHERE design_id = ? LIMIT 1;',
-    [designId] as SQLiteBindParams,
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace) {
+    throw new RepositoryError('Firebase company workspace is required for stock consumptions.');
+  }
+
+  const snapshot = await getDoc(
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockConsumptions', designId),
   );
 
-  return Boolean(row);
+  return snapshot.exists();
 }
 
 export async function saveStockConsumptionForDesign(
@@ -36,34 +55,53 @@ export async function saveStockConsumptionForDesign(
   lines: StockConsumptionLine[],
   consumedAt = new Date().toISOString(),
 ): Promise<void> {
-  const database = await getDatabase();
-  await database.runAsync(
-    `
-      INSERT OR REPLACE INTO stock_consumptions (design_id, consumed_at, items_json)
-      VALUES (?, ?, ?);
-    `,
-    [designId, consumedAt, JSON.stringify(lines)] as SQLiteBindParams,
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace) {
+    throw new RepositoryError('Firebase company workspace is required for stock consumptions.');
+  }
+
+  const authorizedCompanyId = await ensureCompanyWorkspace();
+  if (authorizedCompanyId !== workspace.rootId) {
+    throw new RepositoryError('Stock consumption workspace is not authorized.');
+  }
+
+  const record = stockConsumptionSchema.parse({
+    designId,
+    consumedAt,
+    lines,
+  });
+
+  await setDoc(
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockConsumptions', designId),
+    {
+      ...record,
+      syncedAt: serverTimestamp(),
+    },
+    { merge: true },
   );
 }
 
 export async function listStockConsumptions(): Promise<StockConsumptionRecord[]> {
-  const database = await getDatabase();
-  const rows = await database.getAllAsync<StockConsumptionRow>(
-    'SELECT * FROM stock_consumptions ORDER BY consumed_at DESC;',
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace) {
+    throw new RepositoryError('Firebase company workspace is required for stock consumptions.');
+  }
+
+  const snapshots = await getDocs(
+    collection(services.firestore, workspace.rootCollection, workspace.rootId, 'stockConsumptions'),
   );
 
-  return rows.map((row) => ({
-    designId: row.design_id,
-    consumedAt: row.consumed_at,
-    lines: parseLines(row.items_json),
-  }));
+  return snapshots.docs
+    .map((snapshot) => parseCloudStockConsumption(snapshot.data()))
+    .filter((record): record is StockConsumptionRecord => record !== null)
+    .sort((first, second) => second.consumedAt.localeCompare(first.consumedAt));
 }
 
-function parseLines(value: string): StockConsumptionLine[] {
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? (parsed as StockConsumptionLine[]) : [];
-  } catch {
-    return [];
-  }
+function parseCloudStockConsumption(value: unknown): StockConsumptionRecord | null {
+  const parsed = stockConsumptionSchema.safeParse(value as Partial<CloudStockConsumptionDocument>);
+  return parsed.success ? parsed.data : null;
 }

@@ -2,7 +2,14 @@ import { Fragment, memo, ReactNode, useMemo } from 'react';
 import Svg, { ClipPath, Defs, G, Line, Path, Rect } from 'react-native-svg';
 
 import { DesignNode } from '../../../domain/designs/entities/DesignNode';
-import { getArchHeight, isArchTopFrame } from '../../../domain/designs/utils/frameShape';
+import {
+  getArchHeight,
+  getGableShoulderRatio,
+  getTrianglePeakRatio,
+  isArchTopFrame,
+  isGableTopFrame,
+  isTriangleTopFrame,
+} from '../../../domain/designs/utils/frameShape';
 import { colors } from '../../../theme';
 import { calculateNodeLayout, PanelLayout } from '../utils/calculateNodeLayout';
 
@@ -47,6 +54,122 @@ function getInsetFramePath(
     Math.max(1, height - inset * 2),
     Math.max(14, archHeight - inset),
   );
+}
+
+function getTriangleFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+): string {
+  const peakX = x + width * Math.min(0.8, Math.max(0.2, peakRatio));
+
+  return [`M ${x} ${y + height}`, `L ${peakX} ${y}`, `L ${x + width} ${y + height}`, 'Z'].join(' ');
+}
+
+function getGableFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+  shoulderRatio = 0.34,
+): string {
+  const peakX = x + width * Math.min(0.8, Math.max(0.2, peakRatio));
+  const shoulderY = y + height * Math.min(0.6, Math.max(0.15, shoulderRatio));
+
+  return [
+    `M ${x} ${y + height}`,
+    `L ${x} ${shoulderY}`,
+    `L ${peakX} ${y}`,
+    `L ${x + width} ${shoulderY}`,
+    `L ${x + width} ${y + height}`,
+    'Z',
+  ].join(' ');
+}
+
+function getInsetTriangleFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  inset: number,
+): string {
+  return previewPolygonToPath(getInsetTrianglePoints(x, y, width, height, peakRatio, inset));
+}
+
+type PreviewPoint = {
+  x: number;
+  y: number;
+};
+
+type PreviewOffsetLine = {
+  a: number;
+  b: number;
+  c: number;
+};
+
+function getInsetTrianglePoints(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  inset: number,
+): PreviewPoint[] {
+  const outer = [
+    { x, y: y + height },
+    { x: x + width * Math.min(0.8, Math.max(0.2, peakRatio)), y },
+    { x: x + width, y: y + height },
+  ];
+  const centroid = {
+    x: outer.reduce((sum, point) => sum + point.x, 0) / outer.length,
+    y: outer.reduce((sum, point) => sum + point.y, 0) / outer.length,
+  };
+  const lines = outer.map((point, index) =>
+    offsetPreviewLineTowardPoint(point, outer[(index + 1) % outer.length]!, centroid, inset),
+  );
+
+  return lines.map((line, index) => intersectPreviewLines(line, lines[(index + lines.length - 1) % lines.length]!));
+}
+
+function offsetPreviewLineTowardPoint(
+  start: PreviewPoint,
+  end: PreviewPoint,
+  target: PreviewPoint,
+  distance: number,
+): PreviewOffsetLine {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+  const a = dy / length;
+  const b = -dx / length;
+  const c = -(a * start.x + b * start.y);
+  const targetSide = a * target.x + b * target.y + c;
+
+  return { a, b, c: c + Math.sign(targetSide || 1) * distance };
+}
+
+function intersectPreviewLines(first: PreviewOffsetLine, second: PreviewOffsetLine): PreviewPoint {
+  const determinant = first.a * second.b - second.a * first.b;
+
+  if (Math.abs(determinant) < 0.001) {
+    return { x: 0, y: 0 };
+  }
+
+  return {
+    x: (first.b * second.c - second.b * first.c) / determinant,
+    y: (first.c * second.a - second.c * first.a) / determinant,
+  };
+}
+
+function previewPolygonToPath(points: PreviewPoint[]): string {
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+    .concat('Z')
+    .join(' ');
 }
 
 function renderOpeningSymbol(panel: PanelLayout, compact: boolean): ReactNode {
@@ -237,18 +360,39 @@ export const TemplatePreview = memo(function TemplatePreview({
 }: TemplatePreviewProps) {
   const viewBoxHeight = Math.max(90, viewBoxWidth / aspectRatio);
   const frameIsArch = rootNode.type === 'frame' && isArchTopFrame(rootNode);
+  const frameIsTriangle = rootNode.type === 'frame' && isTriangleTopFrame(rootNode);
+  const frameIsGable = rootNode.type === 'frame' && isGableTopFrame(rootNode);
   const archHeight =
     frameIsArch && rootNode.type === 'frame'
       ? getArchHeight(rootNode, designHeight ?? viewBoxHeight) *
         (viewBoxHeight / Math.max(designHeight ?? viewBoxHeight, 1))
       : 0;
-  const framePath = getFramePath(
-    padding,
-    padding,
-    viewBoxWidth - padding * 2,
-    viewBoxHeight - padding * 2,
-    archHeight,
-  );
+  const trianglePeakRatio = rootNode.type === 'frame' ? getTrianglePeakRatio(rootNode) : 0.5;
+  const gableShoulderRatio = rootNode.type === 'frame' ? getGableShoulderRatio(rootNode) : 0.34;
+  const framePath = frameIsTriangle
+    ? getTriangleFramePath(
+        padding,
+        padding,
+        viewBoxWidth - padding * 2,
+        viewBoxHeight - padding * 2,
+        trianglePeakRatio,
+      )
+    : frameIsGable
+      ? getGableFramePath(
+          padding,
+          padding,
+          viewBoxWidth - padding * 2,
+          viewBoxHeight - padding * 2,
+          trianglePeakRatio,
+          gableShoulderRatio,
+        )
+    : getFramePath(
+        padding,
+        padding,
+        viewBoxWidth - padding * 2,
+        viewBoxHeight - padding * 2,
+        archHeight,
+      );
   const profilePalette = getProfilePalette(profileColorHex);
   const frameInset = compact ? 6 : 8;
   const shutterHeight =
@@ -262,14 +406,32 @@ export const TemplatePreview = memo(function TemplatePreview({
           ),
         )
       : 0;
-  const innerFramePath = getInsetFramePath(
-    padding,
-    padding,
-    viewBoxWidth - padding * 2,
-    viewBoxHeight - padding * 2,
-    archHeight,
-    frameInset,
-  );
+  const innerFramePath = frameIsTriangle
+    ? getInsetTriangleFramePath(
+        padding,
+        padding,
+        viewBoxWidth - padding * 2,
+        viewBoxHeight - padding * 2,
+        trianglePeakRatio,
+        frameInset,
+      )
+    : frameIsGable
+      ? getGableFramePath(
+          padding + frameInset,
+          padding + frameInset,
+          Math.max(1, viewBoxWidth - padding * 2 - frameInset * 2),
+          Math.max(1, viewBoxHeight - padding * 2 - frameInset * 2),
+          trianglePeakRatio,
+          gableShoulderRatio,
+        )
+    : getInsetFramePath(
+        padding,
+        padding,
+        viewBoxWidth - padding * 2,
+        viewBoxHeight - padding * 2,
+        archHeight,
+        frameInset,
+      );
   const panels = useMemo(
     () =>
       calculateNodeLayout(rootNode, {
@@ -280,10 +442,11 @@ export const TemplatePreview = memo(function TemplatePreview({
       }),
     [rootNode, viewBoxHeight],
   );
+  const isSingleTrianglePanel = frameIsTriangle && panels.length === 1;
 
   return (
     <Svg width="100%" height="100%" viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}>
-      {frameIsArch ? (
+      {frameIsArch || frameIsTriangle || frameIsGable ? (
         <Path
           d={framePath}
           fill={profilePalette.outer}
@@ -301,14 +464,14 @@ export const TemplatePreview = memo(function TemplatePreview({
           strokeWidth={2.4}
         />
       )}
-      {frameIsArch ? (
+      {frameIsArch || frameIsTriangle || frameIsGable ? (
         <Defs>
           <ClipPath id="templateFrameClip">
             <Path d={innerFramePath} />
           </ClipPath>
         </Defs>
       ) : null}
-      {frameIsArch ? (
+      {frameIsArch || frameIsTriangle || frameIsGable ? (
         <Path
           d={innerFramePath}
           fill={colors.surface}
@@ -316,14 +479,26 @@ export const TemplatePreview = memo(function TemplatePreview({
           strokeWidth={2}
         />
       ) : null}
-      <G clipPath={frameIsArch ? 'url(#templateFrameClip)' : undefined}>
-        {panels.map((panel) => (
-          <PreviewPanel key={panel.id} panel={panel} profilePalette={profilePalette} />
-        ))}
-        {panels.map((panel) => (
-          <Fragment key={`${panel.id}-symbol`}>{renderOpeningSymbol(panel, compact)}</Fragment>
-        ))}
-      </G>
+      {isSingleTrianglePanel ? (
+        <PreviewTriangleFixedPanel
+          x={padding}
+          y={padding}
+          width={viewBoxWidth - padding * 2}
+          height={viewBoxHeight - padding * 2}
+          peakRatio={trianglePeakRatio}
+          inset={frameInset}
+          profilePalette={profilePalette}
+        />
+      ) : (
+        <G clipPath={frameIsArch || frameIsTriangle || frameIsGable ? 'url(#templateFrameClip)' : undefined}>
+          {panels.map((panel) => (
+            <PreviewPanel key={panel.id} panel={panel} profilePalette={profilePalette} />
+          ))}
+          {panels.map((panel) => (
+            <Fragment key={`${panel.id}-symbol`}>{renderOpeningSymbol(panel, compact)}</Fragment>
+          ))}
+        </G>
+      )}
       {shutterHeight > 0 ? (
         <PreviewRollerShutter
           x={padding}
@@ -332,7 +507,7 @@ export const TemplatePreview = memo(function TemplatePreview({
           height={shutterHeight}
         />
       ) : null}
-      {frameIsArch ? (
+      {frameIsArch || frameIsTriangle || frameIsGable ? (
         <>
           <Path d={framePath} fill="none" stroke={colors.textPrimary} strokeWidth={2.4} />
           <Path d={innerFramePath} fill="none" stroke={profilePalette.stroke} strokeWidth={2} />
@@ -415,6 +590,54 @@ function PreviewPanel({
       ) : null}
       {panel.insectScreen ? <PreviewInsectScreen panel={panel} inset={glassInset} /> : null}
     </>
+  );
+}
+
+function PreviewTriangleFixedPanel({
+  x,
+  y,
+  width,
+  height,
+  peakRatio,
+  inset,
+  profilePalette,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  peakRatio: number;
+  inset: number;
+  profilePalette: ProfilePalette;
+}) {
+  const firstInset = inset + 4;
+  const beadInset = firstInset + 6;
+  const glassInset = beadInset + 5;
+
+  return (
+    <G>
+      <Path
+        d={getInsetTriangleFramePath(x, y, width, height, peakRatio, firstInset)}
+        fill="none"
+        stroke={profilePalette.inner}
+        strokeWidth={3}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getInsetTriangleFramePath(x, y, width, height, peakRatio, beadInset)}
+        fill="none"
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getInsetTriangleFramePath(x, y, width, height, peakRatio, glassInset)}
+        fill="#D8E6F5"
+        stroke="#AEBBB7"
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+    </G>
   );
 }
 

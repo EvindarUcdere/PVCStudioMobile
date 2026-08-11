@@ -50,6 +50,35 @@ describe('productionProfileForm', () => {
     expect(canVerifyProfileSystem(completeValues()).canVerify).toBe(true);
   });
 
+  it('allows saving a minimal draft profile without technical cut values', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        displayName: 'Legend Art 73 Ant.Gri',
+        brand: 'Legend Art',
+        seriesName: 'Pervaz Kasa 73',
+        frameProfileCode: '125673072',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem).toMatchObject({
+      displayName: 'Legend Art 73 Ant.Gri',
+      brand: 'Legend Art',
+      seriesName: 'Pervaz Kasa 73',
+      frameProfileCode: '125673072',
+      status: 'DRAFT',
+      verificationStatus: 'draft',
+    });
+    expect(profileSystem?.technicalValues.stockLengthMm).toMatchObject({
+      value: 0,
+      status: 'DRAFT',
+    });
+  });
+
   it('downgrades a verified profile edit to draft when verification is not re-confirmed', () => {
     expect(shouldDowngradeVerifiedEdit(verifiedSystem(), { ...completeValues(), markVerified: false })).toBe(true);
   });
@@ -74,6 +103,35 @@ describe('productionProfileForm', () => {
     const formValues = toProductionProfileFormValues(verifiedSystem());
     expect(formValues.displayName).toBe('Test Profil Sistemi');
     expect(formValues.horizontalFrameAdjustment).toEqual({ operation: 'ADD', valueMm: '6' });
+  });
+
+  it('stores optional material recipe values without making guesses', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...completeValues(),
+        glazingBeadHorizontalDeductionMm: '10',
+        glazingBeadVerticalDeductionMm: '12',
+        steelFrameDeductionMm: '30',
+        steelSashDeductionMm: '25',
+        mullionDeductionMm: '42',
+        transomDeductionMm: '44',
+        cuttingWastePercent: '7,5',
+        screwCountPerWindow: '8',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.technicalValues.glazingBeadHorizontalDeductionMm?.value).toBe(10);
+    expect(profileSystem?.technicalValues.cuttingWastePercent?.unit).toBe('PERCENT');
+    expect(profileSystem?.technicalValues.cuttingWastePercent?.value).toBe(7.5);
+    expect(profileSystem?.technicalValues.screwCountPerWindow?.unit).toBe('PIECE');
+
+    const formValues = toProductionProfileFormValues(profileSystem!);
+    expect(formValues.steelFrameDeductionMm).toBe('30');
+    expect(formValues.screwCountPerWindow).toBe('8');
   });
 });
 
@@ -100,6 +158,10 @@ function completeValues() {
     fixedGlassDeductionTopMm: '82',
     fixedGlassDeductionBottomMm: '82',
     source: 'TEST-FICHE',
+    verificationStatus: 'verified_catalog' as const,
+    sourceManufacturer: 'TEST-BRAND',
+    sourceCatalogName: 'TEST-FICHE',
+    sourcePageNumber: '12',
     markVerified: true,
   };
 }
@@ -113,6 +175,16 @@ function verifiedSystem(): ProductionProfileSystem {
     seriesName: 'TEST-SERIES',
     version: '1.0.0',
     status: 'VERIFIED',
+    verificationStatus: 'verified_catalog',
+    sourceReferences: [
+      {
+        manufacturer: 'TEST-BRAND',
+        catalogName: 'TEST-FICHE',
+        pageNumber: '12',
+      },
+    ],
+    profileCatalog: [],
+    cuttingRules: [],
     frameProfileCode: 'FRAME-001',
     weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
     technicalValues: {
@@ -135,7 +207,7 @@ function verifiedSystem(): ProductionProfileSystem {
   };
 }
 
-function tv(value: number, unit: 'MM' | 'DEGREE') {
+function tv(value: number, unit: ProductionProfileSystem['technicalValues']['stockLengthMm']['unit']) {
   return {
     value,
     unit,

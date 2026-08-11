@@ -37,7 +37,12 @@ export class SqlitePaymentRepository implements PaymentRepository {
   constructor(private readonly database: SqliteDatabaseLike) {}
 
   async savePlan(input: SavePaymentPlanInput): Promise<PaymentPlan> {
-    if (input.totalAmount <= 0 || input.paidNowAmount < 0 || input.installmentCount < 1) {
+    if (
+      input.totalAmount <= 0 ||
+      input.paidNowAmount < 0 ||
+      input.installmentCount < 0 ||
+      (input.installmentCount === 0 && input.paidNowAmount < input.totalAmount)
+    ) {
       throw new RepositoryError('Payment plan values are invalid.');
     }
 
@@ -216,6 +221,10 @@ function buildInstallments({
   installmentCount: number;
   firstDueDate: string;
 }): PaymentInstallment[] {
+  if (installmentCount === 0) {
+    return [];
+  }
+
   const baseAmount = Math.floor((remainingAmount / installmentCount) * 100) / 100;
   let allocated = 0;
 

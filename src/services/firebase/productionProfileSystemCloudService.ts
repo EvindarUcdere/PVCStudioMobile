@@ -2,6 +2,10 @@ import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'fireb
 import { z } from 'zod';
 
 import {
+  ProfileCatalogItem,
+  ProfileSourceReference,
+  ProfileVerificationStatus,
+  ProductionCuttingRule,
   ProductionProfileSystem,
   ProfileSystemTechnicalValues,
   WeldingAllowanceMode,
@@ -17,7 +21,7 @@ type CloudProductionProfileSystemDocument = {
 
 const technicalValueSchema = z.object({
   value: z.number(),
-  unit: z.enum(['MM', 'DEGREE']),
+  unit: z.enum(['MM', 'DEGREE', 'PERCENT', 'PIECE']),
   status: z.enum(['DRAFT', 'VERIFIED']),
   source: z.string().optional(),
   note: z.string().optional(),
@@ -38,6 +42,90 @@ const technicalValuesSchema: z.ZodType<ProfileSystemTechnicalValues> = z.object(
   fixedGlassDeductionRightMm: technicalValueSchema.optional(),
   fixedGlassDeductionTopMm: technicalValueSchema.optional(),
   fixedGlassDeductionBottomMm: technicalValueSchema.optional(),
+  glazingBeadHorizontalDeductionMm: technicalValueSchema.optional(),
+  glazingBeadVerticalDeductionMm: technicalValueSchema.optional(),
+  steelFrameDeductionMm: technicalValueSchema.optional(),
+  steelSashDeductionMm: technicalValueSchema.optional(),
+  mullionDeductionMm: technicalValueSchema.optional(),
+  transomDeductionMm: technicalValueSchema.optional(),
+  cuttingWastePercent: technicalValueSchema.optional(),
+  screwCountPerWindow: technicalValueSchema.optional(),
+});
+
+const verificationStatusSchema: z.ZodType<ProfileVerificationStatus> = z.enum([
+  'verified_official',
+  'verified_catalog',
+  'verified_distributor',
+  'measured',
+  'draft',
+]);
+
+const sourceReferenceSchema: z.ZodType<ProfileSourceReference> = z.object({
+  manufacturer: z.string(),
+  catalogName: z.string(),
+  publicationDate: z.string().optional(),
+  pageNumber: z.string().optional(),
+  pdfUrl: z.string().optional(),
+  officialWebsite: z.string().optional(),
+  note: z.string().optional(),
+});
+
+const profileCatalogItemSchema: z.ZodType<ProfileCatalogItem> = z.object({
+  id: z.string().min(1),
+  code: z.string().min(1),
+  name: z.string().min(1),
+  category: z.enum([
+    'frame',
+    'sash',
+    'door_sash',
+    'mullion',
+    'static_mullion',
+    't_frame',
+    'glazing_bead',
+    'adapter',
+    'connector',
+    'corner',
+    'trim',
+    'sill',
+    'sliding',
+    'insect_screen',
+    'steel',
+    'gasket',
+    'accessory',
+    'other',
+  ]),
+  verificationStatus: verificationStatusSchema,
+  sourceReferenceId: z.string().optional(),
+  sectionImageUrl: z.string().optional(),
+  cadFileUrl: z.string().optional(),
+  stockLengthMm: z.number().optional(),
+  weightKgPerMeter: z.number().optional(),
+  compatibleSeries: z.array(z.string()).optional(),
+  notes: z.string().optional(),
+});
+
+const cuttingRuleSchema: z.ZodType<ProductionCuttingRule> = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  component: z.enum([
+    'GLAZING_BEAD_HORIZONTAL',
+    'GLAZING_BEAD_VERTICAL',
+    'STEEL_FRAME_HORIZONTAL',
+    'STEEL_FRAME_VERTICAL',
+    'STEEL_SASH_HORIZONTAL',
+    'STEEL_SASH_VERTICAL',
+    'MULLION',
+    'TRANSOM',
+    'SCREW',
+  ]),
+  status: z.enum(['DRAFT', 'VERIFIED']),
+  baseDimension: z.enum(['OUTER_WIDTH', 'OUTER_HEIGHT', 'GLASS_WIDTH', 'GLASS_HEIGHT', 'NONE']),
+  operation: z.enum(['NONE', 'ADD_TECHNICAL_VALUE', 'SUBTRACT_TECHNICAL_VALUE']),
+  technicalValueField: z.string().optional() as z.ZodType<ProductionCuttingRule['technicalValueField']>,
+  quantity: z.number().positive(),
+  source: z.string().optional(),
+  note: z.string().optional(),
+  verifiedAt: z.string().optional(),
 });
 
 const productionProfileSystemSchema: z.ZodType<ProductionProfileSystem> = z.object({
@@ -48,6 +136,9 @@ const productionProfileSystemSchema: z.ZodType<ProductionProfileSystem> = z.obje
   seriesName: z.string().min(1),
   version: z.string().min(1),
   status: z.enum(['DRAFT', 'VERIFIED', 'ARCHIVED']),
+  verificationStatus: verificationStatusSchema.default('draft'),
+  sourceReferences: z.array(sourceReferenceSchema).default([]),
+  profileCatalog: z.array(profileCatalogItemSchema).default([]),
   frameProfileCode: z.string(),
   sashProfileCode: z.string().optional(),
   mullionProfileCode: z.string().optional(),
@@ -57,6 +148,7 @@ const productionProfileSystemSchema: z.ZodType<ProductionProfileSystem> = z.obje
   hardwareSetCode: z.string().optional(),
   weldingAllowanceMode: z.enum(['ADD_TO_CUT_LENGTH', 'INCLUDED_BY_MACHINE', 'NOT_APPLICABLE']) as z.ZodType<WeldingAllowanceMode>,
   technicalValues: technicalValuesSchema,
+  cuttingRules: z.array(cuttingRuleSchema).default([]),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
@@ -126,13 +218,14 @@ export async function saveProductionProfileSystemToCloud(
   }
 
   const parsed = productionProfileSystemSchema.parse(input);
+  const firestoreSafeProfile = removeUndefinedValues(parsed);
 
   try {
     await ensureCompanyWorkspace();
     await setDoc(
       doc(services.firestore, 'companies', workspace.rootId, 'productionProfileSystems', parsed.id),
       {
-        data: parsed,
+        data: firestoreSafeProfile,
         companyId: parsed.companyId,
         displayName: parsed.displayName,
         brand: parsed.brand,
@@ -160,4 +253,20 @@ function parseCloudProfile(value: unknown): ProductionProfileSystem | null {
   }
 
   return parsed.data;
+}
+
+function removeUndefinedValues<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => removeUndefinedValues(item)) as T;
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, entryValue]) => entryValue !== undefined)
+        .map(([entryKey, entryValue]) => [entryKey, removeUndefinedValues(entryValue)]),
+    ) as T;
+  }
+
+  return value;
 }

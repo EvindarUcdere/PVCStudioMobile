@@ -5,6 +5,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -179,6 +180,14 @@ export function CustomersScreen() {
                   onPress={() => void saveCustomer()}
                 />
               </AppCard>
+              {customers.length > 0 ? (
+                <View style={styles.tableHeader}>
+                  <Text style={[styles.tableHeaderText, styles.customerColumn]}>Musteri</Text>
+                  <Text style={[styles.tableHeaderText, styles.phoneColumn]}>Telefon</Text>
+                  <Text style={[styles.tableHeaderText, styles.addressColumn]}>Adres</Text>
+                  <Text style={[styles.tableHeaderText, styles.dateColumn]}>Tarih</Text>
+                </View>
+              ) : null}
             </View>
           }
           renderItem={({ item }) => (
@@ -207,17 +216,34 @@ export function CustomersScreen() {
 
 function CustomerCard({ customer, onPress }: { customer: Customer; onPress: () => void }) {
   return (
-    <AppCard onPress={onPress} style={styles.customerCard}>
-      <View style={styles.cardHeader}>
-        <View style={styles.titleColumn}>
-          <Text style={styles.customerName}>{customer.fullName}</Text>
-          <Text style={styles.caption}>{customer.phone ?? 'Telefon yok'}</Text>
-        </View>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.tableRow, pressed ? styles.pressedRow : null]}
+    >
+      <View style={[styles.tableCell, styles.customerColumn]}>
+        <Text style={styles.customerName} numberOfLines={2}>
+          {customer.fullName}
+        </Text>
+        {customer.notes ? (
+          <Text style={styles.tableSubText} numberOfLines={1}>
+            {customer.notes}
+          </Text>
+        ) : null}
+      </View>
+      <View style={[styles.tableCell, styles.phoneColumn]}>
+        <Text style={styles.tableText}>{customer.phone ?? '-'}</Text>
+      </View>
+      <View style={[styles.tableCell, styles.addressColumn]}>
+        <Text style={styles.tableText} numberOfLines={2}>
+          {customer.address || '-'}
+        </Text>
+      </View>
+      <View style={[styles.tableCell, styles.dateColumn]}>
+        <Text style={styles.tableText}>{new Date(customer.updatedAt).toLocaleDateString('tr-TR')}</Text>
         <Text style={styles.openLink}>Detay</Text>
       </View>
-      {customer.address ? <Text style={styles.address}>{customer.address}</Text> : null}
-      <Text style={styles.date}>Guncellendi: {new Date(customer.updatedAt).toLocaleDateString('tr-TR')}</Text>
-    </AppCard>
+    </Pressable>
   );
 }
 
@@ -230,7 +256,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   list: {
-    gap: spacing.md,
+    gap: 0,
     paddingBottom: spacing.xxl,
   },
   emptyList: {
@@ -274,23 +300,57 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.error,
   },
-  customerCard: {
-    gap: spacing.sm,
-  },
-  cardHeader: {
+  tableHeader: {
     alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radius.sm,
     flexDirection: 'row',
-    gap: spacing.md,
-    justifyContent: 'space-between',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  titleColumn: {
+  tableHeaderText: {
+    ...typography.caption,
+    color: colors.surface,
+    fontWeight: '800',
+  },
+  tableRow: {
+    alignItems: 'stretch',
+    backgroundColor: colors.surface,
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    borderLeftColor: colors.border,
+    borderLeftWidth: 1,
+    borderRightColor: colors.border,
+    borderRightWidth: 1,
+    flexDirection: 'row',
+    minHeight: 64,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  pressedRow: {
+    opacity: 0.84,
+  },
+  tableCell: {
+    justifyContent: 'center',
+    paddingRight: spacing.xs,
+  },
+  customerColumn: {
+    flex: 1.45,
+  },
+  phoneColumn: {
     flex: 1,
-    gap: spacing.xs,
+  },
+  addressColumn: {
+    flex: 1.15,
+  },
+  dateColumn: {
+    alignItems: 'flex-end',
+    flex: 0.75,
   },
   customerName: {
-    ...typography.body,
+    ...typography.caption,
     color: colors.textPrimary,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   caption: {
     ...typography.caption,
@@ -301,12 +361,14 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '700',
   },
-  address: {
+  tableText: {
     ...typography.caption,
     color: colors.textPrimary,
+    fontWeight: '700',
   },
-  date: {
+  tableSubText: {
     ...typography.caption,
     color: colors.textSecondary,
+    fontSize: 11,
   },
 });

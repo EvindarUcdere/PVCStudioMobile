@@ -24,7 +24,7 @@ describe('calculateDesignStockNeeds', () => {
     expect(needs.find((need) => need.id === 'glass')?.missingQuantity).toBeGreaterThan(0);
   });
 
-  it('calculates roller shutter stock need by square meter', () => {
+  it('calculates roller shutter stock needs by lamel, box cover, bottom cover and kit', () => {
     const base = createEmptyDesignProject({ name: 'Panjurlu pencere', width: 1200, height: 1400 });
     const design = {
       ...base,
@@ -35,22 +35,53 @@ describe('calculateDesignStockNeeds', () => {
       },
     };
     const stockItems: StockItem[] = [
-      createStockItem({ type: 'roller_shutter', quantity: 1, unit: 'square_meter' }),
+      createStockItem({
+        name: 'Storbox panjur lamel - Beyaz',
+        type: 'roller_shutter',
+        quantity: 1,
+        unit: 'square_meter',
+      }),
+      createStockItem({
+        name: 'Storbox panjur kutu kapagi 185 mm - Beyaz',
+        type: 'roller_shutter',
+        quantity: 3,
+        unit: 'meter',
+      }),
+      createStockItem({
+        name: 'Storbox panjur kutu alt kapak 185 mm - Beyaz',
+        type: 'roller_shutter',
+        quantity: 3,
+        unit: 'meter',
+      }),
+      createStockItem({
+        name: 'Storbox panjur kutu TK 185 mm kit - Beyaz',
+        type: 'roller_shutter',
+        quantity: 2,
+        unit: 'set',
+      }),
     ];
 
     const needs = calculateDesignStockNeeds(design, stockItems);
-    const shutterNeed = needs.find((need) => need.id === 'roller-shutter');
+    const lamelNeed = needs.find((need) => need.id === 'roller-shutter-lamel');
+    const boxCoverNeed = needs.find((need) => need.id === 'roller-shutter-box-cover-185');
+    const bottomCoverNeed = needs.find((need) => need.id === 'roller-shutter-bottom-cover-185');
+    const kitNeed = needs.find((need) => need.id === 'roller-shutter-kit-185');
 
-    expect(shutterNeed?.unit).toBe('square_meter');
-    expect(shutterNeed?.requiredQuantity).toBe(0.44);
-    expect(shutterNeed?.status).toBe('ok');
+    expect(lamelNeed?.unit).toBe('square_meter');
+    expect(lamelNeed?.requiredQuantity).toBe(0.44);
+    expect(boxCoverNeed?.requiredQuantity).toBe(2.4);
+    expect(bottomCoverNeed?.requiredQuantity).toBe(2.4);
+    expect(kitNeed?.requiredQuantity).toBe(2);
+    expect(needs.filter((need) => need.id.startsWith('roller-shutter')).every((need) => need.status !== 'missing')).toBe(
+      true,
+    );
   });
 });
 
 function createStockItem(input: Partial<StockItem>): StockItem {
   return {
     id: `${input.type}-${input.unit}-${input.quantity}`,
-    name: 'Test stok',
+    name: input.name ?? 'Test stok',
     type: input.type ?? 'pvc_profile',
     quantity: input.quantity ?? 0,
     unit: input.unit ?? 'meter',
@@ -58,6 +89,7 @@ function createStockItem(input: Partial<StockItem>): StockItem {
     purchasePrice: null,
     isActive: input.isActive ?? true,
     notes: null,
+    metadata: {},
     createdAt: '2026-07-23T00:00:00.000Z',
     updatedAt: '2026-07-23T00:00:00.000Z',
     syncStatus: 'local',

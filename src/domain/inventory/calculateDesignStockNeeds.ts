@@ -19,6 +19,7 @@ export type DesignStockNeed = {
   unit: StockUnit;
   status: DesignStockNeedStatus;
   detail: string;
+  stockMatcherKey?: string;
 };
 
 export function calculateDesignStockNeeds(
@@ -31,7 +32,6 @@ export function calculateDesignStockNeeds(
   const profileNeed = estimate.profileLengthMeters * quantity;
   const glassNeed = estimate.glassAreaSquareMeters * quantity;
   const hardwareNeed = estimate.summary.openingPanelCount * quantity;
-  const rollerShutterNeed = estimate.summary.rollerShutterAreaSquareMeters * quantity;
   const insectScreenNeed =
     collectPanels(design.rootNode).filter((panel) => panel.insectScreen !== null).length * quantity;
 
@@ -63,13 +63,11 @@ export function calculateDesignStockNeeds(
       detail: `${estimate.summary.openingPanelCount * quantity} acilir kanat`,
       stockItems,
     }),
-    createNeed({
-      id: 'roller-shutter',
-      type: 'roller_shutter',
-      label: 'Panjur',
-      requiredQuantity: rollerShutterNeed,
-      unit: 'square_meter',
-      detail: `${estimate.summary.rollerShutterHeight ?? 0} mm yukseklik x ${design.width} mm genislik`,
+    ...createRollerShutterNeeds({
+      design,
+      quantity,
+      rollerShutterHeight: estimate.summary.rollerShutterHeight,
+      rollerShutterAreaSquareMeters: estimate.summary.rollerShutterAreaSquareMeters,
       stockItems,
     }),
     createNeed({
@@ -84,6 +82,101 @@ export function calculateDesignStockNeeds(
   ].filter((need) => need.requiredQuantity > 0);
 }
 
+export function matchesStockNeed(item: StockItem, need: DesignStockNeed): boolean {
+  if (!item.isActive || item.type !== need.type || !isCompatibleUnit(item.unit, need.unit)) {
+    return false;
+  }
+
+  switch (need.stockMatcherKey) {
+    case 'roller_shutter_lamel':
+      return isRollerShutterLamel(item);
+    case 'roller_shutter_box_cover_185':
+      return isRollerShutterBoxCover(item, 185);
+    case 'roller_shutter_box_cover_220':
+      return isRollerShutterBoxCover(item, 220);
+    case 'roller_shutter_box_cover_255':
+      return isRollerShutterBoxCover(item, 255);
+    case 'roller_shutter_bottom_cover_185':
+      return isRollerShutterBottomCover(item, 185);
+    case 'roller_shutter_bottom_cover_220':
+      return isRollerShutterBottomCover(item, 220);
+    case 'roller_shutter_bottom_cover_255':
+      return isRollerShutterBottomCover(item, 255);
+    case 'roller_shutter_kit_185':
+      return isRollerShutterKit(item, 185);
+    case 'roller_shutter_kit_220':
+      return isRollerShutterKit(item, 220);
+    case 'roller_shutter_kit_255':
+      return isRollerShutterKit(item, 255);
+    default:
+      return true;
+  }
+}
+
+function createRollerShutterNeeds({
+  design,
+  quantity,
+  rollerShutterHeight,
+  rollerShutterAreaSquareMeters,
+  stockItems,
+}: {
+  design: DesignProject;
+  quantity: number;
+  rollerShutterHeight: number | null;
+  rollerShutterAreaSquareMeters: number;
+  stockItems: StockItem[];
+}): DesignStockNeed[] {
+  if (!rollerShutterHeight || rollerShutterAreaSquareMeters <= 0) {
+    return [];
+  }
+
+  const boxSize = selectRollerShutterBoxSize(rollerShutterHeight);
+  const widthMeters = (design.width / 1000) * quantity;
+
+  return [
+    createNeed({
+      id: 'roller-shutter-lamel',
+      type: 'roller_shutter',
+      label: 'Panjur lamel',
+      requiredQuantity: rollerShutterAreaSquareMeters * quantity,
+      unit: 'square_meter',
+      detail: `${rollerShutterHeight} mm panjur x ${design.width} mm genislik`,
+      stockItems,
+      stockMatcherKey: 'roller_shutter_lamel',
+    }),
+    createNeed({
+      id: `roller-shutter-box-cover-${boxSize}`,
+      type: 'roller_shutter',
+      label: `Storbox ${boxSize} mm kutu kapagi`,
+      requiredQuantity: widthMeters,
+      unit: 'meter',
+      detail: `${design.width} mm genislik icin kutu kapagi`,
+      stockItems,
+      stockMatcherKey: `roller_shutter_box_cover_${boxSize}`,
+    }),
+    createNeed({
+      id: `roller-shutter-bottom-cover-${boxSize}`,
+      type: 'roller_shutter',
+      label: `Storbox ${boxSize} mm alt kapak`,
+      requiredQuantity: widthMeters,
+      unit: 'meter',
+      detail: `${design.width} mm genislik icin alt kapak`,
+      stockItems,
+      stockMatcherKey: `roller_shutter_bottom_cover_${boxSize}`,
+    }),
+    createNeed({
+      id: `roller-shutter-kit-${boxSize}`,
+      type: 'roller_shutter',
+      label: `Storbox ${boxSize} mm kit`,
+      requiredQuantity: quantity,
+      unit: 'set',
+      detail: `${quantity} adet panjurlu tasarim icin kit`,
+      stockItems,
+      stockMatcherKey: `roller_shutter_kit_${boxSize}`,
+    }),
+  ];
+}
+
 function createNeed({
   id,
   type,
@@ -92,6 +185,7 @@ function createNeed({
   unit,
   detail,
   stockItems,
+  stockMatcherKey,
 }: {
   id: string;
   type: StockItemType;
@@ -100,8 +194,13 @@ function createNeed({
   unit: StockUnit;
   detail: string;
   stockItems: StockItem[];
+  stockMatcherKey?: string;
 }): DesignStockNeed {
-  const availableQuantity = sumAvailableStock(stockItems, type, unit);
+  const availableQuantity = sumAvailableStock(stockItems, {
+    type,
+    unit,
+    ...(stockMatcherKey ? { stockMatcherKey } : {}),
+  });
   const missingQuantity = Math.max(0, requiredQuantity - availableQuantity);
 
   return {
@@ -114,12 +213,27 @@ function createNeed({
     unit,
     status: getNeedStatus(requiredQuantity, availableQuantity),
     detail,
+    ...(stockMatcherKey ? { stockMatcherKey } : {}),
   };
 }
 
-function sumAvailableStock(stockItems: StockItem[], type: StockItemType, unit: StockUnit): number {
+function sumAvailableStock(
+  stockItems: StockItem[],
+  need: { type: StockItemType; unit: StockUnit; stockMatcherKey?: string },
+): number {
   return stockItems
-    .filter((item) => item.isActive && item.type === type && isCompatibleUnit(item.unit, unit))
+    .filter((item) =>
+      matchesStockNeed(item, {
+        id: '',
+        label: '',
+        requiredQuantity: 0,
+        availableQuantity: 0,
+        missingQuantity: 0,
+        status: 'ok',
+        detail: '',
+        ...need,
+      }),
+    )
     .reduce((total, item) => total + item.quantity, 0);
 }
 
@@ -145,4 +259,46 @@ function getNeedStatus(requiredQuantity: number, availableQuantity: number): Des
 
 function roundQuantity(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function selectRollerShutterBoxSize(heightMm: number): 185 | 220 | 255 {
+  if (heightMm <= 185) {
+    return 185;
+  }
+
+  if (heightMm <= 220) {
+    return 220;
+  }
+
+  return 255;
+}
+
+function isRollerShutterLamel(item: StockItem): boolean {
+  const text = stockSearchText(item);
+  return text.includes('lamel') || item.unit === 'square_meter';
+}
+
+function isRollerShutterBoxCover(item: StockItem, size: number): boolean {
+  const text = stockSearchText(item);
+  return text.includes('kutu kapagi') && text.includes(String(size)) && !text.includes('alt kapak') && !text.includes('kit');
+}
+
+function isRollerShutterBottomCover(item: StockItem, size: number): boolean {
+  const text = stockSearchText(item);
+  return text.includes('alt kapak') && text.includes(String(size));
+}
+
+function isRollerShutterKit(item: StockItem, size: number): boolean {
+  const text = stockSearchText(item);
+  return text.includes('kit') && text.includes(String(size));
+}
+
+function stockSearchText(item: StockItem): string {
+  return [
+    item.name,
+    item.notes ?? '',
+    ...Object.values(item.metadata).map((value) => (value === null ? '' : String(value))),
+  ]
+    .join(' ')
+    .toLocaleLowerCase('tr-TR');
 }

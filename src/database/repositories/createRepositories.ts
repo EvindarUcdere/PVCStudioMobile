@@ -1,16 +1,16 @@
 import { SQLiteBindParams, SQLiteDatabase } from 'expo-sqlite';
 
 import { getDatabase } from '../client';
-import { SqliteCashTransactionRepository } from './SqliteCashTransactionRepository';
-import { SqliteActivityLogRepository } from './SqliteActivityLogRepository';
-import { SqliteCustomerRepository } from './SqliteCustomerRepository';
-import { SqliteDesignRepository } from './SqliteDesignRepository';
-import { SqliteJobRepository } from './SqliteJobRepository';
-import { SqlitePaymentRepository } from './SqlitePaymentRepository';
 import { SqliteProductionProfileSystemRepository } from './SqliteProductionProfileSystemRepository';
-import { SqliteQuoteRepository } from './SqliteQuoteRepository';
-import { SqliteStockRepository } from './SqliteStockRepository';
 import { SqliteTemplateRepository } from './SqliteTemplateRepository';
+import { FirestoreActivityLogRepository } from './FirestoreActivityLogRepository';
+import { FirestoreCashTransactionRepository } from './FirestoreCashTransactionRepository';
+import { FirestoreCustomerRepository } from './FirestoreCustomerRepository';
+import { FirestoreDesignRepository } from './FirestoreDesignRepository';
+import { FirestoreJobRepository } from './FirestoreJobRepository';
+import { FirestorePaymentRepository } from './FirestorePaymentRepository';
+import { FirestoreQuoteRepository } from './FirestoreQuoteRepository';
+import { FirestoreStockRepository } from './FirestoreStockRepository';
 
 function createDatabaseAdapter(database: SQLiteDatabase) {
   return {
@@ -30,27 +30,27 @@ function createDatabaseAdapter(database: SQLiteDatabase) {
 }
 
 export async function createDesignRepository() {
-  return new SqliteDesignRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestoreDesignRepository();
 }
 
 export async function createActivityLogRepository() {
-  return new SqliteActivityLogRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestoreActivityLogRepository();
 }
 
 export async function createCashTransactionRepository() {
-  return new SqliteCashTransactionRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestoreCashTransactionRepository();
 }
 
 export async function createJobRepository() {
-  return new SqliteJobRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestoreJobRepository();
 }
 
 export async function createStockRepository() {
-  return new SqliteStockRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestoreStockRepository();
 }
 
 export async function createCustomerRepository() {
-  return new SqliteCustomerRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestoreCustomerRepository();
 }
 
 export async function createTemplateRepository() {
@@ -58,11 +58,11 @@ export async function createTemplateRepository() {
 }
 
 export async function createQuoteRepository() {
-  return new SqliteQuoteRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestoreQuoteRepository();
 }
 
 export async function createPaymentRepository() {
-  return new SqlitePaymentRepository(createDatabaseAdapter(await getDatabase()));
+  return new FirestorePaymentRepository();
 }
 
 export async function createProductionProfileSystemRepository() {

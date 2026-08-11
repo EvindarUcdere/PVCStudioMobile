@@ -1,9 +1,13 @@
 import { z } from 'zod';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 
 import {
   CompanyProfile,
   defaultCompanyProfile,
 } from '../../domain/company/entities/CompanyProfile';
+import { ensureCompanyWorkspace } from '../../services/firebase/companyWorkspaceService';
+import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { logger } from '../../services/logger';
 import { getDatabase } from '../client';
 
 const companyProfileKey = 'company_profile';
@@ -56,6 +60,34 @@ export async function saveCompanyProfile(profile: CompanyProfile): Promise<Compa
     `,
     [companyProfileKey, JSON.stringify(parsed), new Date().toISOString()],
   );
+  await saveCompanyProfileToCloud(parsed);
 
   return parsed;
+}
+
+async function saveCompanyProfileToCloud(profile: CompanyProfile): Promise<void> {
+  const services = getFirebaseServices();
+  const companyId = profile.companyId.trim();
+
+  if (!services || !companyId) {
+    return;
+  }
+
+  try {
+    const authorizedCompanyId = await ensureCompanyWorkspace();
+    if (authorizedCompanyId !== companyId) {
+      return;
+    }
+
+    await setDoc(
+      doc(services.firestore, 'companies', companyId, 'settings', 'company-profile'),
+      {
+        profile,
+        syncedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    logger.error('Cloud company profile save failed', error);
+  }
 }

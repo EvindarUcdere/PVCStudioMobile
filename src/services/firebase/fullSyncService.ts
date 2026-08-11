@@ -613,6 +613,7 @@ export async function restoreAllCloudDataToLocal(): Promise<FullSyncResult | nul
           purchasePrice: cloudItem.purchasePrice,
           isActive: cloudItem.isActive,
           notes: cloudItem.notes,
+          metadata: cloudItem.metadata ?? {},
           syncStatus: cloudItem.syncStatus,
           version: cloudItem.version,
         });

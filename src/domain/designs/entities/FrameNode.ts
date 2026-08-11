@@ -5,7 +5,18 @@ export type ArchTopShape = {
   archHeight: number;
 };
 
-export type FrameShape = 'rect' | 'arch-top' | ArchTopShape;
+export type TriangleTopShape = {
+  type: 'triangle-top';
+  peakRatio?: number;
+};
+
+export type GableTopShape = {
+  type: 'gable-top';
+  peakRatio?: number;
+  shoulderRatio?: number;
+};
+
+export type FrameShape = 'rect' | 'arch-top' | ArchTopShape | TriangleTopShape | GableTopShape;
 
 export type RollerShutterBox = {
   enabled: boolean;

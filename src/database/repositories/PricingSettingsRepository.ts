@@ -1,9 +1,13 @@
 import { z } from 'zod';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 
 import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
+import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { logger } from '../../services/logger';
 import { getDatabase } from '../client';
 
 const pricingSettingsKey = 'pricing_settings';
@@ -52,6 +56,24 @@ type MetadataRow = {
 };
 
 export async function getPricingSettings(): Promise<PriceEstimateRates> {
+  const cloudSettings = await getCloudPricingSettings();
+  if (cloudSettings) {
+    await savePricingSettingsToLocal(cloudSettings);
+    return cloudSettings;
+  }
+
+  return getLocalPricingSettings();
+}
+
+export async function savePricingSettings(settings: Partial<PriceEstimateRates>): Promise<PriceEstimateRates> {
+  const parsed = normalizePricingSettings(settings);
+  await savePricingSettingsToLocal(parsed);
+  await savePricingSettingsToCloud(parsed);
+
+  return parsed;
+}
+
+async function getLocalPricingSettings(): Promise<PriceEstimateRates> {
   const database = await getDatabase();
   const row = await database.getFirstAsync<MetadataRow>(
     'SELECT value FROM app_metadata WHERE key = ? LIMIT 1;',
@@ -69,8 +91,7 @@ export async function getPricingSettings(): Promise<PriceEstimateRates> {
   }
 }
 
-export async function savePricingSettings(settings: Partial<PriceEstimateRates>): Promise<PriceEstimateRates> {
-  const parsed = normalizePricingSettings(settings);
+async function savePricingSettingsToLocal(settings: PriceEstimateRates): Promise<void> {
   const database = await getDatabase();
 
   await database.runAsync(
@@ -78,10 +99,50 @@ export async function savePricingSettings(settings: Partial<PriceEstimateRates>)
       INSERT OR REPLACE INTO app_metadata (key, value, updated_at)
       VALUES (?, ?, ?);
     `,
-    [pricingSettingsKey, JSON.stringify(parsed), new Date().toISOString()],
+    [pricingSettingsKey, JSON.stringify(settings), new Date().toISOString()],
   );
+}
 
-  return parsed;
+async function getCloudPricingSettings(): Promise<PriceEstimateRates | null> {
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace) {
+    return null;
+  }
+
+  try {
+    const snapshot = await getDoc(
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'settings', 'pricing-settings'),
+    );
+    const data = snapshot.data() as { settings?: unknown } | undefined;
+    return data?.settings ? normalizePricingSettings(data.settings) : null;
+  } catch (error) {
+    logger.error('Cloud pricing settings read failed', error);
+    return null;
+  }
+}
+
+async function savePricingSettingsToCloud(settings: PriceEstimateRates): Promise<void> {
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace) {
+    return;
+  }
+
+  try {
+    await setDoc(
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'settings', 'pricing-settings'),
+      {
+        settings,
+        syncedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    logger.error('Cloud pricing settings save failed', error);
+  }
 }
 
 export function normalizePricingSettings(value: unknown): PriceEstimateRates {

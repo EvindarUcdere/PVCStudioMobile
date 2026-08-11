@@ -217,6 +217,69 @@ describe('calculateFixedOuterFrameProduction', () => {
     );
   });
 
+  it('shows material recipe as blocked when recipe values are missing', () => {
+    const result = calculateFixedGlassProduction(input, createVerifiedSystem());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error('Expected success result.');
+    }
+
+    expect(result.materialRecipeReadiness?.ok).toBe(false);
+    expect(result.materialRecipeReadiness?.items).toContainEqual(
+      expect.objectContaining({
+        field: 'glazingBeadHorizontalDeductionMm',
+        status: 'MISSING',
+      }),
+    );
+  });
+
+  it('shows material recipe as ready when all recipe values are verified', () => {
+    const result = calculateFixedGlassProduction(
+      input,
+      createVerifiedSystem({
+        technicalValues: createTechnicalValues({
+          glazingBeadHorizontalDeductionMm: tv(10, 'MM'),
+          glazingBeadVerticalDeductionMm: tv(12, 'MM'),
+          steelFrameDeductionMm: tv(30, 'MM'),
+          steelSashDeductionMm: tv(25, 'MM'),
+          mullionDeductionMm: tv(42, 'MM'),
+          transomDeductionMm: tv(44, 'MM'),
+          cuttingWastePercent: tv(7.5, 'PERCENT'),
+          screwCountPerWindow: tv(8, 'PIECE'),
+        }),
+        cuttingRules: [
+          {
+            id: 'rule-1',
+            label: 'Cam citasi yatay',
+            component: 'GLAZING_BEAD_HORIZONTAL',
+            status: 'VERIFIED',
+            baseDimension: 'GLASS_WIDTH',
+            operation: 'SUBTRACT_TECHNICAL_VALUE',
+            technicalValueField: 'glazingBeadHorizontalDeductionMm',
+            quantity: 2,
+            verifiedAt: '2026-08-03T00:00:00.000Z',
+          },
+        ],
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error('Expected success result.');
+    }
+
+    expect(result.materialRecipeReadiness?.ok).toBe(true);
+    expect(result.materialRecipeReadiness?.items).toContainEqual(
+      expect.objectContaining({
+        field: 'cuttingWastePercent',
+        value: 7.5,
+        unit: 'PERCENT',
+        status: 'READY',
+      }),
+    );
+  });
+
   it('does not change the existing estimate calculation path', () => {
     const design = createEmptyDesignProject({ name: 'Estimate still works', width: 1200, height: 1500 });
     const estimate = calculateDesignPriceEstimate(design);
@@ -237,6 +300,16 @@ function createVerifiedSystem(
     seriesName: 'TEST-SERIES',
     version: '1.0.0',
     status: 'VERIFIED',
+    verificationStatus: 'verified_catalog',
+    sourceReferences: [
+      {
+        manufacturer: 'TEST-BRAND',
+        catalogName: 'TEST-FIXTURE',
+        pageNumber: '12',
+      },
+    ],
+    profileCatalog: [],
+    cuttingRules: [],
     frameProfileCode: 'FRAME-001',
     weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
     technicalValues: createTechnicalValues(),
@@ -246,7 +319,9 @@ function createVerifiedSystem(
   };
 }
 
-function createTechnicalValues(): ProfileSystemTechnicalValues {
+function createTechnicalValues(
+  overrides: Partial<ProfileSystemTechnicalValues> = {},
+): ProfileSystemTechnicalValues {
   return {
     stockLengthMm: tv(3000, 'MM'),
     horizontalFrameAdjustmentMm: tv(6, 'MM'),
@@ -261,6 +336,7 @@ function createTechnicalValues(): ProfileSystemTechnicalValues {
     fixedGlassDeductionRightMm: tv(82, 'MM'),
     fixedGlassDeductionTopMm: tv(82, 'MM'),
     fixedGlassDeductionBottomMm: tv(82, 'MM'),
+    ...overrides,
   };
 }
 

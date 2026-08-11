@@ -72,7 +72,9 @@ export function WorkshopScreen() {
         getPricingSettings(),
       ]);
       const acceptedQuoteDesignIds = new Set(
-        loadedQuotes.filter((quote) => quote.status === 'accepted').map((quote) => quote.designId),
+        loadedQuotes
+          .filter((quote) => quote.status === 'accepted')
+          .flatMap((quote) => (quote.items.length > 0 ? quote.items.map((item) => item.designId) : [quote.designId])),
       );
       const syncedDesigns = await Promise.all(
         loadedDesigns.map(async (design) => {

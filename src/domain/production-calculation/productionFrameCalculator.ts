@@ -5,6 +5,7 @@ import {
   ProductionCalculationInput,
   ProductionCalculationIssue,
   ProductionCalculationResult,
+  ProductionRecipeReadiness,
   ProductionProfileSystem,
   ProfileSystemTechnicalValues,
   TechnicalValue,
@@ -163,6 +164,7 @@ export function calculateFixedGlassProduction(
   return {
     ...frameResult,
     fixedGlass,
+    materialRecipeReadiness: createMaterialRecipeReadiness(frameResult.profileSystemSnapshot),
   };
 }
 
@@ -449,6 +451,62 @@ function createFixedGlassPiece(
   };
 }
 
+function createMaterialRecipeReadiness(profileSystem: ProductionProfileSystem): ProductionRecipeReadiness {
+  const recipeFields: (keyof ProfileSystemTechnicalValues)[] = [
+    'glazingBeadHorizontalDeductionMm',
+    'glazingBeadVerticalDeductionMm',
+    'steelFrameDeductionMm',
+    'steelSashDeductionMm',
+    'mullionDeductionMm',
+    'transomDeductionMm',
+    'cuttingWastePercent',
+    'screwCountPerWindow',
+  ];
+
+  const items = recipeFields.map((field) => {
+    const value = profileSystem.technicalValues[field];
+
+    if (!isTechnicalValuePresent(value)) {
+      return {
+        field,
+        label: technicalValueLabels[field],
+        status: 'MISSING' as const,
+      };
+    }
+
+    if (value.status !== 'VERIFIED') {
+      return {
+        field,
+        label: technicalValueLabels[field],
+        status: 'DRAFT' as const,
+        value: value.value,
+        unit: value.unit,
+      };
+    }
+
+    return {
+      field,
+      label: technicalValueLabels[field],
+      status: 'READY' as const,
+      value: value.value,
+      unit: value.unit,
+    };
+  });
+
+  const rules = profileSystem.cuttingRules ?? [];
+  const hasVerifiedRules = rules.length > 0 && rules.every((rule) => rule.status === 'VERIFIED');
+  const ok = items.every((item) => item.status === 'READY') && hasVerifiedRules;
+
+  return {
+    ok,
+    message: ok
+      ? 'Malzeme recetesi icin dogrulanmis teknik degerler ve kesim kurallari hazir.'
+      : 'Malzeme recetesi icin eksik teknik deger veya dogrulanmamis kesim kurali var. Kesin kesim listesi uretilmez.',
+    items,
+    rules,
+  };
+}
+
 function cloneProfileSystem(profileSystem: ProductionProfileSystem): ProductionProfileSystem {
   return JSON.parse(JSON.stringify(profileSystem)) as ProductionProfileSystem;
 }
@@ -467,4 +525,12 @@ const technicalValueLabels: Record<keyof ProfileSystemTechnicalValues, string> =
   fixedGlassDeductionRightMm: 'Sabit cam sag dusum',
   fixedGlassDeductionTopMm: 'Sabit cam ust dusum',
   fixedGlassDeductionBottomMm: 'Sabit cam alt dusum',
+  glazingBeadHorizontalDeductionMm: 'Cam citasi yatay dusum',
+  glazingBeadVerticalDeductionMm: 'Cam citasi dikey dusum',
+  steelFrameDeductionMm: 'Kasa destek saci dusumu',
+  steelSashDeductionMm: 'Kanat destek saci dusumu',
+  mullionDeductionMm: 'Dikey orta kayit dusumu',
+  transomDeductionMm: 'Yatay kayit dusumu',
+  cuttingWastePercent: 'Kesim fire orani',
+  screwCountPerWindow: 'Pencere basi vida adedi',
 };

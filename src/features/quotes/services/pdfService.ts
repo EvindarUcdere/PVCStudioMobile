@@ -14,7 +14,14 @@ import {
   PriceEstimateRates,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { collectPanels } from '../../../domain/designs/utils/findNodeById';
-import { getArchHeight, isArchTopFrame } from '../../../domain/designs/utils/frameShape';
+import {
+  getArchHeight,
+  getGableShoulderRatio,
+  getTrianglePeakRatio,
+  isArchTopFrame,
+  isGableTopFrame,
+  isTriangleTopFrame,
+} from '../../../domain/designs/utils/frameShape';
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
 import { StockItem, stockUnitLabels } from '../../../domain/inventory/entities/StockItem';
 import { Quote } from '../../../domain/quotes/entities/Quote';
@@ -128,6 +135,8 @@ function buildCustomerQuoteHtml({
 }
 
 function buildSavedCustomerQuoteHtml(quote: Quote, companyProfile: CompanyProfile): string {
+  const quoteItems = quote.items.length > 0 ? quote.items : [];
+
   return pageTemplate({
     title: 'PVC Teklif Formu',
     subtitle: quote.designName,
@@ -136,18 +145,71 @@ function buildSavedCustomerQuoteHtml(quote: Quote, companyProfile: CompanyProfil
       ${customerBlock(quote.customerName ?? '', quote.customerPhone ?? '', quote.note ?? '')}
       ${totalBlock(quote.total)}
       ${section('Tasarim Bilgileri', [
-        ['Olcu', `${quote.width} x ${quote.height} mm`],
-        ['Adet', String(quote.quantity)],
-        ['Profil kalitesi', quote.profileSystemName],
-        ['Renk', quote.colorName],
-        ['Cam tipi', quote.glassTypeName],
-        ['Birim fiyat', formatCurrency(quote.unitTotal)],
+        ['Tasarim satiri', String(quoteItems.length || 1)],
+        ['Toplam adet', String(quote.quantity)],
+        ['Ilk tasarim olcusu', `${quote.width} x ${quote.height} mm`],
         ['Toplam', formatCurrency(quote.total)],
         ['Durum', quote.status],
       ])}
+      <h2>Tasarim Satirlari</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Tasarim</th>
+            <th>Olcu</th>
+            <th>Adet</th>
+            <th>Profil</th>
+            <th>Renk</th>
+            <th>Cam</th>
+            <th>Birim</th>
+            <th>Toplam</th>
+          </tr>
+        </thead>
+        <tbody>${buildSavedQuoteItemRows(quote)}</tbody>
+      </table>
       <p class="muted">Bu teklif kaydedildigi andaki fiyatlarla olusturulmustur.</p>
     `,
   });
+}
+
+function buildSavedQuoteItemRows(quote: Quote): string {
+  const items =
+    quote.items.length > 0
+      ? quote.items
+      : [
+          {
+            id: `quote-item-${quote.designId}`,
+            designId: quote.designId,
+            designName: quote.designName,
+            width: quote.width,
+            height: quote.height,
+            quantity: quote.quantity,
+            profileSystemName: quote.profileSystemName,
+            colorName: quote.colorName,
+            glassTypeName: quote.glassTypeName,
+            unitTotal: quote.unitTotal,
+            lineTotal: quote.total,
+          },
+        ];
+
+  return items
+    .map(
+      (item, index) => `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${escapeHtml(item.designName)}</td>
+          <td>${item.width} x ${item.height} mm</td>
+          <td>${item.quantity}</td>
+          <td>${escapeHtml(item.profileSystemName)}</td>
+          <td>${escapeHtml(item.colorName)}</td>
+          <td>${escapeHtml(item.glassTypeName)}</td>
+          <td>${formatCurrency(item.unitTotal)}</td>
+          <td>${formatCurrency(item.lineTotal)}</td>
+        </tr>
+      `,
+    )
+    .join('');
 }
 
 function buildProductionHtml(
@@ -481,20 +543,42 @@ function buildDesignSvg(design: DesignProject): string {
   const frame = layout.frameBounds;
   const rootFrame = design.rootNode.type === 'frame' ? design.rootNode : null;
   const isArch = rootFrame ? isArchTopFrame(rootFrame) : false;
+  const isTriangle = rootFrame ? isTriangleTopFrame(rootFrame) : false;
+  const isGable = rootFrame ? isGableTopFrame(rootFrame) : false;
   const archHeight = isArch && rootFrame ? getArchHeight(rootFrame, design.height) * layout.scale : 0;
-  const framePath = isArch ? buildArchFramePath(frame.x, frame.y, frame.width, frame.height, archHeight) : '';
+  const trianglePeakRatio = rootFrame ? getTrianglePeakRatio(rootFrame) : 0.5;
+  const gableShoulderRatio = rootFrame ? getGableShoulderRatio(rootFrame) : 0.34;
+  const framePath = isTriangle
+    ? buildTriangleFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio)
+    : isGable
+      ? buildGableFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio, gableShoulderRatio)
+    : isArch
+      ? buildArchFramePath(frame.x, frame.y, frame.width, frame.height, archHeight)
+      : '';
   const frameStroke = 8;
   const frameProfileThickness = getSafePdfFrameThickness(summary.frameWidth, layout.scale, frame, 24);
   const splitProfileThickness = getSafePdfSplitThickness(summary.mullionWidth, layout.scale, frame, 24);
   const panelNodes = new Map(collectPanels(design.rootNode).map((panel) => [panel.id, panel]));
   const panelMeasurements = new Map(summary.panels.map((panel) => [panel.panelId, panel]));
+  const isSingleTrianglePanel = isTriangle && layout.panelBounds.length === 1 && layout.splitBounds.length === 0;
   const shutterHeight =
     rootFrame?.rollerShutter?.enabled
       ? Math.min(frame.height * 0.34, Math.max(16, rootFrame.rollerShutter.height * layout.scale))
       : 0;
 
-  const panels = layout.panelBounds
-    .map((panel, index) => {
+  const panels = isSingleTrianglePanel
+    ? buildTriangleFixedPanelSvg(
+        frame.x,
+        frame.y,
+        frame.width,
+        frame.height,
+        trianglePeakRatio,
+        frameProfileThickness,
+        profileColor,
+        Boolean(panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.insectScreen),
+      )
+    : layout.panelBounds
+        .map((panel, index) => {
       const drawablePanel = getDrawablePanelBoundsForPdf(panel, frame, frameProfileThickness, splitProfileThickness);
       const panelNode = panelNodes.get(panel.nodeId);
       const isPvcPanel = panelNode?.glass?.glassTypeId === 'pvc-panel';
@@ -534,12 +618,42 @@ function buildDesignSvg(design: DesignProject): string {
         <text x="${round(x + 8)}" y="${round(y + 14)}" font-size="10" font-weight="700" fill="#16211d">P${panelLabel}</text>
         ${buildHorizontalDimension(panel.x, panel.x + panel.width, frame.y + frame.height + 42 + index * 4, `${Math.round(panel.realWidth)}`)}
       `;
-    })
-    .join('');
+        })
+        .join('');
 
-  const splits = layout.splitBounds
-    .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
-    .join('');
+  const splits = isSingleTrianglePanel
+    ? ''
+    : layout.splitBounds
+        .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
+        .join('');
+  const innerFramePath =
+    isArch || isTriangle
+      ? isTriangle
+        ? buildTriangleFramePath(
+            frame.x + frameProfileThickness,
+            frame.y + frameProfileThickness,
+            frame.width - frameProfileThickness * 2,
+            frame.height - frameProfileThickness * 2,
+            trianglePeakRatio,
+          )
+        : buildArchFramePath(
+            frame.x + frameProfileThickness,
+            frame.y + frameProfileThickness,
+            frame.width - frameProfileThickness * 2,
+            frame.height - frameProfileThickness * 2,
+            Math.max(20, archHeight - frameProfileThickness),
+          )
+      : null;
+  const shapedInnerFramePath = isGable
+    ? buildGableFramePath(
+        frame.x + frameProfileThickness,
+        frame.y + frameProfileThickness,
+        frame.width - frameProfileThickness * 2,
+        frame.height - frameProfileThickness * 2,
+        trianglePeakRatio,
+        gableShoulderRatio,
+      )
+    : innerFramePath;
 
   return `
     <svg class="design-svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${canvasWidth} ${canvasHeight}" xmlns="http://www.w3.org/2000/svg">
@@ -549,20 +663,23 @@ function buildDesignSvg(design: DesignProject): string {
           <stop offset="0.5" stop-color="#f4fcfe" stop-opacity="0.98" />
           <stop offset="1" stop-color="#c2eaf8" stop-opacity="0.9" />
         </linearGradient>
+        ${shapedInnerFramePath ? `<clipPath id="pdfFrameClip"><path d="${shapedInnerFramePath}" /></clipPath>` : ''}
       </defs>
       <rect x="0" y="0" width="${canvasWidth}" height="${canvasHeight}" rx="10" fill="#eef3f0" />
-      ${!isArch ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
+      ${!isArch && !isTriangle && !isGable ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
       ${
-        isArch
+        isArch || isTriangle || isGable
           ? `<path d="${framePath}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="${frameStroke}" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="${frameStroke}" />`
       }
       ${shutterHeight > 0 ? buildRollerShutterSvg(frame.x, frame.y, frame.width, shutterHeight) : ''}
-      ${panels}
-      ${splits}
-      ${buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isArch ? framePath : null, isArch ? buildArchFramePath(frame.x + frameProfileThickness, frame.y + frameProfileThickness, frame.width - frameProfileThickness * 2, frame.height - frameProfileThickness * 2, Math.max(20, archHeight - frameProfileThickness)) : null)}
+      <g ${shapedInnerFramePath ? 'clip-path="url(#pdfFrameClip)"' : ''}>
+        ${panels}
+        ${splits}
+      </g>
+      ${buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isArch || isTriangle || isGable ? framePath : null, shapedInnerFramePath)}
       ${
-        isArch
+        isArch || isTriangle || isGable
           ? `<path d="${framePath}" fill="none" stroke="#24302c" stroke-width="2" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="none" stroke="#24302c" stroke-width="2" />`
       }
@@ -598,18 +715,40 @@ function buildDesignPreviewSvg(design: DesignProject): string {
   const frame = layout.frameBounds;
   const rootFrame = design.rootNode.type === 'frame' ? design.rootNode : null;
   const isArch = rootFrame ? isArchTopFrame(rootFrame) : false;
+  const isTriangle = rootFrame ? isTriangleTopFrame(rootFrame) : false;
+  const isGable = rootFrame ? isGableTopFrame(rootFrame) : false;
   const archHeight = isArch && rootFrame ? getArchHeight(rootFrame, design.height) * layout.scale : 0;
-  const framePath = isArch ? buildArchFramePath(frame.x, frame.y, frame.width, frame.height, archHeight) : '';
+  const trianglePeakRatio = rootFrame ? getTrianglePeakRatio(rootFrame) : 0.5;
+  const gableShoulderRatio = rootFrame ? getGableShoulderRatio(rootFrame) : 0.34;
+  const framePath = isTriangle
+    ? buildTriangleFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio)
+    : isGable
+      ? buildGableFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio, gableShoulderRatio)
+    : isArch
+      ? buildArchFramePath(frame.x, frame.y, frame.width, frame.height, archHeight)
+      : '';
   const frameProfileThickness = getSafePdfFrameThickness(summary.frameWidth, layout.scale, frame, 22);
   const splitProfileThickness = getSafePdfSplitThickness(summary.mullionWidth, layout.scale, frame, 22);
   const panelNodes = new Map(collectPanels(design.rootNode).map((panel) => [panel.id, panel]));
+  const isSingleTrianglePanel = isTriangle && layout.panelBounds.length === 1 && layout.splitBounds.length === 0;
   const shutterHeight =
     rootFrame?.rollerShutter?.enabled
       ? Math.min(frame.height * 0.34, Math.max(16, rootFrame.rollerShutter.height * layout.scale))
       : 0;
 
-  const panels = layout.panelBounds
-    .map((panel) => {
+  const panels = isSingleTrianglePanel
+    ? buildTriangleFixedPanelSvg(
+        frame.x,
+        frame.y,
+        frame.width,
+        frame.height,
+        trianglePeakRatio,
+        frameProfileThickness,
+        profileColor,
+        Boolean(panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.insectScreen),
+      )
+    : layout.panelBounds
+        .map((panel) => {
       const drawablePanel = getDrawablePanelBoundsForPdf(panel, frame, frameProfileThickness, splitProfileThickness);
       const panelNode = panelNodes.get(panel.nodeId);
       const isPvcPanel = panelNode?.glass?.glassTypeId === 'pvc-panel';
@@ -630,28 +769,63 @@ function buildDesignPreviewSvg(design: DesignProject): string {
         ${panelNode?.insectScreen ? buildInsectScreenSymbol(drawablePanel, glassInset) : ''}
         ${buildOpeningSymbol(drawablePanel.openingType, openingBounds.x, openingBounds.y, openingBounds.width, openingBounds.height)}
       `;
-    })
-    .join('');
+        })
+        .join('');
 
-  const splits = layout.splitBounds
-    .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
-    .join('');
+  const splits = isSingleTrianglePanel
+    ? ''
+    : layout.splitBounds
+        .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
+        .join('');
+  const innerFramePath =
+    isArch || isTriangle
+      ? isTriangle
+        ? buildTriangleFramePath(
+            frame.x + frameProfileThickness,
+            frame.y + frameProfileThickness,
+            frame.width - frameProfileThickness * 2,
+            frame.height - frameProfileThickness * 2,
+            trianglePeakRatio,
+          )
+        : buildArchFramePath(
+            frame.x + frameProfileThickness,
+            frame.y + frameProfileThickness,
+            frame.width - frameProfileThickness * 2,
+            frame.height - frameProfileThickness * 2,
+            Math.max(20, archHeight - frameProfileThickness),
+          )
+      : null;
+  const shapedInnerFramePath = isGable
+    ? buildGableFramePath(
+        frame.x + frameProfileThickness,
+        frame.y + frameProfileThickness,
+        frame.width - frameProfileThickness * 2,
+        frame.height - frameProfileThickness * 2,
+        trianglePeakRatio,
+        gableShoulderRatio,
+      )
+    : innerFramePath;
 
   return `
     <svg class="design-svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${canvasWidth} ${canvasHeight}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        ${shapedInnerFramePath ? `<clipPath id="pdfPreviewFrameClip"><path d="${shapedInnerFramePath}" /></clipPath>` : ''}
+      </defs>
       <rect x="0" y="0" width="${canvasWidth}" height="${canvasHeight}" rx="10" fill="#eef3f0" />
-      ${!isArch ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
+      ${!isArch && !isTriangle && !isGable ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
       ${
-        isArch
+        isArch || isTriangle || isGable
           ? `<path d="${framePath}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="9" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="9" />`
       }
       ${shutterHeight > 0 ? buildRollerShutterSvg(frame.x, frame.y, frame.width, shutterHeight) : ''}
-      ${panels}
-      ${splits}
-      ${buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isArch ? framePath : null, isArch ? buildArchFramePath(frame.x + frameProfileThickness, frame.y + frameProfileThickness, frame.width - frameProfileThickness * 2, frame.height - frameProfileThickness * 2, Math.max(20, archHeight - frameProfileThickness)) : null)}
+      <g ${shapedInnerFramePath ? 'clip-path="url(#pdfPreviewFrameClip)"' : ''}>
+        ${panels}
+        ${splits}
+      </g>
+      ${buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isArch || isTriangle || isGable ? framePath : null, shapedInnerFramePath)}
       ${
-        isArch
+        isArch || isTriangle || isGable
           ? `<path d="${framePath}" fill="none" stroke="#24302c" stroke-width="2" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="none" stroke="#24302c" stroke-width="2" />`
       }
@@ -698,6 +872,175 @@ function buildInsectScreenSymbol(panel: PanelBounds, inset: number): string {
     <line x1="${meshOne}" y1="${round(y + 3)}" x2="${meshOne}" y2="${round(y + height - 3)}" stroke="#166e61" stroke-width="1" opacity="0.35" />
     <line x1="${meshTwo}" y1="${round(y + 3)}" x2="${meshTwo}" y2="${round(y + height - 3)}" stroke="#166e61" stroke-width="1" opacity="0.35" />
   `;
+}
+
+function buildTriangleFixedPanelSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  frameThickness: number,
+  profileColor: string,
+  hasInsectScreen: boolean,
+): string {
+  const base = mixHexForPdf(profileColor, '#ffffff', 0.24);
+  const light = mixHexForPdf(base, '#ffffff', 0.72);
+  const mid = mixHexForPdf(base, '#d9dedc', 0.38);
+  const gasket = mixHexForPdf('#17211e', profileColor, 0.18);
+  const firstInset = Math.max(8, frameThickness + 4);
+  const beadInset = firstInset + Math.max(8, frameThickness * 0.42);
+  const gasketInset = beadInset + Math.max(4, frameThickness * 0.22);
+  const glassInset = gasketInset + Math.max(7, frameThickness * 0.34);
+  const glassX = x + glassInset;
+  const glassY = y + glassInset;
+  const glassWidth = Math.max(1, width - glassInset * 2);
+  const glassHeight = Math.max(1, height - glassInset * 2);
+
+  return `
+    <path d="${buildTriangleFramePath(x, y, width, height, peakRatio, firstInset)}" fill="none" stroke="${mid}" stroke-width="${round(Math.max(4, frameThickness * 0.35))}" stroke-linejoin="round" />
+    <path d="${buildTriangleFramePath(x, y, width, height, peakRatio, beadInset)}" fill="none" stroke="${light}" stroke-width="2" stroke-linejoin="round" />
+    <path d="${buildTriangleFramePath(x, y, width, height, peakRatio, gasketInset)}" fill="none" stroke="${gasket}" stroke-width="1.8" stroke-linejoin="round" />
+    <path d="${buildTriangleFramePath(x, y, width, height, peakRatio, glassInset)}" fill="url(#pdfGlassGradient)" stroke="#aebbb7" stroke-width="1.2" stroke-linejoin="round" />
+    <path d="${buildTriangleFramePath(x, y, width, height, peakRatio, glassInset + 7)}" fill="none" stroke="${mixHexForPdf(gasket, '#ffffff', 0.2)}" stroke-opacity="0.36" stroke-width="0.9" stroke-linejoin="round" />
+    ${hasInsectScreen ? buildTriangleInsectScreenSvg(x, y, width, height, peakRatio, glassInset + 12) : ''}
+    <line x1="${round(glassX + glassWidth * 0.18)}" y1="${round(glassY + glassHeight * 0.52)}" x2="${round(glassX + glassWidth * 0.68)}" y2="${round(glassY + glassHeight * 0.12)}" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2" />
+    <line x1="${round(glassX + glassWidth * 0.28)}" y1="${round(glassY + glassHeight * 0.78)}" x2="${round(glassX + glassWidth * 0.86)}" y2="${round(glassY + glassHeight * 0.28)}" stroke="#ffffff" stroke-opacity="0.36" stroke-width="1" />
+  `;
+}
+
+function buildTriangleInsectScreenSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  inset: number,
+): string {
+  const left = x + inset;
+  const top = y + inset;
+  const innerWidth = Math.max(1, width - inset * 2);
+  const innerHeight = Math.max(1, height - inset * 2);
+  const peakX = left + innerWidth * Math.min(0.8, Math.max(0.2, peakRatio));
+  const bottom = top + innerHeight;
+  const meshA = left + innerWidth * 0.34;
+  const meshB = left + innerWidth * 0.66;
+
+  return `
+    <path d="${buildTriangleFramePath(x, y, width, height, peakRatio, inset)}" fill="none" stroke="#166e61" stroke-width="1.6" stroke-dasharray="5 4" stroke-linejoin="round" />
+    <line x1="${round(meshA)}" y1="${round(bottom - 4)}" x2="${round(peakX)}" y2="${round(top + 4)}" stroke="#166e61" stroke-opacity="0.28" stroke-width="1" />
+    <line x1="${round(meshB)}" y1="${round(bottom - 4)}" x2="${round(peakX)}" y2="${round(top + 4)}" stroke="#166e61" stroke-opacity="0.28" stroke-width="1" />
+    <line x1="${round(left + 4)}" y1="${round(bottom - innerHeight * 0.32)}" x2="${round(left + innerWidth - 4)}" y2="${round(bottom - innerHeight * 0.32)}" stroke="#166e61" stroke-opacity="0.22" stroke-width="1" />
+    <line x1="${round(left + 4)}" y1="${round(bottom - innerHeight * 0.58)}" x2="${round(left + innerWidth - 4)}" y2="${round(bottom - innerHeight * 0.58)}" stroke="#166e61" stroke-opacity="0.18" stroke-width="1" />
+  `;
+}
+
+function buildTriangleFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+  inset = 0,
+): string {
+  const points = inset > 0
+    ? getInsetTrianglePointsForPdf(x, y, width, height, peakRatio, inset)
+    : [
+        { x, y: y + height },
+        { x: x + width * Math.min(0.8, Math.max(0.2, peakRatio)), y },
+        { x: x + width, y: y + height },
+      ];
+
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${round(point.x)} ${round(point.y)}`)
+    .concat('Z')
+    .join(' ');
+}
+
+function buildGableFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+  shoulderRatio = 0.34,
+): string {
+  const peakX = x + width * Math.min(0.8, Math.max(0.2, peakRatio));
+  const shoulderY = y + height * Math.min(0.6, Math.max(0.15, shoulderRatio));
+
+  return [
+    `M ${round(x)} ${round(y + height)}`,
+    `L ${round(x)} ${round(shoulderY)}`,
+    `L ${round(peakX)} ${round(y)}`,
+    `L ${round(x + width)} ${round(shoulderY)}`,
+    `L ${round(x + width)} ${round(y + height)}`,
+    'Z',
+  ].join(' ');
+}
+
+type PdfPoint = {
+  x: number;
+  y: number;
+};
+
+type PdfOffsetLine = {
+  a: number;
+  b: number;
+  c: number;
+};
+
+function getInsetTrianglePointsForPdf(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  inset: number,
+): PdfPoint[] {
+  const outer = [
+    { x, y: y + height },
+    { x: x + width * Math.min(0.8, Math.max(0.2, peakRatio)), y },
+    { x: x + width, y: y + height },
+  ];
+  const centroid = {
+    x: outer.reduce((sum, point) => sum + point.x, 0) / outer.length,
+    y: outer.reduce((sum, point) => sum + point.y, 0) / outer.length,
+  };
+  const lines = outer.map((point, index) =>
+    offsetPdfLineTowardPoint(point, outer[(index + 1) % outer.length]!, centroid, inset),
+  );
+
+  return lines.map((line, index) => intersectPdfLines(line, lines[(index + lines.length - 1) % lines.length]!));
+}
+
+function offsetPdfLineTowardPoint(
+  start: PdfPoint,
+  end: PdfPoint,
+  target: PdfPoint,
+  distance: number,
+): PdfOffsetLine {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+  const a = dy / length;
+  const b = -dx / length;
+  const c = -(a * start.x + b * start.y);
+  const targetSide = a * target.x + b * target.y + c;
+
+  return { a, b, c: c + Math.sign(targetSide || 1) * distance };
+}
+
+function intersectPdfLines(first: PdfOffsetLine, second: PdfOffsetLine): PdfPoint {
+  const determinant = first.a * second.b - second.a * first.b;
+
+  if (Math.abs(determinant) < 0.001) {
+    return { x: 0, y: 0 };
+  }
+
+  return {
+    x: (first.b * second.c - second.b * first.c) / determinant,
+    y: (first.c * second.a - second.c * first.a) / determinant,
+  };
 }
 
 function getReferenceWindowPanelsForPdf(design: DesignProject): { leftPanelId: string; rightPanelId: string } | null {

@@ -11,8 +11,10 @@ import { routes } from '../../../constants/routes';
 import {
   createDesignRepository,
   createJobRepository,
+  createPaymentRepository,
   createQuoteRepository,
 } from '../../../database/repositories/createRepositories';
+import { PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
 import { Quote, QuoteStatus } from '../../../domain/quotes/entities/Quote';
 import {
   backupDesignToCloud,
@@ -33,6 +35,7 @@ const statusLabels: Record<QuoteStatus, string> = {
 
 export function QuotesScreen() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [paymentPlansByQuoteId, setPaymentPlansByQuoteId] = useState<Record<string, PaymentPlan>>({});
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | 'all'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,15 @@ export function QuotesScreen() {
     setError(null);
     try {
       const repository = await createQuoteRepository();
-      setQuotes(await repository.list());
+      const paymentRepository = await createPaymentRepository();
+      const [loadedQuotes, loadedPaymentPlans] = await Promise.all([
+        repository.list(),
+        paymentRepository.listPlans({ limit: 500 }),
+      ]);
+      setQuotes(loadedQuotes);
+      setPaymentPlansByQuoteId(
+        Object.fromEntries(loadedPaymentPlans.map((plan) => [plan.quoteId, plan])),
+      );
     } catch (loadError) {
       logger.error('Quote list load failed', loadError);
       setError('Teklifler yuklenemedi.');
@@ -67,7 +78,7 @@ export function QuotesScreen() {
       const updated = await repository.updateStatus(quote.id, status);
       void backupQuoteToCloud(updated);
       if (status === 'accepted') {
-        await markDesignApproved(quote.designId);
+        await markQuoteDesignsApproved(quote);
         void recordActivity({
           type: 'quote_accepted',
           title: `${quote.customerName ?? quote.designName} teklifi onaylandi`,
@@ -84,25 +95,31 @@ export function QuotesScreen() {
     }
   }
 
-  async function markDesignApproved(designId: string) {
+  async function markQuoteDesignsApproved(quote: Quote) {
     const designRepository = await createDesignRepository();
-    const design = await designRepository.getById(designId);
+    const jobRepository = await createJobRepository();
+    const designIds = quote.items.length > 0 ? quote.items.map((item) => item.designId) : [quote.designId];
+    let approvedJobId: string | null = quote.jobId;
 
-    if (
-      !design ||
-      design.jobStatus === 'production' ||
-      design.jobStatus === 'installation' ||
-      design.jobStatus === 'done'
-    ) {
-      return;
+    for (const designId of designIds) {
+      const design = await designRepository.getById(designId);
+
+      if (
+        !design ||
+        design.jobStatus === 'production' ||
+        design.jobStatus === 'installation' ||
+        design.jobStatus === 'done'
+      ) {
+        continue;
+      }
+
+      approvedJobId = approvedJobId ?? design.jobId;
+      const updatedDesign = await designRepository.update({ ...design, jobStatus: 'approved' });
+      void backupDesignToCloud(updatedDesign);
     }
 
-    const updatedDesign = await designRepository.update({ ...design, jobStatus: 'approved' });
-    void backupDesignToCloud(updatedDesign);
-
-    if (updatedDesign.jobId) {
-      const jobRepository = await createJobRepository();
-      const updatedJob = await jobRepository.updateStatus(updatedDesign.jobId, 'approved');
+    if (approvedJobId) {
+      const updatedJob = await jobRepository.updateStatus(approvedJobId, 'approved');
       void backupJobToCloud(updatedJob);
     }
   }
@@ -163,6 +180,7 @@ export function QuotesScreen() {
           renderItem={({ item }) => (
             <QuoteCard
               quote={item}
+              paymentPlan={paymentPlansByQuoteId[item.id] ?? null}
               onOpenDesign={() => router.push(routes.designDetails(item.designId))}
               onOpenPayment={() => router.push(routes.designQuote(item.designId))}
               onShare={() => void shareQuote(item)}
@@ -219,6 +237,7 @@ function FilterChip({
 
 function QuoteCard({
   quote,
+  paymentPlan,
   onOpenDesign,
   onOpenPayment,
   onShare,
@@ -227,6 +246,7 @@ function QuoteCard({
   onReject,
 }: {
   quote: Quote;
+  paymentPlan: PaymentPlan | null;
   onOpenDesign: () => void;
   onOpenPayment: () => void;
   onShare: () => void;
@@ -234,6 +254,13 @@ function QuoteCard({
   onAccept: () => void;
   onReject: () => void;
 }) {
+  const isFullyPaid = Boolean(paymentPlan && paymentPlan.remainingAmount <= 0);
+  const paymentLabel = paymentPlan
+    ? isFullyPaid
+      ? 'Odendi'
+      : `${formatCurrency(paymentPlan.paidNowAmount)} alindi, ${formatCurrency(paymentPlan.remainingAmount)} kaldi`
+    : 'Odeme kaydi yok';
+
   return (
     <AppCard style={styles.card}>
       <View style={styles.cardHeader}>
@@ -246,10 +273,12 @@ function QuoteCard({
         </View>
       </View>
       <Info label="Olcu" value={`${quote.width} x ${quote.height} mm`} />
-      <Info label="Adet" value={String(quote.quantity)} />
+      <Info label="Tasarim satiri" value={String(quote.items.length)} />
+      <Info label="Toplam adet" value={String(quote.items.reduce((sum, item) => sum + item.quantity, 0))} />
       <Info label="Profil" value={quote.profileSystemName} />
       <Info label="Cam" value={quote.glassTypeName} />
       <Info label="Toplam" value={formatCurrency(quote.total)} />
+      <Info label="Odeme" value={paymentLabel} />
       <Text style={styles.helperText}>
         Musteri onayladi: is Atolye adimina gecer. Odeme alindiysa ayrica Odeme Al ile kaydedin.
       </Text>
@@ -269,7 +298,12 @@ function QuoteCard({
         />
       </View>
       <View style={styles.actions}>
-        <AppButton label="Odeme Al" onPress={onOpenPayment} style={styles.actionButton} />
+        <AppButton
+          label={isFullyPaid ? 'Odendi' : paymentPlan ? 'Odeme Plani' : 'Odeme Al'}
+          disabled={isFullyPaid}
+          onPress={onOpenPayment}
+          style={styles.actionButton}
+        />
         <AppButton
           label="Red"
           variant="secondary"

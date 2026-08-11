@@ -99,7 +99,7 @@ export class SqliteQuoteRepository implements QuoteRepository {
     return row ? toDomain(row) : null;
   }
 
-  async list(options: { designId?: string; limit?: number; offset?: number } = {}): Promise<Quote[]> {
+  async list(options: { designId?: string; jobId?: string; limit?: number; offset?: number } = {}): Promise<Quote[]> {
     const where: string[] = [];
     const params: unknown[] = [];
 
@@ -162,11 +162,30 @@ function toDomain(row: QuoteRow): Quote {
   return {
     id: row.id,
     designId: row.design_id,
+    jobId: null,
+    customerId: null,
     designName: row.design_name,
     customerName: row.customer_name,
     customerPhone: row.customer_phone,
     note: row.note,
     status: row.status,
+    items: [
+      {
+        id: `quote-item-${row.design_id}`,
+        designId: row.design_id,
+        designName: row.design_name,
+        width: row.width,
+        height: row.height,
+        quantity: row.quantity,
+        profileSystemName: row.profile_system_name,
+        colorName: row.color_name,
+        glassTypeName: row.glass_type_name,
+        unitTotal: row.unit_total,
+        lineTotal: row.total,
+      },
+    ],
+    subtotal: row.total,
+    discountTotal: 0,
     width: row.width,
     height: row.height,
     quantity: row.quantity,

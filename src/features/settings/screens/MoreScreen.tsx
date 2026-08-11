@@ -48,6 +48,12 @@ const options: MoreOption[] = [
     onPress: () => router.push(routes.jobs),
   },
   {
+    title: 'Urunler',
+    icon: 'cube-outline',
+    state: 'Liste',
+    onPress: () => router.push(routes.products),
+  },
+  {
     title: 'Stok',
     icon: 'cube-outline',
     state: 'Aç',
@@ -80,7 +86,13 @@ const options: MoreOption[] = [
   {
     title: 'Profil Kütüphanesi',
     icon: 'layers-outline',
-    state: 'Düzenle',
+    state: 'Katalog',
+    onPress: () => router.push(routes.profileCatalog),
+  },
+  {
+    title: 'Profil Sistemi',
+    icon: 'cut-outline',
+    state: 'Üretim',
     onPress: () => router.push(routes.productionProfileSettings),
   },
   {

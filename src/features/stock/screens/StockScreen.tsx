@@ -1,5 +1,6 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -40,7 +41,19 @@ type StockForm = {
   minimumQuantity: string;
   purchasePrice: string;
   notes: string;
+  materialCode: string;
+  materialKind: string;
+  color: string;
+  productTip: string;
+  priceGroup: string;
+  standardLength: string;
+  packageQuantity: string;
+  group1Price: string;
+  group2Price: string;
+  group3Price: string;
 };
+
+type StockTypeFilter = 'all' | StockItemType;
 
 const defaultForm: StockForm = {
   name: '',
@@ -50,6 +63,16 @@ const defaultForm: StockForm = {
   minimumQuantity: '',
   purchasePrice: '',
   notes: '',
+  materialCode: '',
+  materialKind: '',
+  color: '',
+  productTip: '',
+  priceGroup: '',
+  standardLength: '',
+  packageQuantity: '',
+  group1Price: '',
+  group2Price: '',
+  group3Price: '',
 };
 
 const typeOptions: StockItemType[] = [
@@ -63,10 +86,19 @@ const typeOptions: StockItemType[] = [
   'other',
 ];
 const unitOptions: StockUnit[] = ['meter', 'square_meter', 'piece', 'set', 'kg', 'box'];
+const rollerShutterMaterialKindOptions = ['Beyaz', 'Lamine (Beyaz Prf.)', 'Lamine (Renkli Prf.)'];
 
 export function StockScreen() {
+  const params = useLocalSearchParams<{ type?: string; add?: string }>();
+  const initialType = isStockItemType(params.type) ? params.type : 'all';
   const [items, setItems] = useState<StockItem[]>([]);
-  const [form, setForm] = useState<StockForm>(defaultForm);
+  const [form, setForm] = useState<StockForm>(
+    initialType === 'all' ? defaultForm : { ...defaultForm, type: initialType, unit: defaultUnitForType(initialType) },
+  );
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<StockTypeFilter>(initialType);
+  const [showForm, setShowForm] = useState(params.add === '1');
   const [showInactive, setShowInactive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -79,6 +111,37 @@ export function StockScreen() {
     () => items.filter((item) => item.isActive && item.quantity <= item.minimumQuantity),
     [items],
   );
+  const activeItems = useMemo(() => items.filter((item) => item.isActive), [items]);
+  const stockValue = useMemo(
+    () =>
+      activeItems.reduce(
+        (total, item) => total + item.quantity * (item.purchasePrice ?? 0),
+        0,
+      ),
+    [activeItems],
+  );
+  const visibleItems = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('tr-TR');
+    return items.filter((item) => {
+      if (typeFilter !== 'all' && item.type !== typeFilter) {
+        return false;
+      }
+
+      if (!normalizedQuery) {
+        return true;
+      }
+
+      return [
+        item.name,
+        item.notes ?? '',
+        stockItemTypeLabels[item.type],
+        ...Object.values(item.metadata).map((value) => (value === null ? '' : String(value))),
+      ]
+        .join(' ')
+        .toLocaleLowerCase('tr-TR')
+        .includes(normalizedQuery);
+    });
+  }, [items, query, typeFilter]);
 
   const loadStock = useCallback(async () => {
     setIsLoading(true);
@@ -88,7 +151,7 @@ export function StockScreen() {
       setItems(await repository.list({ includeInactive: showInactive, limit: 300 }));
     } catch (loadError) {
       logger.error('Stock screen load failed', loadError);
-      setError('Stok bilgileri yuklenemedi.');
+      setError('Stok bilgileri yuklenemedi. Firma kodu veya Firestore izinlerini kontrol edin.');
     } finally {
       setIsLoading(false);
     }
@@ -99,6 +162,16 @@ export function StockScreen() {
       void loadStock();
     }, [loadStock]),
   );
+
+  useEffect(() => {
+    const nextType = isStockItemType(params.type) ? params.type : 'all';
+    setTypeFilter(nextType);
+    if (params.add === '1' && nextType !== 'all') {
+      setEditingItemId(null);
+      setForm({ ...defaultForm, type: nextType, unit: defaultUnitForType(nextType) });
+      setShowForm(true);
+    }
+  }, [params.add, params.type]);
 
   function updateForm<Key extends keyof StockForm>(key: Key, value: StockForm[Key]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -127,6 +200,7 @@ export function StockScreen() {
     try {
       const repository = await createStockRepository();
       const saved = await repository.save({
+        ...(editingItemId ? { id: editingItemId } : {}),
         name: form.name,
         type: form.type,
         quantity,
@@ -134,10 +208,13 @@ export function StockScreen() {
         minimumQuantity,
         purchasePrice,
         notes: nullableTrim(form.notes),
+        metadata: buildStockMetadata(form),
       });
       void backupStockItemToCloud(saved);
       setForm(defaultForm);
-      setMessage('Stok urunu kaydedildi.');
+      setEditingItemId(null);
+      setShowForm(false);
+      setMessage(editingItemId ? 'Stok urunu guncellendi.' : 'Stok urunu kaydedildi.');
       await loadStock();
     } catch (saveError) {
       logger.error('Stock item save failed', saveError);
@@ -203,10 +280,44 @@ export function StockScreen() {
       await loadStock();
     } catch (seedError) {
       logger.error('Sample stock seed failed', seedError);
-      setError('Ornek stok yuklenemedi.');
+      setError('Ornek stok yuklenemedi. Firma kodu aktif olmali ve Firestore stok yazma izni olmalidir.');
     } finally {
       setIsSeeding(false);
     }
+  }
+
+  function startEditItem(item: StockItem) {
+    setEditingItemId(item.id);
+    setForm({
+      name: item.name,
+      type: item.type,
+      quantity: String(item.quantity).replace('.', ','),
+      unit: item.unit,
+      minimumQuantity: String(item.minimumQuantity).replace('.', ','),
+      purchasePrice: item.purchasePrice === null ? '' : String(item.purchasePrice).replace('.', ','),
+      notes: item.notes ?? '',
+      materialCode: stringMetadata(item.metadata.materialCode),
+      materialKind: stringMetadata(item.metadata.materialKind),
+      color: stringMetadata(item.metadata.color),
+      productTip: stringMetadata(item.metadata.productTip),
+      priceGroup: stringMetadata(item.metadata.priceGroup),
+      standardLength: stringMetadata(item.metadata.standardLength),
+      packageQuantity: stringMetadata(item.metadata.packageQuantity),
+      group1Price: stringMetadata(item.metadata.group1Price),
+      group2Price: stringMetadata(item.metadata.group2Price),
+      group3Price: stringMetadata(item.metadata.group3Price),
+    });
+    setShowForm(true);
+    setError(null);
+    setMessage(null);
+  }
+
+  function cancelEdit() {
+    setEditingItemId(null);
+    setForm(defaultForm);
+    setShowForm(false);
+    setError(null);
+    setMessage(null);
   }
 
   return (
@@ -223,34 +334,68 @@ export function StockScreen() {
           </View>
         ) : (
           <FlatList
-            data={items}
+            data={visibleItems}
             keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={items.length === 0 ? styles.emptyList : styles.list}
+            contentContainerStyle={visibleItems.length === 0 ? styles.emptyList : styles.list}
             ListHeaderComponent={
               <View style={styles.headerContent}>
                 <AppCard style={styles.summaryCard}>
-                  <Text style={styles.sectionTitle}>Stok ozeti</Text>
-                  <Text style={styles.caption}>
-                    Aktif urun: {items.filter((item) => item.isActive).length} - Dusuk stok: {lowStockItems.length}
-                  </Text>
-                  {lowStockItems.length > 0 ? (
-                    <Text style={styles.warning}>Minimum altina inen urunler var.</Text>
-                  ) : (
-                    <Text style={styles.success}>Dusuk stok yok.</Text>
-                  )}
-                  <AppButton
-                    label="Ornek Stok Yukle"
-                    variant="secondary"
-                    loading={isSeeding}
-                    disabled={isSeeding}
-                    onPress={() => void loadSampleStock()}
-                    style={styles.seedButton}
-                  />
+                  <View style={styles.summaryHeader}>
+                    <View>
+                      <Text style={styles.sectionTitle}>Stok listesi</Text>
+                      <Text style={styles.caption}>Satir-sutun stok takibi</Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setShowForm((current) => !current)}
+                      style={({ pressed }) => [styles.addButton, pressed ? styles.pressed : null]}
+                    >
+                      <Ionicons name={showForm ? 'close' : 'add'} size={24} color={colors.surface} />
+                    </Pressable>
+                  </View>
+                  <View style={styles.metricRow}>
+                    <Metric label="Aktif" value={`${activeItems.length}`} />
+                    <Metric label="Dusuk" value={`${lowStockItems.length}`} tone={lowStockItems.length > 0 ? 'warning' : 'ok'} />
+                    <Metric label="Deger" value={formatCurrency(stockValue)} />
+                  </View>
+                  {error ? <Text style={styles.error}>{error}</Text> : null}
+                  <View style={styles.searchRow}>
+                    <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+                    <TextInput
+                      accessibilityLabel="Stok ara"
+                      onChangeText={setQuery}
+                      placeholder="Urun, kod, tur veya not ara"
+                      placeholderTextColor={colors.textSecondary}
+                      style={styles.searchInput}
+                      value={query}
+                    />
+                  </View>
                 </AppCard>
 
+                {items.length === 0 ? (
+                  <AppCard style={styles.emptyStockCard}>
+                    <Text style={styles.sectionTitle}>Stok listen bos</Text>
+                    <Text style={styles.caption}>
+                      Test etmek icin ornek PVC profil, cam, panjur, sineklik ve aksesuar listesini yukleyin.
+                    </Text>
+                    <AppButton
+                      label="Ornek stok ve aksesuar yukle"
+                      loading={isSeeding}
+                      disabled={isSeeding}
+                      onPress={() => void loadSampleStock()}
+                    />
+                  </AppCard>
+                ) : null}
+
+                {showForm ? (
                 <AppCard style={styles.formCard}>
-                  <Text style={styles.sectionTitle}>Stok urunu ekle</Text>
+                  <View style={styles.formTitleRow}>
+                    <Text style={styles.sectionTitle}>{editingItemId ? 'Stok urununu duzenle' : 'Stok urunu ekle'}</Text>
+                    {editingItemId ? (
+                      <AppButton label="Vazgec" variant="ghost" onPress={cancelEdit} style={styles.smallButton} />
+                    ) : null}
+                  </View>
                   <TextInput
                     accessibilityLabel="Urun adi"
                     onChangeText={(value) => updateForm('name', value)}
@@ -259,16 +404,23 @@ export function StockScreen() {
                     style={styles.input}
                     value={form.name}
                   />
-                  <View style={styles.chips}>
-                    {typeOptions.map((type) => (
-                      <Chip
-                        key={type}
-                        label={stockItemTypeLabels[type]}
-                        selected={form.type === type}
-                        onPress={() => updateForm('type', type)}
-                      />
-                    ))}
-                  </View>
+                  {editingItemId ? (
+                    <View style={styles.readonlyTypeRow}>
+                      <Text style={styles.readonlyTypeLabel}>Urun turu</Text>
+                      <Text style={styles.readonlyTypeValue}>{stockItemTypeLabels[form.type]}</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.chips}>
+                      {typeOptions.map((type) => (
+                        <Chip
+                          key={type}
+                          label={stockItemTypeLabels[type]}
+                          selected={form.type === type}
+                          onPress={() => updateForm('type', type)}
+                        />
+                      ))}
+                    </View>
+                  )}
                   <View style={styles.row}>
                     <TextInput
                       accessibilityLabel="Miktar"
@@ -308,6 +460,109 @@ export function StockScreen() {
                     style={styles.input}
                     value={form.purchasePrice}
                   />
+                  {form.type === 'roller_shutter' ? (
+                    <View style={styles.categoryFields}>
+                      <Text style={styles.formSectionTitle}>Panjur bilgileri</Text>
+                      <TextInput
+                        accessibilityLabel="Malzeme kodu"
+                        onChangeText={(value) => updateForm('materialCode', value)}
+                        placeholder="Malzeme kodu"
+                        placeholderTextColor={colors.textSecondary}
+                        style={styles.input}
+                        value={form.materialCode}
+                      />
+                      <View style={styles.optionGroup}>
+                        <Text style={styles.optionLabel}>Malzeme cinsi</Text>
+                        <View style={styles.chips}>
+                          {rollerShutterMaterialKindOptions.map((kind) => (
+                            <Chip
+                              key={kind}
+                              label={kind}
+                              selected={form.materialKind === kind}
+                              onPress={() => updateForm('materialKind', kind)}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                      <View style={styles.row}>
+                        <TextInput
+                          accessibilityLabel="Renk"
+                          onChangeText={(value) => updateForm('color', value)}
+                          placeholder="Renk / kod"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={form.color}
+                        />
+                      </View>
+                      <View style={styles.row}>
+                        <TextInput
+                          accessibilityLabel="Tip"
+                          onChangeText={(value) => updateForm('productTip', value)}
+                          placeholder="Tip"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={form.productTip}
+                        />
+                        <TextInput
+                          accessibilityLabel="Fiyat grubu"
+                          onChangeText={(value) => updateForm('priceGroup', value)}
+                          placeholder="Fiyat grubu"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={form.priceGroup}
+                        />
+                      </View>
+                      <View style={styles.row}>
+                        <TextInput
+                          accessibilityLabel="Standart boy"
+                          keyboardType="numeric"
+                          onChangeText={(value) => updateForm('standardLength', sanitizeDecimalInput(value))}
+                          placeholder="Std boy"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={form.standardLength}
+                        />
+                        <TextInput
+                          accessibilityLabel="Ambalaj miktar adedi"
+                          keyboardType="numeric"
+                          onChangeText={(value) => updateForm('packageQuantity', sanitizeDecimalInput(value))}
+                          placeholder="Ambalaj adet"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={form.packageQuantity}
+                        />
+                      </View>
+                      <View style={styles.row}>
+                        <TextInput
+                          accessibilityLabel="1 Grup fiyati"
+                          keyboardType="numeric"
+                          onChangeText={(value) => updateForm('group1Price', sanitizeDecimalInput(value))}
+                          placeholder="1 Grup TL/mt"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={form.group1Price}
+                        />
+                        <TextInput
+                          accessibilityLabel="2 Grup fiyati"
+                          keyboardType="numeric"
+                          onChangeText={(value) => updateForm('group2Price', sanitizeDecimalInput(value))}
+                          placeholder="2 Grup TL/mt"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={form.group2Price}
+                        />
+                      </View>
+                      <TextInput
+                        accessibilityLabel="3 Grup fiyati"
+                        keyboardType="numeric"
+                        onChangeText={(value) => updateForm('group3Price', sanitizeDecimalInput(value))}
+                        placeholder="3 Grup TL/mt"
+                        placeholderTextColor={colors.textSecondary}
+                        style={styles.input}
+                        value={form.group3Price}
+                      />
+                    </View>
+                  ) : null}
                   <TextInput
                     accessibilityLabel="Not"
                     multiline
@@ -319,16 +574,16 @@ export function StockScreen() {
                     value={form.notes}
                   />
                   {message ? <Text style={styles.success}>{message}</Text> : null}
-                  {error ? <Text style={styles.error}>{error}</Text> : null}
                   <AppButton
-                    label="Kaydet"
+                    label={editingItemId ? 'Guncelle' : 'Kaydet'}
                     loading={isSaving}
                     disabled={isSaving}
                     onPress={() => void saveItem()}
                   />
                 </AppCard>
+                ) : null}
                 <View style={styles.listHeader}>
-                  <Text style={styles.sectionTitle}>Stok listesi</Text>
+                  <Text style={styles.resultCount}>{visibleItems.length} urun</Text>
                   <AppButton
                     label={showInactive ? 'Sadece Aktif' : 'Pasifleri Goster'}
                     variant="secondary"
@@ -336,10 +591,45 @@ export function StockScreen() {
                     style={styles.smallButton}
                   />
                 </View>
+                {typeFilter === 'roller_shutter' ? (
+                  <AppCard style={styles.helpCard}>
+                    <Text style={styles.helpTitle}>Storbox panjur kitleri</Text>
+                    <Text style={styles.caption}>
+                      Kitler yuklendiyse aramada 1370 veya 1371 koduyla bulunur. Gormuyorsan asagidaki butonla
+                      panjur orneklerini Firebase stok listene ekle/guncelle.
+                    </Text>
+                    <AppButton
+                      label="Storbox panjur ve kitleri yukle/guncelle"
+                      variant="secondary"
+                      loading={isSeeding}
+                      disabled={isSeeding}
+                      onPress={() => void loadSampleStock()}
+                    />
+                  </AppCard>
+                ) : null}
+                <AppButton
+                  label="Ornek stok ve aksesuar yukle"
+                  variant="secondary"
+                  loading={isSeeding}
+                  disabled={isSeeding}
+                  onPress={() => void loadSampleStock()}
+                  style={styles.seedButton}
+                />
+                <View style={styles.tableHeader}>
+                  <Text style={[styles.tableHeaderText, styles.productCell]}>Urun</Text>
+                  <Text style={[styles.tableHeaderText, styles.typeCell]}>Tur</Text>
+                  <Text style={[styles.tableHeaderText, styles.quantityCell]}>Miktar</Text>
+                  <Text style={[styles.tableHeaderText, styles.priceCell]}>Alis</Text>
+                  <Text style={[styles.tableHeaderText, styles.statusCell]}>Durum</Text>
+                </View>
               </View>
             }
             renderItem={({ item }) => (
-              <StockCard item={item} onToggleActive={() => void toggleActive(item)} />
+              <StockRow
+                item={item}
+                onEdit={() => startEditItem(item)}
+                onToggleActive={() => void toggleActive(item)}
+              />
             )}
             ListEmptyComponent={
               <EmptyState
@@ -347,7 +637,7 @@ export function StockScreen() {
                 description="Kullanmak isterseniz PVC, cam ve aksesuar stoklarini buradan takip edebilirsiniz."
                 action={
                   <AppButton
-                    label="Ornek Stok Yukle"
+                    label="Ornek stok ve aksesuar yukle"
                     loading={isSeeding}
                     disabled={isSeeding}
                     onPress={() => void loadSampleStock()}
@@ -362,38 +652,80 @@ export function StockScreen() {
   );
 }
 
-function StockCard({ item, onToggleActive }: { item: StockItem; onToggleActive: () => void }) {
+function StockRow({
+  item,
+  onEdit,
+  onToggleActive,
+}: {
+  item: StockItem;
+  onEdit: () => void;
+  onToggleActive: () => void;
+}) {
   const lowStock = item.isActive && item.quantity <= item.minimumQuantity;
 
   return (
-    <AppCard style={!item.isActive ? styles.inactiveStockCard : styles.stockCard}>
-      <View style={styles.cardHeader}>
-        <View style={styles.titleColumn}>
-          <Text style={styles.itemTitle}>{item.name}</Text>
-          <Text style={styles.caption}>{stockItemTypeLabels[item.type]}</Text>
-        </View>
-        <View style={[styles.badge, lowStock ? styles.lowBadge : styles.okBadge]}>
-          <Text style={styles.badgeText}>{lowStock ? 'Dusuk' : item.isActive ? 'Aktif' : 'Pasif'}</Text>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onEdit}
+      style={({ pressed }) => [
+        styles.tableRow,
+        !item.isActive ? styles.inactiveTableRow : null,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <View style={[styles.tableCell, styles.productCell]}>
+        <View style={styles.productTitleRow}>
+          <View style={styles.typeIcon}>
+            <Ionicons name={getStockIcon(item.type)} size={16} color={colors.primary} />
+          </View>
+          <View style={styles.productTextColumn}>
+            <Text style={styles.itemTitle} numberOfLines={2}>
+              {item.name}
+            </Text>
+        {item.notes ? (
+          <Text style={styles.tableSubText} numberOfLines={1}>
+            {item.notes}
+          </Text>
+        ) : null}
+        {item.type === 'roller_shutter' ? (
+          <Text style={styles.tableSubText} numberOfLines={1}>
+            {formatRollerShutterMeta(item)}
+          </Text>
+        ) : null}
+      </View>
         </View>
       </View>
-      <Info label="Miktar" value={`${formatNumber(item.quantity)} ${stockUnitLabels[item.unit]}`} />
-      <Info label="Minimum" value={`${formatNumber(item.minimumQuantity)} ${stockUnitLabels[item.unit]}`} />
-      {item.purchasePrice !== null ? <Info label="Alis" value={formatCurrency(item.purchasePrice)} /> : null}
-      {item.notes ? <Text style={styles.caption}>{item.notes}</Text> : null}
-      <AppButton
-        label={item.isActive ? 'Pasife Al' : 'Aktif Yap'}
-        variant="secondary"
-        onPress={onToggleActive}
-      />
-    </AppCard>
+      <View style={[styles.tableCell, styles.typeCell]}>
+        <Text style={styles.tableText}>{stockItemTypeLabels[item.type]}</Text>
+      </View>
+      <View style={[styles.tableCell, styles.quantityCell]}>
+        <Text style={styles.tableText}>{formatNumber(item.quantity)}</Text>
+        <Text style={styles.tableSubText}>{stockUnitLabels[item.unit]}</Text>
+        <Text style={styles.tableSubText}>Min {formatNumber(item.minimumQuantity)}</Text>
+      </View>
+      <View style={[styles.tableCell, styles.priceCell]}>
+        <Text style={styles.tableText}>{item.purchasePrice !== null ? formatCurrency(item.purchasePrice) : '-'}</Text>
+      </View>
+      <View style={[styles.tableCell, styles.statusCell]}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onToggleActive}
+          style={[styles.statusPill, lowStock ? styles.lowBadge : item.isActive ? styles.okBadge : styles.passiveBadge]}
+        >
+          <Text style={styles.badgeText}>{lowStock ? 'Dusuk' : item.isActive ? 'Aktif' : 'Pasif'}</Text>
+        </Pressable>
+      </View>
+    </Pressable>
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Metric({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: 'neutral' | 'warning' | 'ok' }) {
   return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
+    <View style={styles.metric}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={[styles.metricValue, tone === 'warning' ? styles.metricWarning : tone === 'ok' ? styles.metricOk : null]}>
+        {value}
+      </Text>
     </View>
   );
 }
@@ -437,12 +769,105 @@ function nullableTrim(value: string): string | null {
   return trimmed ? trimmed : null;
 }
 
+function buildStockMetadata(form: StockForm): StockItem['metadata'] {
+  if (form.type !== 'roller_shutter') {
+    return {};
+  }
+
+  return {
+    materialCode: nullableTrim(form.materialCode),
+    materialKind: nullableTrim(form.materialKind),
+    color: nullableTrim(form.color),
+    productTip: nullableTrim(form.productTip),
+    priceGroup: nullableTrim(form.priceGroup),
+    standardLength: numberMetadata(form.standardLength),
+    packageQuantity: numberMetadata(form.packageQuantity),
+    group1Price: numberMetadata(form.group1Price),
+    group2Price: numberMetadata(form.group2Price),
+    group3Price: numberMetadata(form.group3Price),
+  };
+}
+
+function numberMetadata(value: string): number | null {
+  if (!value.trim()) {
+    return null;
+  }
+
+  const parsed = Number(value.replace(',', '.').trim());
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function stringMetadata(value: StockItem['metadata'][string] | undefined): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+
+  return String(value).replace('.', ',');
+}
+
 function formatCurrency(value: number): string {
   return `${Math.round(value).toLocaleString('tr-TR')} TL`;
 }
 
 function formatNumber(value: number): string {
   return value.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+}
+
+function formatRollerShutterMeta(item: StockItem): string {
+  const parts = [
+    item.metadata.materialCode ? `Kod ${item.metadata.materialCode}` : null,
+    item.metadata.materialKind ? `${item.metadata.materialKind}` : null,
+    item.metadata.color ? `Renk ${item.metadata.color}` : null,
+    item.metadata.productTip ? `Tip ${item.metadata.productTip}` : null,
+    item.metadata.group1Price ? `G1 ${formatNumber(Number(item.metadata.group1Price))}` : null,
+    item.metadata.group2Price ? `G2 ${formatNumber(Number(item.metadata.group2Price))}` : null,
+    item.metadata.group3Price ? `G3 ${formatNumber(Number(item.metadata.group3Price))}` : null,
+  ].filter(Boolean);
+
+  return parts.length > 0 ? parts.join(' - ') : 'Panjur detay bilgisi yok';
+}
+
+function getStockIcon(type: StockItemType): keyof typeof Ionicons.glyphMap {
+  switch (type) {
+    case 'pvc_profile':
+      return 'reorder-three-outline';
+    case 'glass':
+      return 'tablet-portrait-outline';
+    case 'accessory':
+      return 'construct-outline';
+    case 'hardware':
+      return 'settings-outline';
+    case 'roller_shutter':
+      return 'albums-outline';
+    case 'insect_screen':
+      return 'grid-outline';
+    case 'consumable':
+      return 'cube-outline';
+    case 'other':
+      return 'ellipsis-horizontal-outline';
+  }
+}
+
+function isStockItemType(value: unknown): value is StockItemType {
+  return typeof value === 'string' && typeOptions.includes(value as StockItemType);
+}
+
+function defaultUnitForType(type: StockItemType): StockUnit {
+  switch (type) {
+    case 'pvc_profile':
+      return 'meter';
+    case 'glass':
+    case 'roller_shutter':
+      return 'square_meter';
+    case 'accessory':
+    case 'hardware':
+    case 'insect_screen':
+      return 'set';
+    case 'consumable':
+      return 'box';
+    case 'other':
+      return 'piece';
+  }
 }
 
 const styles = StyleSheet.create({
@@ -455,7 +880,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   list: {
-    gap: spacing.md,
+    gap: 0,
     paddingBottom: spacing.xxl,
   },
   emptyList: {
@@ -467,10 +892,119 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   summaryCard: {
-    gap: spacing.xs,
+    gap: spacing.sm,
+  },
+  summaryHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  addButton: {
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radius.full,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  metricRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  metric: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flex: 1,
+    padding: spacing.sm,
+  },
+  metricLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  metricValue: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  metricWarning: {
+    color: colors.warning,
+  },
+  metricOk: {
+    color: colors.success,
+  },
+  searchRow: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
+  searchInput: {
+    ...typography.body,
+    color: colors.textPrimary,
+    flex: 1,
+    minHeight: 42,
   },
   formCard: {
     gap: spacing.sm,
+  },
+  formTitleRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+  },
+  readonlyTypeRow: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  readonlyTypeLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  readonlyTypeValue: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  categoryFields: {
+    gap: spacing.sm,
+  },
+  optionGroup: {
+    gap: spacing.xs,
+  },
+  optionLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
+  },
+  formSectionTitle: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  emptyStockCard: {
+    gap: spacing.sm,
+  },
+  helpCard: {
+    gap: spacing.sm,
+  },
+  helpTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
   },
   sectionTitle: {
     ...typography.heading,
@@ -557,32 +1091,99 @@ const styles = StyleSheet.create({
   seedButton: {
     marginTop: spacing.xs,
   },
-  stockCard: {
-    gap: spacing.sm,
+  resultCount: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
   },
-  inactiveStockCard: {
-    gap: spacing.sm,
-    opacity: 0.64,
-  },
-  cardHeader: {
+  tableHeader: {
     alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radius.sm,
     flexDirection: 'row',
-    gap: spacing.md,
-    justifyContent: 'space-between',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  titleColumn: {
+  tableHeaderText: {
+    ...typography.caption,
+    color: colors.surface,
+    fontWeight: '800',
+  },
+  tableRow: {
+    alignItems: 'stretch',
+    backgroundColor: colors.surface,
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    borderLeftColor: colors.border,
+    borderLeftWidth: 1,
+    borderRightColor: colors.border,
+    borderRightWidth: 1,
+    flexDirection: 'row',
+    minHeight: 66,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  inactiveTableRow: {
+    opacity: 0.58,
+  },
+  tableCell: {
+    justifyContent: 'center',
+    paddingRight: spacing.xs,
+  },
+  productCell: {
+    flex: 1.8,
+  },
+  typeCell: {
     flex: 1,
-    gap: 2,
+  },
+  quantityCell: {
+    flex: 0.9,
+  },
+  priceCell: {
+    flex: 0.9,
+  },
+  statusCell: {
+    alignItems: 'flex-end',
+    flex: 0.8,
   },
   itemTitle: {
     ...typography.body,
     color: colors.textPrimary,
     fontWeight: '700',
   },
-  badge: {
+  productTitleRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  typeIcon: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
     borderRadius: radius.full,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    borderWidth: 1,
+    height: 30,
+    justifyContent: 'center',
+    width: 30,
+  },
+  productTextColumn: {
+    flex: 1,
+  },
+  tableText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '700',
+  },
+  tableSubText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 11,
+  },
+  statusPill: {
+    borderRadius: radius.full,
+    minWidth: 54,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 5,
   },
   lowBadge: {
     backgroundColor: colors.warning,
@@ -590,24 +1191,13 @@ const styles = StyleSheet.create({
   okBadge: {
     backgroundColor: colors.primary,
   },
+  passiveBadge: {
+    backgroundColor: colors.textSecondary,
+  },
   badgeText: {
     ...typography.caption,
     color: colors.surface,
     fontWeight: '700',
-  },
-  infoRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    justifyContent: 'space-between',
-  },
-  infoLabel: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  infoValue: {
-    ...typography.caption,
-    color: colors.textPrimary,
-    fontWeight: '700',
-    textAlign: 'right',
+    textAlign: 'center',
   },
 });

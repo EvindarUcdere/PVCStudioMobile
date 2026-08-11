@@ -14,6 +14,7 @@ import {
   mergePanelWithAdjacent,
   removePanel,
   splitPanel,
+  updatePanelInsectScreen,
   updatePanelOpening,
   updateProfileColor,
 } from '../utils/editDesignTree';
@@ -241,6 +242,22 @@ describe('design tree editing', () => {
     const updatedPanel = collectPanels(nextRoot).find((item) => item.id === panel.id);
 
     expect(updatedPanel?.openingType).toBe('open-right');
+  });
+
+  it('keeps selected insect screen when opening type changes', () => {
+    const project = createEmptyDesignProject({ name: 'Insect screen' });
+    const panel = collectPanels(project.rootNode)[0];
+
+    if (!panel) {
+      throw new Error('Expected a panel');
+    }
+
+    const withScreen = updatePanelInsectScreen(project.rootNode, panel.id, 'sliding-horizontal');
+    const nextRoot = updatePanelOpening(withScreen, panel.id, 'fixed');
+    const updatedPanel = collectPanels(nextRoot).find((item) => item.id === panel.id);
+
+    expect(updatedPanel?.openingType).toBe('fixed');
+    expect(updatedPanel?.insectScreen).toBe('sliding-horizontal');
   });
 
   it('removes a selected panel by promoting its sibling', () => {
@@ -472,7 +489,11 @@ describe('design tree editing', () => {
     const nextProject = adjustArchHeight(project, 50);
 
     expect(nextProject.rootNode.type).toBe('frame');
-    if (nextProject.rootNode.type === 'frame' && typeof nextProject.rootNode.shape === 'object') {
+    if (
+      nextProject.rootNode.type === 'frame' &&
+      typeof nextProject.rootNode.shape === 'object' &&
+      nextProject.rootNode.shape.type === 'arch-top'
+    ) {
       expect(nextProject.rootNode.shape.archHeight).toBe(570);
     }
     expect(validateDesignTree(nextProject.rootNode).isValid).toBe(true);

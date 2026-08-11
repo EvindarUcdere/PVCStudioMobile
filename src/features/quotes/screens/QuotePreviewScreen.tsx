@@ -23,7 +23,7 @@ import {
   calculateDesignPriceEstimate,
   DesignPriceEstimate,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
-import { Quote } from '../../../domain/quotes/entities/Quote';
+import { Quote, QuoteItem } from '../../../domain/quotes/entities/Quote';
 import { PaymentInstallment, PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
 import {
   backupCashTransactionToCloud,
@@ -56,6 +56,8 @@ export function QuotePreviewScreen() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
   const [quoteId, setQuoteId] = useState<string | null>(null);
+  const [quoteItems, setQuoteItems] = useState<QuoteItem[]>([]);
+  const [quoteTotal, setQuoteTotal] = useState<number | null>(null);
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan | null>(null);
   const [paymentInstallments, setPaymentInstallments] = useState<PaymentInstallment[]>([]);
   const [paidNowAmount, setPaidNowAmount] = useState('');
@@ -69,6 +71,9 @@ export function QuotePreviewScreen() {
   const saveInFlightRef = useRef(false);
   const shareInFlightRef = useRef(false);
   const paymentInFlightRef = useRef(false);
+  const paidAmount = calculatePaidAmount(paymentPlan, paymentInstallments);
+  const activeTotal = Math.round(quoteTotal ?? estimate?.total ?? 0);
+  const isFullyPaid = Boolean(paymentPlan && paidAmount >= activeTotal && activeTotal > 0);
 
   useFocusEffect(
     useCallback(() => {
@@ -105,10 +110,14 @@ export function QuotePreviewScreen() {
 
           const quoteRepository = await createQuoteRepository();
           const paymentRepository = await createPaymentRepository();
-          const existingQuotes = await quoteRepository.list({ designId, limit: 1 });
+          const existingQuotes = await quoteRepository.list(
+            loadedDesign?.jobId ? { jobId: loadedDesign.jobId, limit: 1 } : { designId, limit: 1 },
+          );
           const existingQuote = existingQuotes[0];
           if (existingQuote) {
             setQuoteId(existingQuote.id);
+            setQuoteItems(existingQuote.items);
+            setQuoteTotal(existingQuote.total);
             const plan = await paymentRepository.getPlanByQuoteId(existingQuote.id);
             setPaymentPlan(plan);
             if (plan) {
@@ -117,10 +126,12 @@ export function QuotePreviewScreen() {
               setFirstDueDate(plan.firstDueDate);
               setPaymentInstallments(await paymentRepository.listInstallmentsByPlan(plan.id));
             } else if (loadedEstimate) {
-              setPaidNowAmount(String(Math.round(loadedEstimate.total)));
+              setPaidNowAmount(String(Math.round(existingQuote.total)));
               setInstallmentCount('0');
             }
           } else if (loadedEstimate) {
+            setQuoteItems([]);
+            setQuoteTotal(null);
             setPaidNowAmount(String(Math.round(loadedEstimate.total)));
             setInstallmentCount('0');
           }
@@ -274,7 +285,13 @@ export function QuotePreviewScreen() {
 
     const paidNow = parsePositiveAmount(paidNowAmount) ?? 0;
     const count = Number(installmentCount.trim());
-    const displayedTotal = Math.round(estimate.total);
+    const displayedTotal = Math.round(quoteTotal ?? estimate.total);
+
+    if (isFullyPaid) {
+      setSaveMessage('Bu teklif icin odeme zaten tamamlanmis.');
+      setError(null);
+      return;
+    }
 
     if (
       paidNow < 0 ||
@@ -303,6 +320,7 @@ export function QuotePreviewScreen() {
 
       if (count === 0) {
         const transactionRepository = await createCashTransactionRepository();
+        const paymentRepository = await createPaymentRepository();
         const savedTransaction = await transactionRepository.save({
           id: `cash-payment-${quote.id}`,
           type: 'income',
@@ -314,6 +332,16 @@ export function QuotePreviewScreen() {
           designId: design.id,
           notes: nullableTrim(note) ?? 'Teklif pesin odendi.',
         });
+        const savedPlan = await paymentRepository.savePlan({
+          quoteId: quote.id,
+          designId: design.id,
+          customerName: nullableTrim(customerName),
+          totalAmount: displayedTotal,
+          paidNowAmount: paidNow,
+          installmentCount: 0,
+          firstDueDate,
+          notes: nullableTrim(note) ?? 'Tamami pesin odendi.',
+        });
         void backupCashTransactionToCloud(savedTransaction);
         void recordActivity({
           type: 'payment_saved',
@@ -324,7 +352,7 @@ export function QuotePreviewScreen() {
           customerName: nullableTrim(customerName),
         });
         await approvePaidQuote(quote);
-        setPaymentPlan(null);
+        setPaymentPlan(savedPlan);
         setPaymentInstallments([]);
         setSaveMessage('Pesin odeme kaydedildi ve is Atolye onay adimina alindi.');
         setError(null);
@@ -336,7 +364,7 @@ export function QuotePreviewScreen() {
         quoteId: quote.id,
         designId: design.id,
         customerName: nullableTrim(customerName),
-        totalAmount: estimate.total,
+        totalAmount: quoteTotal ?? estimate.total,
         paidNowAmount: paidNow,
         installmentCount: count,
         firstDueDate,
@@ -437,11 +465,30 @@ export function QuotePreviewScreen() {
     const saved = await repository.save({
       id,
       designId: design.id,
+      jobId: design.jobId,
+      customerId: design.customerId ?? (await getDesignJobCustomerId(design)),
       designName: design.name,
       customerName: nullableTrim(customerName),
       customerPhone: normalizedCustomerPhone,
       note: nullableTrim(note),
       status,
+      items: [
+        {
+          id: `quote-item-${design.id}`,
+          designId: design.id,
+          designName: design.name,
+          width: design.width,
+          height: design.height,
+          quantity: design.quantity,
+          profileSystemName: estimate.selectedProfileSystem.name,
+          colorName: estimate.selectedColor.name,
+          glassTypeName: estimate.selectedGlassType.name,
+          unitTotal: estimate.unitTotal,
+          lineTotal: estimate.total,
+        },
+      ],
+      subtotal: estimate.total,
+      discountTotal: 0,
       width: design.width,
       height: design.height,
       quantity: design.quantity,
@@ -454,6 +501,8 @@ export function QuotePreviewScreen() {
     });
 
     setQuoteId(saved.id);
+    setQuoteItems(saved.items);
+    setQuoteTotal(saved.total);
     setSaveMessage(status === 'sent' ? 'Teklif gonderildi olarak kaydedildi.' : 'Teklif kaydedildi.');
     void backupQuoteToCloud(saved);
 
@@ -528,12 +577,16 @@ export function QuotePreviewScreen() {
 
       <AppCard style={styles.summaryCard}>
         <View style={styles.totalBox}>
-          <Text style={styles.totalLabel}>Tahmini toplam</Text>
-          <Text style={styles.totalValue}>{formatCurrency(estimate.total)}</Text>
+          <Text style={styles.totalLabel}>{quoteItems.length > 1 ? 'Teklif toplamı' : 'Tahmini toplam'}</Text>
+          <Text style={styles.totalValue}>{formatCurrency(quoteTotal ?? estimate.total)}</Text>
         </View>
         <Info label="Tasarim" value={design.name} />
         <Info label="Olcu" value={`${design.width} x ${design.height} mm`} />
         <Info label="Adet" value={String(design.quantity)} />
+        {quoteItems.length > 1 ? <Info label="Teklif satiri" value={String(quoteItems.length)} /> : null}
+        {quoteItems.length > 1 ? (
+          <Info label="Teklif toplam adedi" value={String(quoteItems.reduce((sum, item) => sum + item.quantity, 0))} />
+        ) : null}
         <Info label="Profil kalitesi" value={estimate.selectedProfileSystem.name} />
         <Info label="Renk" value={estimate.selectedColor.name} />
         <Info label="Cam tipi" value={estimate.selectedGlassType.name} />
@@ -574,7 +627,9 @@ export function QuotePreviewScreen() {
 
       <AppCard style={styles.breakdownCard}>
         <Text style={styles.sectionTitle}>Odeme plani</Text>
-        <Info label="Toplam ucret" value={formatCurrency(estimate.total)} />
+        <Info label="Toplam ucret" value={formatCurrency(quoteTotal ?? estimate.total)} />
+        {paymentPlan ? <Info label="Odenen" value={formatCurrency(paidAmount)} /> : null}
+        {paymentPlan ? <Info label="Kalan" value={formatCurrency(Math.max(0, activeTotal - paidAmount))} /> : null}
         <View style={styles.actionRow}>
           <TextInput
             accessibilityLabel="Pesinat"
@@ -583,6 +638,7 @@ export function QuotePreviewScreen() {
             placeholder="Simdi alinacak"
             placeholderTextColor={colors.textSecondary}
             style={[styles.input, styles.actionButton]}
+            editable={!isFullyPaid}
             value={paidNowAmount}
           />
           <TextInput
@@ -592,6 +648,7 @@ export function QuotePreviewScreen() {
             placeholder="Taksit (0 pesin)"
             placeholderTextColor={colors.textSecondary}
             style={[styles.input, styles.actionButton]}
+            editable={!isFullyPaid}
             value={installmentCount}
           />
         </View>
@@ -604,9 +661,15 @@ export function QuotePreviewScreen() {
           placeholder="YYYY-AA-GG"
           placeholderTextColor={colors.textSecondary}
           style={styles.input}
+          editable={!isFullyPaid}
           value={firstDueDate}
         />
-        <AppButton label="Odemeyi Kaydet" loading={isSaving} disabled={isSaving} onPress={() => void savePaymentPlan()} />
+        <AppButton
+          label={isFullyPaid ? 'Odeme tamamlandi' : 'Odemeyi Kaydet'}
+          loading={isSaving}
+          disabled={isSaving || isFullyPaid}
+          onPress={() => void savePaymentPlan()}
+        />
         {paymentPlan ? (
           <View style={styles.installments}>
             {paymentInstallments.map((installment) => (
@@ -708,18 +771,24 @@ async function approvePaidQuote(quote: Quote): Promise<void> {
     customerName: quote.customerName,
   });
 
-  const currentDesign = await designRepository.getById(quote.designId);
-  if (!currentDesign) {
-    return;
+  const quoteDesignIds = quote.items.length > 0 ? quote.items.map((item) => item.designId) : [quote.designId];
+  let approvedJobId: string | null = null;
+
+  for (const quoteDesignId of quoteDesignIds) {
+    const currentDesign = await designRepository.getById(quoteDesignId);
+    if (!currentDesign) {
+      continue;
+    }
+
+    approvedJobId = approvedJobId ?? currentDesign.jobId;
+    if (!['production', 'installation', 'done'].includes(currentDesign.jobStatus)) {
+      const updatedDesign = await designRepository.update({ ...currentDesign, jobStatus: 'approved' });
+      void backupDesignToCloud(updatedDesign);
+    }
   }
 
-  if (!['production', 'installation', 'done'].includes(currentDesign.jobStatus)) {
-    const updatedDesign = await designRepository.update({ ...currentDesign, jobStatus: 'approved' });
-    void backupDesignToCloud(updatedDesign);
-  }
-
-  if (currentDesign.jobId) {
-    const updatedJob = await jobRepository.updateStatus(currentDesign.jobId, 'approved');
+  if (approvedJobId) {
+    const updatedJob = await jobRepository.updateStatus(approvedJobId, 'approved');
     void backupJobToCloud(updatedJob);
   }
 }
@@ -730,6 +799,23 @@ function Info({ label, value }: { label: string; value: string }) {
       <Text style={styles.infoLabel}>{label}</Text>
       <Text style={styles.infoValue}>{value}</Text>
     </View>
+  );
+}
+
+function calculatePaidAmount(
+  paymentPlan: PaymentPlan | null,
+  installments: PaymentInstallment[],
+): number {
+  if (!paymentPlan) {
+    return 0;
+  }
+
+  return Math.min(
+    paymentPlan.totalAmount,
+    paymentPlan.paidNowAmount +
+      installments
+        .filter((installment) => installment.status === 'paid')
+        .reduce((sum, installment) => sum + installment.amount, 0),
   );
 }
 

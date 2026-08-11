@@ -35,6 +35,15 @@ const frameShapeSchema = z.union([
     type: z.literal('arch-top'),
     archHeight: z.number().positive(),
   }),
+  z.object({
+    type: z.literal('triangle-top'),
+    peakRatio: z.number().min(0.2).max(0.8).optional(),
+  }),
+  z.object({
+    type: z.literal('gable-top'),
+    peakRatio: z.number().min(0.2).max(0.8).optional(),
+    shoulderRatio: z.number().min(0.15).max(0.6).optional(),
+  }),
 ]);
 
 export const designNodeSchema: z.ZodType<DesignNode> = z.lazy(() => {

@@ -21,10 +21,17 @@ import {
   DesignLayoutError,
 } from '../../../domain/designs/layout/calculateDesignLayout';
 import { DESIGN_FRAME_INSET, DESIGN_SPLIT_STROKE_WIDTH } from '../../../domain/designs/layout/layoutConstants';
-import { NodeBounds, PanelBounds, SplitBounds } from '../../../domain/designs/layout/layoutTypes';
+import { LayoutBounds, NodeBounds, PanelBounds, SplitBounds } from '../../../domain/designs/layout/layoutTypes';
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
 import { collectPanels } from '../../../domain/designs/utils/findNodeById';
-import { getArchHeight, isArchTopFrame } from '../../../domain/designs/utils/frameShape';
+import {
+  getArchHeight,
+  getGableShoulderRatio,
+  getTrianglePeakRatio,
+  isArchTopFrame,
+  isGableTopFrame,
+  isTriangleTopFrame,
+} from '../../../domain/designs/utils/frameShape';
 import { colors, radius, spacing, typography } from '../../../theme';
 import { OpeningSymbol } from './OpeningSymbol';
 import { WindowDrawing } from './window-drawing/WindowDrawing';
@@ -113,6 +120,8 @@ export const DesignCanvas = memo(function DesignCanvas({
     [design.rootNode],
   );
   const frameIsArch = frameNode ? isArchTopFrame(frameNode) : false;
+  const frameIsTriangle = frameNode ? isTriangleTopFrame(frameNode) : false;
+  const frameIsGable = frameNode ? isGableTopFrame(frameNode) : false;
   const profileColor = getDesignProfileColor(design.profileSystem);
   const materialSummary = useMemo(() => calculateDesignMaterialSummary(design), [design]);
   const profilePalette = getProfilePalette(profileColor.hexValue);
@@ -141,24 +150,61 @@ export const DesignCanvas = memo(function DesignCanvas({
   const archHeight = frameIsArch
     ? getArchHeight(frameNode!, design.height) * (layoutState.layout?.scale ?? 1)
     : 0;
+  const trianglePeakRatio = frameNode ? getTrianglePeakRatio(frameNode) : 0.5;
+  const gableShoulderRatio = frameNode ? getGableShoulderRatio(frameNode) : 0.34;
   const framePath = layoutState.layout
-    ? getFramePath(
-        layoutState.layout.frameBounds.x,
-        layoutState.layout.frameBounds.y,
-        layoutState.layout.frameBounds.width,
-        layoutState.layout.frameBounds.height,
-        archHeight,
-      )
+    ? frameIsTriangle
+      ? getTriangleFramePath(
+          layoutState.layout.frameBounds.x,
+          layoutState.layout.frameBounds.y,
+          layoutState.layout.frameBounds.width,
+          layoutState.layout.frameBounds.height,
+          trianglePeakRatio,
+        )
+      : frameIsGable
+        ? getGableFramePath(
+            layoutState.layout.frameBounds.x,
+            layoutState.layout.frameBounds.y,
+            layoutState.layout.frameBounds.width,
+            layoutState.layout.frameBounds.height,
+            trianglePeakRatio,
+            gableShoulderRatio,
+          )
+      : getFramePath(
+          layoutState.layout.frameBounds.x,
+          layoutState.layout.frameBounds.y,
+          layoutState.layout.frameBounds.width,
+          layoutState.layout.frameBounds.height,
+          archHeight,
+        )
     : '';
   const innerFramePath = layoutState.layout
-    ? getInsetFramePath(
-        layoutState.layout.frameBounds.x,
-        layoutState.layout.frameBounds.y,
-        layoutState.layout.frameBounds.width,
-        layoutState.layout.frameBounds.height,
-        archHeight,
-        Math.max(DESIGN_FRAME_INSET, profileThickness),
-      )
+    ? frameIsTriangle
+      ? getInsetTriangleFramePath(
+          layoutState.layout.frameBounds.x,
+          layoutState.layout.frameBounds.y,
+          layoutState.layout.frameBounds.width,
+          layoutState.layout.frameBounds.height,
+          trianglePeakRatio,
+          Math.max(DESIGN_FRAME_INSET, profileThickness),
+        )
+      : frameIsGable
+        ? getGableFramePath(
+            layoutState.layout.frameBounds.x + Math.max(DESIGN_FRAME_INSET, profileThickness),
+            layoutState.layout.frameBounds.y + Math.max(DESIGN_FRAME_INSET, profileThickness),
+            Math.max(1, layoutState.layout.frameBounds.width - Math.max(DESIGN_FRAME_INSET, profileThickness) * 2),
+            Math.max(1, layoutState.layout.frameBounds.height - Math.max(DESIGN_FRAME_INSET, profileThickness) * 2),
+            trianglePeakRatio,
+            gableShoulderRatio,
+          )
+      : getInsetFramePath(
+          layoutState.layout.frameBounds.x,
+          layoutState.layout.frameBounds.y,
+          layoutState.layout.frameBounds.width,
+          layoutState.layout.frameBounds.height,
+          archHeight,
+          Math.max(DESIGN_FRAME_INSET, profileThickness),
+        )
     : '';
   const selectedPanel = layoutState.layout?.panelBounds.find((panel) => panel.nodeId === selectedNodeId) ?? null;
   const shutterHeight =
@@ -168,6 +214,10 @@ export const DesignCanvas = memo(function DesignCanvas({
           Math.max(16, frameNode.rollerShutter.height * layoutState.layout.scale),
         )
       : 0;
+  const isSingleTrianglePanel =
+    frameIsTriangle &&
+    layoutState.layout?.panelBounds.length === 1 &&
+    layoutState.layout.splitBounds.length === 0;
   const referenceWindow = getReferenceWindowPanels(design);
 
   if (referenceWindow) {
@@ -203,7 +253,7 @@ export const DesignCanvas = memo(function DesignCanvas({
               <Stop offset="0.5" stopColor="#F4FCFE" stopOpacity="0.98" />
               <Stop offset="1" stopColor="#C2EAF8" stopOpacity="0.9" />
             </LinearGradient>
-            {frameIsArch ? (
+            {frameIsArch || frameIsTriangle || frameIsGable ? (
               <ClipPath id="editorFrameClip">
                 <Path d={innerFramePath} />
               </ClipPath>
@@ -303,18 +353,18 @@ export const DesignCanvas = memo(function DesignCanvas({
               />
             </>
           ) : null}
-          {!frameIsArch ? (
+          {!frameIsArch && !frameIsTriangle && !frameIsGable ? (
             <MountingFrameBackdrop
               frame={layoutState.layout.frameBounds}
               thickness={profileThickness}
               profilePalette={profilePalette}
             />
           ) : null}
-          {frameIsArch ? (
+          {frameIsArch || frameIsTriangle || frameIsGable ? (
             <>
               <Path
                 d={framePath}
-                fill={profilePalette.outer}
+                fill={profilePalette.mid}
                 stroke={colors.textPrimary}
                 strokeWidth={2.4}
               />
@@ -324,12 +374,14 @@ export const DesignCanvas = memo(function DesignCanvas({
                 stroke={profilePalette.stroke}
                 strokeWidth={2.4}
               />
-              <Circle
-                cx={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width / 2}
-                cy={layoutState.layout.frameBounds.y}
-                r={5}
-                fill={colors.primary}
-              />
+              {frameIsArch ? (
+                <Circle
+                  cx={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width / 2}
+                  cy={layoutState.layout.frameBounds.y}
+                  r={5}
+                  fill={colors.primary}
+                />
+              ) : null}
             </>
           ) : (
             <>
@@ -361,54 +413,81 @@ export const DesignCanvas = memo(function DesignCanvas({
               height={shutterHeight}
             />
           ) : null}
-          {layoutState.layout.panelBounds.map((panel, index) => (
-            <G key={panel.nodeId} clipPath="url(#editorFrameClip)">
-              <DesignPanel
-                panel={getDrawablePanelBounds(
-                  panel,
-                  layoutState.layout.frameBounds,
-                  profileThickness,
-                  splitThickness,
-                )}
-                index={index}
-                selected={panel.nodeId === selectedNodeId}
-                profilePalette={profilePalette}
-                infillType={
-                  panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel'
-                    ? 'pvc_panel'
-                    : 'glass'
-                }
-              />
-            </G>
-          ))}
-          <G clipPath="url(#editorFrameClip)">
-            {layoutState.layout.splitBounds.map((split) => (
-              <SplitProfile
-                key={split.nodeId}
-                split={split}
-                thickness={splitThickness}
-                profilePalette={profilePalette}
-              />
-            ))}
-            {layoutState.layout.panelBounds.map((panel) => (
-              <OpeningSymbol
-                key={`${panel.nodeId}-opening`}
-                bounds={getOpeningSymbolBounds(
-                  getDrawablePanelBounds(panel, layoutState.layout.frameBounds, profileThickness, splitThickness),
-                )}
-                openingType={panel.openingType}
-              />
-            ))}
-          </G>
+          {isSingleTrianglePanel ? (
+            <TriangleFixedPanel
+              frame={layoutState.layout.frameBounds}
+              peakRatio={trianglePeakRatio}
+              thickness={profileThickness}
+              selected={layoutState.layout.panelBounds.some((panel) => panel.nodeId === selectedNodeId)}
+              hasInsectScreen={
+                Boolean(panelNodeById.get(layoutState.layout.panelBounds[0]?.nodeId ?? '')?.insectScreen)
+              }
+              profilePalette={profilePalette}
+            />
+          ) : frameIsTriangle ? (
+            <TrianglePanelSet
+              frame={layoutState.layout.frameBounds}
+              peakRatio={trianglePeakRatio}
+              frameThickness={profileThickness}
+              splitThickness={splitThickness}
+              panelBounds={layoutState.layout.panelBounds}
+              splitBounds={layoutState.layout.splitBounds}
+              selectedNodeId={selectedNodeId}
+              panelNodeById={panelNodeById}
+              profilePalette={profilePalette}
+            />
+          ) : (
+            <>
+              {layoutState.layout.panelBounds.map((panel, index) => (
+                <G key={panel.nodeId} clipPath="url(#editorFrameClip)">
+                  <DesignPanel
+                    panel={getDrawablePanelBounds(
+                      panel,
+                      layoutState.layout.frameBounds,
+                      profileThickness,
+                      splitThickness,
+                    )}
+                    index={index}
+                    selected={panel.nodeId === selectedNodeId}
+                    profilePalette={profilePalette}
+                    infillType={
+                      panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel'
+                        ? 'pvc_panel'
+                        : 'glass'
+                    }
+                  />
+                </G>
+              ))}
+              <G clipPath="url(#editorFrameClip)">
+                {layoutState.layout.splitBounds.map((split) => (
+                  <SplitProfile
+                    key={split.nodeId}
+                    split={split}
+                    thickness={splitThickness}
+                    profilePalette={profilePalette}
+                  />
+                ))}
+                {layoutState.layout.panelBounds.map((panel) => (
+                  <OpeningSymbol
+                    key={`${panel.nodeId}-opening`}
+                    bounds={getOpeningSymbolBounds(
+                      getDrawablePanelBounds(panel, layoutState.layout.frameBounds, profileThickness, splitThickness),
+                    )}
+                    openingType={panel.openingType}
+                  />
+                ))}
+              </G>
+            </>
+          )}
           <FrameProfileOverlay
             frame={layoutState.layout.frameBounds}
             framePath={framePath}
             innerFramePath={innerFramePath}
-            isArch={frameIsArch}
+            usesPath={frameIsArch || frameIsTriangle || frameIsGable}
             thickness={profileThickness}
             profilePalette={profilePalette}
           />
-          {frameIsArch ? (
+          {frameIsArch || frameIsTriangle || frameIsGable ? (
             <>
               <Path d={framePath} fill="none" stroke={colors.textPrimary} strokeWidth={2.4} />
               <Path d={innerFramePath} fill="none" stroke={profilePalette.stroke} strokeWidth={2.2} />
@@ -549,6 +628,497 @@ function DesignPanel({
       ) : null}
     </>
   );
+}
+
+function TriangleFixedPanel({
+  frame,
+  peakRatio,
+  thickness,
+  selected,
+  hasInsectScreen,
+  profilePalette,
+}: {
+  frame: NodeBounds;
+  peakRatio: number;
+  thickness: number;
+  selected: boolean;
+  hasInsectScreen: boolean;
+  profilePalette: ProfilePalette;
+}) {
+  const firstInset = Math.max(8, thickness + 4);
+  const beadInset = firstInset + Math.max(8, thickness * 0.42);
+  const gasketInset = beadInset + Math.max(4, thickness * 0.22);
+  const glassInset = gasketInset + Math.max(7, thickness * 0.34);
+  const glassPath = getInsetTriangleFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    peakRatio,
+    glassInset,
+  );
+  const glassBounds = {
+    x: frame.x + glassInset,
+    y: frame.y + glassInset,
+    width: Math.max(1, frame.width - glassInset * 2),
+    height: Math.max(1, frame.height - glassInset * 2),
+  };
+
+  return (
+    <G>
+      <Path
+        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, firstInset)}
+        fill="none"
+        stroke={profilePalette.mid}
+        strokeWidth={Math.max(4, thickness * 0.35)}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, beadInset)}
+        fill="none"
+        stroke={profilePalette.highlight}
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, gasketInset)}
+        fill="none"
+        stroke={profilePalette.gasket}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={glassPath}
+        fill="url(#glassGradient)"
+        stroke="#AEBBB7"
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, glassInset + 7)}
+        fill="none"
+        stroke={profilePalette.profileLine}
+        strokeOpacity={0.34}
+        strokeWidth={0.9}
+        strokeLinejoin="round"
+      />
+      {hasInsectScreen ? (
+        <TriangleInsectScreenOverlay
+          frame={frame}
+          peakRatio={peakRatio}
+          inset={glassInset + 12}
+        />
+      ) : null}
+      <Line
+        x1={glassBounds.x + glassBounds.width * 0.18}
+        y1={glassBounds.y + glassBounds.height * 0.52}
+        x2={glassBounds.x + glassBounds.width * 0.68}
+        y2={glassBounds.y + glassBounds.height * 0.12}
+        stroke="#FFFFFF"
+        strokeOpacity={0.55}
+        strokeWidth={1.2}
+      />
+      <Line
+        x1={glassBounds.x + glassBounds.width * 0.28}
+        y1={glassBounds.y + glassBounds.height * 0.78}
+        x2={glassBounds.x + glassBounds.width * 0.86}
+        y2={glassBounds.y + glassBounds.height * 0.28}
+        stroke="#FFFFFF"
+        strokeOpacity={0.36}
+        strokeWidth={1}
+      />
+      {selected ? (
+        <>
+          <Circle cx={frame.x + frame.width * peakRatio} cy={frame.y + firstInset} r={3} fill={colors.primary} />
+          <Circle cx={frame.x + firstInset} cy={frame.y + frame.height - firstInset} r={3} fill={colors.primary} />
+          <Circle
+            cx={frame.x + frame.width - firstInset}
+            cy={frame.y + frame.height - firstInset}
+            r={3}
+            fill={colors.primary}
+          />
+        </>
+      ) : null}
+    </G>
+  );
+}
+
+function TriangleInsectScreenOverlay({
+  frame,
+  peakRatio,
+  inset,
+}: {
+  frame: NodeBounds;
+  peakRatio: number;
+  inset: number;
+}) {
+  const left = frame.x + inset;
+  const top = frame.y + inset;
+  const width = Math.max(1, frame.width - inset * 2);
+  const height = Math.max(1, frame.height - inset * 2);
+  const peakX = left + width * Math.min(0.8, Math.max(0.2, peakRatio));
+  const bottom = top + height;
+  const meshA = left + width * 0.34;
+  const meshB = left + width * 0.66;
+
+  return (
+    <G>
+      <Path
+        d={getTriangleFramePath(left, top, width, height, peakRatio)}
+        fill="none"
+        stroke={colors.primary}
+        strokeDasharray="5 4"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+      />
+      <Line x1={meshA} y1={bottom - 4} x2={peakX} y2={top + 4} stroke={colors.primary} strokeOpacity={0.28} strokeWidth={1} />
+      <Line x1={meshB} y1={bottom - 4} x2={peakX} y2={top + 4} stroke={colors.primary} strokeOpacity={0.28} strokeWidth={1} />
+      <Line x1={left + 4} y1={bottom - height * 0.32} x2={left + width - 4} y2={bottom - height * 0.32} stroke={colors.primary} strokeOpacity={0.22} strokeWidth={1} />
+      <Line x1={left + 4} y1={bottom - height * 0.58} x2={left + width - 4} y2={bottom - height * 0.58} stroke={colors.primary} strokeOpacity={0.18} strokeWidth={1} />
+    </G>
+  );
+}
+
+type Point = {
+  x: number;
+  y: number;
+};
+
+function TrianglePanelSet({
+  frame,
+  peakRatio,
+  frameThickness,
+  splitThickness,
+  panelBounds,
+  splitBounds,
+  selectedNodeId,
+  panelNodeById,
+  profilePalette,
+}: {
+  frame: NodeBounds;
+  peakRatio: number;
+  frameThickness: number;
+  splitThickness: number;
+  panelBounds: PanelBounds[];
+  splitBounds: SplitBounds[];
+  selectedNodeId: string | null;
+  panelNodeById: Map<string, { glass: { glassTypeId: string } | null; insectScreen?: string | null }>;
+  profilePalette: ProfilePalette;
+}) {
+  const innerTriangle = getTrianglePoints(
+    frame.x + frameThickness,
+    frame.y + frameThickness,
+    Math.max(1, frame.width - frameThickness * 2),
+    Math.max(1, frame.height - frameThickness * 2),
+    peakRatio,
+  );
+
+  return (
+    <G clipPath="url(#editorFrameClip)">
+      {panelBounds.map((panel, index) => {
+        const drawablePanel = getDrawablePanelBounds(panel, frame, frameThickness, splitThickness);
+        const polygon = clipPolygonWithRect(innerTriangle, drawablePanel);
+        const polygonBounds = getPolygonBounds(polygon);
+        const panelNode = panelNodeById.get(panel.nodeId);
+        const isPvcPanel = panelNode?.glass?.glassTypeId === 'pvc-panel';
+        const selected = panel.nodeId === selectedNodeId;
+
+        if (polygon.length < 3 || !polygonBounds) {
+          return null;
+        }
+
+        return (
+          <G key={panel.nodeId}>
+            <Polygon
+              points={toPointsAttribute(polygon)}
+              fill={isPvcPanel ? '#F3F5F1' : 'url(#glassGradient)'}
+              stroke={selected ? colors.primary : '#AEBBB7'}
+              strokeWidth={selected ? 2.2 : 1.2}
+            />
+            <Polygon
+              points={toPointsAttribute(insetPolygonLikeBounds(polygon, polygonBounds, 6))}
+              fill="none"
+              stroke={profilePalette.profileLine}
+              strokeOpacity={0.34}
+              strokeWidth={0.9}
+            />
+            {isPvcPanel ? <TrianglePvcPanelLines bounds={polygonBounds} /> : <TriangleGlassShine bounds={polygonBounds} />}
+            {panelNode?.insectScreen ? <Polygon points={toPointsAttribute(polygon)} fill="none" stroke={colors.primary} strokeDasharray="5 4" strokeWidth={1.5} /> : null}
+            <TriangleOpeningSymbol panel={panel} bounds={polygonBounds} openingType={panel.openingType} />
+            {selected ? <TriangleSelectionDots points={polygon} /> : null}
+            <SvgText
+              x={polygonBounds.x + 8}
+              y={polygonBounds.y + 15}
+              fontSize={9}
+              fontWeight="700"
+              fill={colors.textPrimary}
+            >
+              {index + 1}
+            </SvgText>
+          </G>
+        );
+      })}
+      {splitBounds.map((split) => (
+        <SplitProfile
+          key={split.nodeId}
+          split={split}
+          thickness={splitThickness}
+          profilePalette={profilePalette}
+        />
+      ))}
+    </G>
+  );
+}
+
+function TriangleOpeningSymbol({
+  panel,
+  bounds,
+  openingType,
+}: {
+  panel: PanelBounds;
+  bounds: LayoutBounds;
+  openingType: PanelBounds['openingType'];
+}) {
+  if (openingType === 'fixed') {
+    return null;
+  }
+
+  const stroke = '#1747FF';
+  const pad = Math.max(6, Math.min(14, Math.min(bounds.width, bounds.height) * 0.1));
+  const x1 = bounds.x + pad;
+  const x2 = bounds.x + bounds.width - pad;
+  const y1 = bounds.y + pad;
+  const y2 = bounds.y + bounds.height - pad;
+  const midX = bounds.x + bounds.width / 2;
+  const midY = bounds.y + bounds.height / 2;
+
+  if (openingType === 'open-left' || openingType === 'door-left') {
+    return (
+      <>
+        <Line x1={x2} y1={y1} x2={x1} y2={midY} stroke={stroke} strokeWidth={1.6} />
+        <Line x1={x2} y1={y2} x2={x1} y2={midY} stroke={stroke} strokeWidth={1.6} />
+        <TriangleHandle x={x2 - 8} y={midY} vertical />
+      </>
+    );
+  }
+
+  if (openingType === 'open-right' || openingType === 'door-right') {
+    return (
+      <>
+        <Line x1={x1} y1={y1} x2={x2} y2={midY} stroke={stroke} strokeWidth={1.6} />
+        <Line x1={x1} y1={y2} x2={x2} y2={midY} stroke={stroke} strokeWidth={1.6} />
+        <TriangleHandle x={x1 + 8} y={midY} vertical />
+      </>
+    );
+  }
+
+  if (openingType === 'tilt' || openingType === 'tilt-top') {
+    return (
+      <>
+        <Path d={`M ${x1} ${y2} L ${midX} ${y1} L ${x2} ${y2}`} stroke={stroke} strokeWidth={1.6} fill="none" />
+        <TriangleHandle x={midX} y={y2 - 7} vertical={false} />
+      </>
+    );
+  }
+
+  if (openingType === 'tilt-bottom') {
+    return (
+      <>
+        <Path d={`M ${x1} ${y1} L ${midX} ${y2} L ${x2} ${y1}`} stroke={stroke} strokeWidth={1.6} fill="none" />
+        <TriangleHandle x={midX} y={y1 + 7} vertical={false} />
+      </>
+    );
+  }
+
+  if (openingType === 'tilt-turn-left' || openingType === 'tilt-turn-right') {
+    const sideOpening = openingType.endsWith('left') ? 'open-left' : 'open-right';
+
+    return (
+      <>
+        <TriangleOpeningSymbol panel={panel} bounds={bounds} openingType={sideOpening} />
+        <Path d={`M ${x1} ${y2} L ${midX} ${y1} L ${x2} ${y2}`} stroke={stroke} strokeWidth={1.35} fill="none" />
+      </>
+    );
+  }
+
+  return null;
+}
+
+function TriangleHandle({ x, y, vertical }: { x: number; y: number; vertical: boolean }) {
+  return vertical ? (
+    <Rect x={x - 2.5} y={y - 12} width={5} height={24} rx={2.5} fill="#B6BBB8" stroke={colors.surface} strokeWidth={1} />
+  ) : (
+    <Rect x={x - 12} y={y - 2.5} width={24} height={5} rx={2.5} fill="#B6BBB8" stroke={colors.surface} strokeWidth={1} />
+  );
+}
+
+function TriangleSelectionDots({ points }: { points: Point[] }) {
+  return (
+    <>
+      {points.map((point, index) => (
+        <Circle key={`triangle-selection-${index}-${point.x}-${point.y}`} cx={point.x} cy={point.y} r={3} fill={colors.primary} />
+      ))}
+    </>
+  );
+}
+
+function TriangleGlassShine({ bounds }: { bounds: LayoutBounds }) {
+  return (
+    <>
+      <Line
+        x1={bounds.x + bounds.width * 0.18}
+        y1={bounds.y + bounds.height * 0.68}
+        x2={bounds.x + bounds.width * 0.72}
+        y2={bounds.y + bounds.height * 0.18}
+        stroke="#FFFFFF"
+        strokeOpacity={0.46}
+        strokeWidth={1.1}
+      />
+      <Line
+        x1={bounds.x + bounds.width * 0.34}
+        y1={bounds.y + bounds.height * 0.86}
+        x2={bounds.x + bounds.width * 0.92}
+        y2={bounds.y + bounds.height * 0.34}
+        stroke="#FFFFFF"
+        strokeOpacity={0.28}
+        strokeWidth={0.9}
+      />
+    </>
+  );
+}
+
+function TrianglePvcPanelLines({ bounds }: { bounds: LayoutBounds }) {
+  return (
+    <>
+      <Line x1={bounds.x + 5} y1={bounds.y + bounds.height * 0.42} x2={bounds.x + bounds.width - 5} y2={bounds.y + bounds.height * 0.42} stroke="#C8D0CC" strokeWidth={1.1} />
+      <Line x1={bounds.x + 5} y1={bounds.y + bounds.height * 0.68} x2={bounds.x + bounds.width - 5} y2={bounds.y + bounds.height * 0.68} stroke="#C8D0CC" strokeWidth={1.1} />
+    </>
+  );
+}
+
+function getTrianglePoints(x: number, y: number, width: number, height: number, peakRatio: number): Point[] {
+  const safePeakRatio = Math.min(0.8, Math.max(0.2, peakRatio));
+
+  return [
+    { x, y: y + height },
+    { x: x + width * safePeakRatio, y },
+    { x: x + width, y: y + height },
+  ];
+}
+
+function clipPolygonWithRect(polygon: Point[], rect: NodeBounds): Point[] {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  const edges = [
+    {
+      inside: (point: Point) => point.x >= rect.x,
+      intersect: (a: Point, b: Point) => intersectVertical(a, b, rect.x),
+    },
+    {
+      inside: (point: Point) => point.x <= right,
+      intersect: (a: Point, b: Point) => intersectVertical(a, b, right),
+    },
+    {
+      inside: (point: Point) => point.y >= rect.y,
+      intersect: (a: Point, b: Point) => intersectHorizontal(a, b, rect.y),
+    },
+    {
+      inside: (point: Point) => point.y <= bottom,
+      intersect: (a: Point, b: Point) => intersectHorizontal(a, b, bottom),
+    },
+  ];
+
+  return edges.reduce((points, edge) => clipWithEdge(points, edge.inside, edge.intersect), polygon);
+}
+
+function clipWithEdge(
+  polygon: Point[],
+  isInside: (point: Point) => boolean,
+  intersect: (start: Point, end: Point) => Point,
+): Point[] {
+  if (polygon.length === 0) {
+    return [];
+  }
+
+  const output: Point[] = [];
+
+  for (let index = 0; index < polygon.length; index += 1) {
+    const current = polygon[index]!;
+    const previous = polygon[(index + polygon.length - 1) % polygon.length]!;
+    const currentInside = isInside(current);
+    const previousInside = isInside(previous);
+
+    if (currentInside) {
+      if (!previousInside) {
+        output.push(intersect(previous, current));
+      }
+      output.push(current);
+    } else if (previousInside) {
+      output.push(intersect(previous, current));
+    }
+  }
+
+  return output;
+}
+
+function intersectVertical(start: Point, end: Point, x: number): Point {
+  const denominator = end.x - start.x;
+  const ratio = Math.abs(denominator) < 0.001 ? 0 : (x - start.x) / denominator;
+
+  return {
+    x,
+    y: start.y + (end.y - start.y) * ratio,
+  };
+}
+
+function intersectHorizontal(start: Point, end: Point, y: number): Point {
+  const denominator = end.y - start.y;
+  const ratio = Math.abs(denominator) < 0.001 ? 0 : (y - start.y) / denominator;
+
+  return {
+    x: start.x + (end.x - start.x) * ratio,
+    y,
+  };
+}
+
+function getPolygonBounds(points: Point[]): LayoutBounds | null {
+  if (points.length === 0) {
+    return null;
+  }
+
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  const right = Math.max(...xs);
+  const bottom = Math.max(...ys);
+
+  return {
+    x: left,
+    y: top,
+    width: Math.max(1, right - left),
+    height: Math.max(1, bottom - top),
+  };
+}
+
+function insetPolygonLikeBounds(points: Point[], bounds: LayoutBounds, inset: number): Point[] {
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = bounds.y + bounds.height / 2;
+
+  return points.map((point) => {
+    const dx = point.x - centerX;
+    const dy = point.y - centerY;
+    const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+
+    return {
+      x: point.x - (dx / length) * inset,
+      y: point.y - (dy / length) * inset,
+    };
+  });
+}
+
+function toPointsAttribute(points: Point[]): string {
+  return points.map((point) => `${point.x},${point.y}`).join(' ');
 }
 
 function getDrawablePanelBounds(
@@ -699,6 +1269,112 @@ function BeveledRect({
       />
     </G>
   );
+}
+
+function getTriangleFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+): string {
+  const peakX = x + width * Math.min(0.8, Math.max(0.2, peakRatio));
+
+  return [`M ${x} ${y + height}`, `L ${peakX} ${y}`, `L ${x + width} ${y + height}`, 'Z'].join(' ');
+}
+
+function getGableFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+  shoulderRatio = 0.34,
+): string {
+  const peakX = x + width * Math.min(0.8, Math.max(0.2, peakRatio));
+  const shoulderY = y + height * Math.min(0.6, Math.max(0.15, shoulderRatio));
+
+  return [
+    `M ${x} ${y + height}`,
+    `L ${x} ${shoulderY}`,
+    `L ${peakX} ${y}`,
+    `L ${x + width} ${shoulderY}`,
+    `L ${x + width} ${y + height}`,
+    'Z',
+  ].join(' ');
+}
+
+function getInsetTriangleFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  inset: number,
+): string {
+  return polygonToPath(getInsetTrianglePoints(x, y, width, height, peakRatio, inset));
+}
+
+function getInsetTrianglePoints(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  inset: number,
+): Point[] {
+  const outer = getTrianglePoints(x, y, width, height, peakRatio);
+  const centroid = {
+    x: outer.reduce((sum, point) => sum + point.x, 0) / outer.length,
+    y: outer.reduce((sum, point) => sum + point.y, 0) / outer.length,
+  };
+  const lines = outer.map((point, index) =>
+    offsetLineTowardPoint(point, outer[(index + 1) % outer.length]!, centroid, inset),
+  );
+
+  return lines.map((line, index) => intersectLines(line, lines[(index + lines.length - 1) % lines.length]!));
+}
+
+type OffsetLine = {
+  a: number;
+  b: number;
+  c: number;
+};
+
+function offsetLineTowardPoint(start: Point, end: Point, target: Point, distance: number): OffsetLine {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+  const a = dy / length;
+  const b = -dx / length;
+  const c = -(a * start.x + b * start.y);
+  const targetSide = a * target.x + b * target.y + c;
+
+  return {
+    a,
+    b,
+    c: c + Math.sign(targetSide || 1) * distance,
+  };
+}
+
+function intersectLines(first: OffsetLine, second: OffsetLine): Point {
+  const determinant = first.a * second.b - second.a * first.b;
+
+  if (Math.abs(determinant) < 0.001) {
+    return { x: 0, y: 0 };
+  }
+
+  return {
+    x: (first.b * second.c - second.b * first.c) / determinant,
+    y: (first.c * second.a - second.c * first.a) / determinant,
+  };
+}
+
+function polygonToPath(points: Point[]): string {
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+    .concat('Z')
+    .join(' ');
 }
 
 function getPanelDrawingInsets(panel: PanelBounds, hasSash: boolean): { profileInset: number; glassInset: number } {
@@ -1075,21 +1751,22 @@ function FrameProfileOverlay({
   frame,
   framePath,
   innerFramePath,
-  isArch,
+  usesPath,
   thickness,
   profilePalette,
 }: {
   frame: NodeBounds;
   framePath: string;
   innerFramePath: string;
-  isArch: boolean;
+  usesPath: boolean;
   thickness: number;
   profilePalette: ProfilePalette;
 }) {
-  if (isArch) {
+  if (usesPath) {
     return (
       <>
         <Path d={framePath} fill="none" stroke={profilePalette.outer} strokeWidth={thickness} strokeLinejoin="round" />
+        <Path d={framePath} fill="none" stroke={profilePalette.mid} strokeWidth={Math.max(1, thickness * 0.62)} strokeLinejoin="round" />
         <Path d={framePath} fill="none" stroke={profilePalette.stroke} strokeWidth={2.6} strokeLinejoin="round" />
         <Path d={innerFramePath} fill="none" stroke={profilePalette.highlight} strokeWidth={2} strokeLinejoin="round" />
       </>

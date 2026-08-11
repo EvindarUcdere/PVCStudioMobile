@@ -12,9 +12,13 @@ type ProductionProfileSystemRow = {
   series_name: string;
   version: string;
   status: ProductionProfileSystem['status'];
+  verification_status: ProductionProfileSystem['verificationStatus'];
   frame_profile_code: string;
   welding_allowance_mode: ProductionProfileSystem['weldingAllowanceMode'];
   technical_values_json: string;
+  source_references_json: string;
+  profile_catalog_json: string;
+  cutting_rules_json: string;
   created_at: string;
   updated_at: string;
 };
@@ -34,11 +38,15 @@ class InMemoryProductionProfileSystemDatabase implements SqliteDatabaseLike {
         series_name: String(params[4]),
         version: String(params[5]),
         status: params[6] as ProductionProfileSystem['status'],
-        frame_profile_code: String(params[7]),
-        welding_allowance_mode: params[8] as ProductionProfileSystem['weldingAllowanceMode'],
-        technical_values_json: String(params[9]),
-        created_at: String(params[10]),
-        updated_at: String(params[11]),
+        verification_status: params[7] as ProductionProfileSystem['verificationStatus'],
+        frame_profile_code: String(params[8]),
+        welding_allowance_mode: params[9] as ProductionProfileSystem['weldingAllowanceMode'],
+        technical_values_json: String(params[10]),
+        source_references_json: String(params[11]),
+        profile_catalog_json: String(params[12]),
+        cutting_rules_json: String(params[13]),
+        created_at: String(params[14]),
+        updated_at: String(params[15]),
       };
 
       this.rows.set(row.id, row);
@@ -127,6 +135,10 @@ function createProfileSystem(overrides: Partial<ProductionProfileSystem> = {}): 
     seriesName: overrides.seriesName ?? 'TEST-SERIES',
     version: overrides.version ?? '1.0.0',
     status: overrides.status ?? 'DRAFT',
+    verificationStatus: overrides.verificationStatus ?? 'draft',
+    sourceReferences: overrides.sourceReferences ?? [],
+    profileCatalog: overrides.profileCatalog ?? [],
+    cuttingRules: overrides.cuttingRules ?? [],
     frameProfileCode: overrides.frameProfileCode ?? 'FRAME-001',
     weldingAllowanceMode: overrides.weldingAllowanceMode ?? 'INCLUDED_BY_MACHINE',
     technicalValues: overrides.technicalValues ?? {

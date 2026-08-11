@@ -37,7 +37,6 @@ export function updatePanelOpening(
   return updatePanel(rootNode, panelId, (panel) => ({
     ...panel,
     openingType,
-    insectScreen: openingType === 'fixed' ? null : panel.insectScreen,
   }));
 }
 

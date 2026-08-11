@@ -19,6 +19,9 @@ import { activityLogActorMigration } from './migrations/015_activity_log_actor';
 import { reliabilityIndexesMigration } from './migrations/016_reliability_indexes';
 import { productionProfileSystemsMigration } from './migrations/017_production_profile_systems';
 import { productionProfileDisplayNameMigration } from './migrations/018_production_profile_display_name';
+import { productionProfileVerifiedSourcesMigration } from './migrations/019_production_profile_verified_sources';
+import { stockItemMetadataMigration } from './migrations/020_stock_item_metadata';
+import { productionCuttingRulesMigration } from './migrations/021_production_cutting_rules';
 import { DatabaseMigration, MigrationDatabase } from './migrations/types';
 import { seedReferenceData } from './seeds/seedReferenceData';
 import { seedProfileMeasurementSettings } from './seeds/seedProfileMeasurementSettings';
@@ -44,6 +47,9 @@ const migrations: DatabaseMigration[] = [
   reliabilityIndexesMigration,
   productionProfileSystemsMigration,
   productionProfileDisplayNameMigration,
+  productionProfileVerifiedSourcesMigration,
+  stockItemMetadataMigration,
+  productionCuttingRulesMigration,
 ];
 
 type MetadataRow = {

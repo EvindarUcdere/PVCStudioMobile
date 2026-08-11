@@ -15,6 +15,7 @@ type StockItemRow = {
   purchase_price: number | null;
   is_active: number;
   notes: string | null;
+  metadata_json: string | null;
   created_at: string;
   updated_at: string;
   sync_status: StockItem['syncStatus'];
@@ -41,8 +42,8 @@ export class SqliteStockRepository implements StockRepository {
       `
         INSERT OR REPLACE INTO stock_items
         (id, name, type, quantity, unit, minimum_quantity, purchase_price, is_active, notes,
-         created_at, updated_at, sync_status, version)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         metadata_json, created_at, updated_at, sync_status, version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `,
       [
         id,
@@ -54,6 +55,7 @@ export class SqliteStockRepository implements StockRepository {
         input.purchasePrice ?? null,
         (input.isActive ?? true) ? 1 : 0,
         normalizeOptionalText(input.notes),
+        JSON.stringify(input.metadata ?? existing?.metadata ?? {}),
         createdAt,
         now,
         input.syncStatus ?? 'pending',
@@ -170,9 +172,31 @@ function toDomain(row: StockItemRow): StockItem {
     purchasePrice: row.purchase_price,
     isActive: row.is_active === 1,
     notes: row.notes,
+    metadata: parseMetadata(row.metadata_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     syncStatus: row.sync_status,
     version: row.version,
   };
+}
+
+function parseMetadata(value: string | null): StockItem['metadata'] {
+  if (!value) {
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+
+    return Object.fromEntries(
+      Object.entries(parsed).filter(([, entry]) => {
+        return typeof entry === 'string' || typeof entry === 'number' || entry === null;
+      }),
+    ) as StockItem['metadata'];
+  } catch {
+    return {};
+  }
 }

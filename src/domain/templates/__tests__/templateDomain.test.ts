@@ -8,9 +8,9 @@ import { templateCategories } from '../enums/TemplateCategory';
 import { systemTemplates } from '../../../database/seeds/systemTemplates';
 
 describe('system templates', () => {
-  it('contains exactly 34 active system templates with unique ids', () => {
-    expect(systemTemplates).toHaveLength(34);
-    expect(new Set(systemTemplates.map((template) => template.id)).size).toBe(34);
+  it('contains exactly 36 active system templates with unique ids', () => {
+    expect(systemTemplates).toHaveLength(36);
+    expect(new Set(systemTemplates.map((template) => template.id)).size).toBe(36);
     expect(
       systemTemplates.every((template) => template.source === 'system' && template.isActive),
     ).toBe(true);
@@ -91,6 +91,36 @@ describe('system templates', () => {
     expect(collectPanels(wcDoor!.rootNode).every((panel) => panel.glass?.glassTypeId === 'pvc-panel')).toBe(true);
     expect(collectPanels(storageDoor!.rootNode).some((panel) => panel.glass?.glassTypeId === 'pvc-panel')).toBe(true);
     expect(collectPanels(storageDoor!.rootNode).some((panel) => panel.glass?.glassTypeId !== 'pvc-panel')).toBe(true);
+  });
+
+  it('contains a triangle fixed window template', () => {
+    const triangle = systemTemplates.find((template) => template.id === 'tpl-triangle-fixed-window');
+
+    expect(triangle?.category).toBe('special');
+    expect(triangle?.defaultWidth).toBe(1200);
+    expect(triangle?.defaultHeight).toBe(1200);
+    expect(triangle?.rootNode.type).toBe('frame');
+    if (triangle?.rootNode.type === 'frame') {
+      expect(triangle.rootNode.shape).toEqual({ type: 'triangle-top', peakRatio: 0.5 });
+    }
+    expect(collectPanels(triangle!.rootNode).map((panel) => panel.openingType)).toEqual(['fixed']);
+  });
+
+  it('contains a gable top mixed window template', () => {
+    const gable = systemTemplates.find((template) => template.id === 'tpl-gable-three-panel-window');
+
+    expect(gable?.category).toBe('special');
+    expect(gable?.defaultWidth).toBe(1800);
+    expect(gable?.defaultHeight).toBe(1200);
+    expect(gable?.rootNode.type).toBe('frame');
+    if (gable?.rootNode.type === 'frame') {
+      expect(gable.rootNode.shape).toEqual({ type: 'gable-top', peakRatio: 0.5, shoulderRatio: 0.36 });
+    }
+    expect(collectPanels(gable!.rootNode).map((panel) => panel.openingType)).toEqual([
+      'fixed',
+      'open-right',
+      'fixed',
+    ]);
   });
 });
 

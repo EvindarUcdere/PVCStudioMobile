@@ -271,14 +271,6 @@ export function DesignEditorScreen() {
             onPanelPress={selectPanelById}
             onClearSelection={clearEditorSelection}
           />
-          <View pointerEvents="none" style={styles.canvasProfileBadge}>
-            <Text numberOfLines={1} style={styles.canvasProfileTitle}>
-              {profileInfo.system}
-            </Text>
-            <Text numberOfLines={1} style={styles.canvasProfileSubtitle}>
-              Ana kasa: {profileInfo.frame}
-            </Text>
-          </View>
         </View>
         <ScrollView
           ref={sidePanelRef}
@@ -521,7 +513,7 @@ export function DesignEditorScreen() {
             </ToolSection>
             <ToolSection title="Sineklik">
               <Text style={styles.caption}>
-                Once cizimden bir panel secin. Sabit sineklik her panelde, surme sineklik acilir panellerde kullanilir.
+                Once cizimden bir panel secin. Sineklik tipi panel uzerinde secilir ve acilim degisse de korunur.
               </Text>
               <View style={styles.optionGrid}>
                 {insectScreenOptions.map((option) => (
@@ -529,7 +521,7 @@ export function DesignEditorScreen() {
                     key={option.value ?? 'none'}
                     label={option.label}
                     variant={selectedInsectScreen === option.value ? 'primary' : 'secondary'}
-                    disabled={!selectedOpeningType || !canUseInsectScreenOption(selectedOpeningType, option.value)}
+                    disabled={!selectedOpeningType || !canUseInsectScreenOption(option.value)}
                     onPress={() => updateSelectedInsectScreen(option.value)}
                     style={styles.optionButton}
                   />
@@ -734,12 +726,8 @@ const insectScreenOptions: { label: string; value: InsectScreenType | null }[] =
   { label: 'Surme yukari', value: 'sliding-vertical' },
 ];
 
-function canUseInsectScreenOption(openingType: OpeningType, insectScreen: InsectScreenType | null): boolean {
-  if (insectScreen === null || insectScreen === 'fixed') {
-    return true;
-  }
-
-  return openingType !== 'fixed';
+function canUseInsectScreenOption(_insectScreen: InsectScreenType | null): boolean {
+  return true;
 }
 
 function parseOptionalPositiveNumber(value: string): number | undefined {

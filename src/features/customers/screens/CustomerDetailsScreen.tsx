@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
@@ -143,21 +143,37 @@ export function CustomerDetailsScreen() {
         renderItem={({ item }) => (
           <View style={styles.jobGroup}>
             <Text style={styles.jobGroupTitle}>{item.title}</Text>
+            <View style={styles.tableHeader}>
+              <Text style={[styles.tableHeaderText, styles.designColumn]}>Tasarim</Text>
+              <Text style={[styles.tableHeaderText, styles.measureColumn]}>Olcu</Text>
+              <Text style={[styles.tableHeaderText, styles.qtyColumn]}>Adet</Text>
+              <Text style={[styles.tableHeaderText, styles.statusColumn]}>Durum</Text>
+            </View>
             {item.designs.map((design) => (
-              <AppCard
+              <Pressable
                 key={design.id}
                 onPress={() => router.push(routes.designDetails(design.id))}
-                style={styles.designCard}
+                style={({ pressed }) => [styles.tableRow, pressed ? styles.pressedRow : null]}
               >
-                <Text style={styles.designTitle}>{design.name}</Text>
-                <Text style={styles.caption}>
-                  {`${design.width} x ${design.height} mm - ${design.quantity} adet`}
-                </Text>
-                <Text style={styles.caption}>Durum: {jobStatusLabels[design.jobStatus]}</Text>
-                <Text style={styles.caption}>
-                  Guncellendi: {new Date(design.updatedAt).toLocaleDateString('tr-TR')}
-                </Text>
-              </AppCard>
+                <View style={[styles.tableCell, styles.designColumn]}>
+                  <Text style={styles.designTitle} numberOfLines={2}>
+                    {design.name}
+                  </Text>
+                  <Text style={styles.tableSubText}>{new Date(design.updatedAt).toLocaleDateString('tr-TR')}</Text>
+                </View>
+                <View style={[styles.tableCell, styles.measureColumn]}>
+                  <Text style={styles.tableText}>{`${design.width} x ${design.height}`}</Text>
+                  <Text style={styles.tableSubText}>mm</Text>
+                </View>
+                <View style={[styles.tableCell, styles.qtyColumn]}>
+                  <Text style={styles.tableText}>{design.quantity}</Text>
+                </View>
+                <View style={[styles.tableCell, styles.statusColumn]}>
+                  <Text style={styles.tableText} numberOfLines={2}>
+                    {jobStatusLabels[design.jobStatus]}
+                  </Text>
+                </View>
+              </Pressable>
             ))}
           </View>
         )}
@@ -247,21 +263,77 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
   },
-  designCard: {
-    gap: spacing.xs,
-  },
   jobGroup: {
-    gap: spacing.sm,
+    gap: 0,
   },
   jobGroupTitle: {
     ...typography.body,
     color: colors.textPrimary,
     fontWeight: '700',
+    marginBottom: spacing.xs,
+  },
+  tableHeader: {
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: 6,
+    flexDirection: 'row',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  tableHeaderText: {
+    ...typography.caption,
+    color: colors.surface,
+    fontWeight: '800',
+  },
+  tableRow: {
+    alignItems: 'stretch',
+    backgroundColor: colors.surface,
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    borderLeftColor: colors.border,
+    borderLeftWidth: 1,
+    borderRightColor: colors.border,
+    borderRightWidth: 1,
+    flexDirection: 'row',
+    minHeight: 62,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  pressedRow: {
+    opacity: 0.84,
+  },
+  tableCell: {
+    justifyContent: 'center',
+    paddingRight: spacing.xs,
+  },
+  designColumn: {
+    flex: 1.55,
+  },
+  measureColumn: {
+    flex: 1,
+  },
+  qtyColumn: {
+    alignItems: 'center',
+    flex: 0.5,
+  },
+  statusColumn: {
+    alignItems: 'flex-end',
+    flex: 1,
   },
   designTitle: {
-    ...typography.body,
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  tableText: {
+    ...typography.caption,
     color: colors.textPrimary,
     fontWeight: '700',
+  },
+  tableSubText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 11,
   },
   caption: {
     ...typography.caption,

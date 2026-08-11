@@ -12,6 +12,8 @@ import {
   createCustomerRepository,
   createDesignRepository,
   createJobRepository,
+  createPaymentRepository,
+  createQuoteRepository,
   createStockRepository,
 } from '../../../database/repositories/createRepositories';
 import { getPricingSettings } from '../../../database/repositories/PricingSettingsRepository';
@@ -22,6 +24,8 @@ import { calculateDesignPriceEstimate, PriceEstimateRates } from '../../../domai
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
 import { StockItem, stockUnitLabels } from '../../../domain/inventory/entities/StockItem';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
+import { PaymentInstallment, PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
+import { Quote } from '../../../domain/quotes/entities/Quote';
 import { recordActivity } from '../../../services/activityLogService';
 import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
@@ -41,6 +45,9 @@ export function JobDetailsScreen() {
   const [job, setJob] = useState<JobProject | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [designs, setDesigns] = useState<DesignProject[]>([]);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [paymentPlan, setPaymentPlan] = useState<PaymentPlan | null>(null);
+  const [paymentInstallments, setPaymentInstallments] = useState<PaymentInstallment[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [rates, setRates] = useState<PriceEstimateRates | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -63,6 +70,8 @@ export function JobDetailsScreen() {
         try {
           const jobRepository = await createJobRepository();
           const designRepository = await createDesignRepository();
+          const quoteRepository = await createQuoteRepository();
+          const paymentRepository = await createPaymentRepository();
           const stockRepository = await createStockRepository();
           const customerRepository = await createCustomerRepository();
           const loadedJob = await jobRepository.getById(jobId);
@@ -75,16 +84,25 @@ export function JobDetailsScreen() {
             return;
           }
 
-          const [loadedDesigns, loadedStockItems, loadedRates, loadedCustomer] = await Promise.all([
+          const [loadedDesigns, loadedQuotes, loadedStockItems, loadedRates, loadedCustomer] = await Promise.all([
             designRepository.list({ jobId, limit: 500 }),
+            quoteRepository.list({ jobId, limit: 1 }),
             stockRepository.list({ includeInactive: false, limit: 500 }),
             getPricingSettings(),
             loadedJob.customerId ? customerRepository.getById(loadedJob.customerId) : Promise.resolve(null),
           ]);
+          const loadedQuote = loadedQuotes[0] ?? null;
+          const loadedPaymentPlan = loadedQuote ? await paymentRepository.getPlanByQuoteId(loadedQuote.id) : null;
+          const loadedInstallments = loadedPaymentPlan
+            ? await paymentRepository.listInstallmentsByPlan(loadedPaymentPlan.id)
+            : [];
 
           if (isActive) {
             setJob(loadedJob);
             setDesigns(loadedDesigns);
+            setQuote(loadedQuote);
+            setPaymentPlan(loadedPaymentPlan);
+            setPaymentInstallments(loadedInstallments);
             setStockItems(loadedStockItems);
             setRates(loadedRates);
             setCustomer(loadedCustomer);
@@ -117,6 +135,15 @@ export function JobDetailsScreen() {
     () => (rates ? calculateJobMaterialTotals(designs, stockItems, rates) : []),
     [designs, rates, stockItems],
   );
+  const quoteTotal = quote?.total ?? total;
+  const paidAmount = useMemo(() => calculatePaidAmount(paymentPlan, paymentInstallments), [
+    paymentInstallments,
+    paymentPlan,
+  ]);
+  const remainingAmount = Math.max(0, quoteTotal - paidAmount);
+  const nextDueInstallment = paymentInstallments
+    .filter((installment) => installment.status === 'pending')
+    .sort((first, second) => first.dueDate.localeCompare(second.dueDate))[0];
 
   async function shareJobPdf() {
     if (!job || !rates || designs.length === 0 || isSharingPdf) {
@@ -154,6 +181,7 @@ export function JobDetailsScreen() {
     try {
       const designRepository = await createDesignRepository();
       const jobRepository = await createJobRepository();
+      const quoteRepository = await createQuoteRepository();
       const nextDesigns: DesignProject[] = [];
 
       for (const design of designs) {
@@ -171,6 +199,10 @@ export function JobDetailsScreen() {
 
       const updatedJob = await jobRepository.updateStatus(job.id, 'approved');
       void backupJobToCloud(updatedJob);
+      if (quote && quote.status !== 'accepted') {
+        const acceptedQuote = await quoteRepository.updateStatus(quote.id, 'accepted');
+        setQuote(acceptedQuote);
+      }
       void recordActivity({
         type: 'workshop_status_changed',
         title: `${job.name} toplu olarak atolyeye gonderildi`,
@@ -217,7 +249,7 @@ export function JobDetailsScreen() {
         <Info label="Müşteri" value={customer?.fullName ?? 'Müşterisiz'} />
         <Info label="Durum" value={jobStatusLabels[job.status]} />
         <Info label="Tasarım sayısı" value={String(designs.length)} />
-        <Info label="Toplam tahmini teklif" value={formatCurrency(total)} />
+        <Info label="Toplam teklif" value={formatCurrency(quoteTotal)} />
         <AppButton
           label="İşi Atölyeye Gönder"
           loading={isSendingWorkshop}
@@ -229,6 +261,28 @@ export function JobDetailsScreen() {
           loading={isSharingPdf}
           disabled={isSharingPdf || designs.length === 0}
           onPress={() => void shareJobPdf()}
+        />
+      </AppCard>
+
+      <AppCard style={styles.summaryCard}>
+        <Text style={styles.sectionTitle}>Teklif ve ödeme</Text>
+        <Info label="Teklif durumu" value={quote ? quoteStatusLabel(quote.status) : 'Teklif yok'} />
+        <Info label="Tasarım satırı" value={quote ? String(quote.items.length) : String(designs.length)} />
+        <Info label="Toplam tutar" value={formatCurrency(quoteTotal)} />
+        <Info label="Ödenen" value={formatCurrency(paidAmount)} />
+        <Info label="Kalan" value={formatCurrency(remainingAmount)} />
+        <Info
+          label="Sonraki vade"
+          value={nextDueInstallment ? `${nextDueInstallment.dueDate} - ${formatCurrency(nextDueInstallment.amount)}` : 'Yok'}
+        />
+        <AppButton
+          label={quote ? 'Teklif / Ödeme Aç' : 'Teklif Oluştur'}
+          disabled={designs.length === 0}
+          onPress={() => {
+            if (designs[0]) {
+              router.push(routes.designQuote(designs[0].id));
+            }
+          }}
         />
       </AppCard>
 
@@ -292,7 +346,7 @@ function calculateJobMaterialTotals(
 
   designs.forEach((design) => {
     calculateDesignStockNeeds(design, stockItems, rates).forEach((need) => {
-      const key = `${need.type}:${need.unit}`;
+      const key = `${need.type}:${need.unit}:${need.stockMatcherKey ?? need.id}`;
       const existing = totals.get(key);
 
       if (existing) {
@@ -314,6 +368,33 @@ function calculateJobMaterialTotals(
     ...item,
     requiredQuantity: roundQuantity(item.requiredQuantity),
   }));
+}
+
+function calculatePaidAmount(
+  paymentPlan: PaymentPlan | null,
+  installments: PaymentInstallment[],
+): number {
+  if (!paymentPlan) {
+    return 0;
+  }
+
+  return (
+    paymentPlan.paidNowAmount +
+    installments
+      .filter((installment) => installment.status === 'paid')
+      .reduce((sum, installment) => sum + installment.amount, 0)
+  );
+}
+
+function quoteStatusLabel(status: Quote['status']): string {
+  const labels: Record<Quote['status'], string> = {
+    draft: 'Taslak',
+    sent: 'Gönderildi',
+    accepted: 'Kabul edildi',
+    rejected: 'Reddedildi',
+  };
+
+  return labels[status];
 }
 
 function getWorkshopReadyStatus(status: JobStatus): JobStatus {

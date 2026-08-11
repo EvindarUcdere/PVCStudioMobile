@@ -14,8 +14,7 @@ import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../designs/pricing/calculateDesignPriceEstimate';
-import { calculateDesignStockNeeds } from './calculateDesignStockNeeds';
-import { StockItem } from './entities/StockItem';
+import { calculateDesignStockNeeds, matchesStockNeed } from './calculateDesignStockNeeds';
 
 export type ConsumeDesignStockResult =
   | {
@@ -56,9 +55,7 @@ export async function consumeDesignStock(
 
   for (const need of needs) {
     let remaining = need.requiredQuantity;
-    const matchingStock = stockItems.filter(
-      (item) => item.isActive && item.type === need.type && isCompatibleUnit(item, need.unit),
-    );
+    const matchingStock = stockItems.filter((item) => matchesStockNeed(item, need));
 
     for (const item of matchingStock) {
       if (remaining <= 0) {
@@ -82,10 +79,6 @@ export async function consumeDesignStock(
   await saveStockConsumptionForDesign(design.id, lines, consumedAt);
   void backupStockConsumptionToCloud(design.id, consumedAt, lines);
   return { status: 'consumed', lines };
-}
-
-function isCompatibleUnit(item: StockItem, requiredUnit: string): boolean {
-  return item.unit === requiredUnit || (requiredUnit === 'piece' && item.unit === 'set');
 }
 
 function formatQuantity(value: number): string {
