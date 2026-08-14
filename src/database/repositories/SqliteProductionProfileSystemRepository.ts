@@ -38,7 +38,7 @@ type ProductionProfileSystemRow = {
 
 const technicalValueSchema = z.object({
   value: z.number(),
-  unit: z.enum(['MM', 'DEGREE', 'PERCENT', 'PIECE']),
+  unit: z.enum(['MM', 'DEGREE', 'PERCENT', 'PIECE', 'KG_PER_METER']),
   status: z.enum(['DRAFT', 'VERIFIED']),
   source: z.string().optional(),
   note: z.string().optional(),

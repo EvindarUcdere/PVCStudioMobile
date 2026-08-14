@@ -1,10 +1,12 @@
 /* eslint-disable react/no-unescaped-entities */
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ReactNode, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -21,22 +23,39 @@ import { AppCard } from '../../../components/ui/AppCard';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { getCompanyProfile } from '../../../database/repositories/CompanyProfileRepository';
 import { calculateFixedGlassProduction } from '../../../domain/production-calculation/productionFrameCalculator';
+import { getProductionReadiness } from '../../../domain/production-calculation/productionReadiness';
+import { getTechnicalCompleteness } from '../../../domain/production-calculation/technicalCompleteness';
 import {
   CalculationTraceItem,
+  CompanyProfileCompatibility,
+  CompanyProductionRule,
+  CompanyProductionRuleOperation,
+  CompanyProductionRuleSourceType,
+  CutReferenceContext,
   FixedGlassPiece,
   FrameCutPiece,
+  KerfStrategy,
   ProfileCatalogItem,
   ProfileCategory,
   ProductionCuttingRule,
   ProductionCalculationResult,
   ProductionRecipeReadiness,
   ProductionProfileSystem,
+  ProductionProfileType,
   ProfileSystemTechnicalValues,
+  WeldingAllowanceScope,
 } from '../../../domain/production-calculation/types';
+import { buildCompanyProductionRuleSummary } from '../../../domain/production-calculation/ruleResolution';
+import {
+  archiveCompanyProductionRule,
+  listCompanyProductionRulesBySystem,
+  updateCompanyProductionRule,
+} from '../../../services/firebase/companyProductionRuleCloudService';
 import {
   listProductionProfileSystemsFromCloud,
   saveProductionProfileSystemToCloud,
 } from '../../../services/firebase/productionProfileSystemCloudService';
+import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
 import {
@@ -52,7 +71,7 @@ import {
   toProductionProfileSystem,
 } from '../utils/productionProfileForm';
 
-const newProfileSystemId = () => `profile-system-${Date.now()}`;
+const newProfileSystemId = () => `profile-system-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const newProfileCatalogItemId = () => `profile-item-${Date.now()}-${Math.round(Math.random() * 1000)}`;
 const newCuttingRuleId = () => `cutting-rule-${Date.now()}-${Math.round(Math.random() * 1000)}`;
 
@@ -109,6 +128,7 @@ const cuttingRuleTechnicalValueOptions: {
 ];
 
 export function ProductionProfileSettingsScreen() {
+  const { profileId } = useLocalSearchParams<{ profileId?: string }>();
   const [profiles, setProfiles] = useState<ProductionProfileSystem[]>([]);
   const [selectedProfile, setSelectedProfile] = useState<ProductionProfileSystem | null>(null);
   const [values, setValues] = useState<ProductionProfileFormValues>(emptyProductionProfileFormValues);
@@ -119,6 +139,7 @@ export function ProductionProfileSettingsScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
   const [calculationWidthMm, setCalculationWidthMm] = useState('1200');
   const [calculationHeightMm, setCalculationHeightMm] = useState('1500');
   const [calculationResult, setCalculationResult] = useState<ProductionCalculationResult | null>(null);
@@ -135,20 +156,23 @@ export function ProductionProfileSettingsScreen() {
         setError(null);
         try {
           const profile = await getCompanyProfile();
-          const normalizedCompanyId = profile.companyId.trim() || 'local-company';
+          const normalizedCompanyId = normalizeCompanyId(profile.companyId) || 'local-company';
           const savedProfiles = await listProductionProfileSystemsFromCloud(normalizedCompanyId);
-          const firstProfile = savedProfiles[0] ?? null;
-
+          const requestedProfileId = Array.isArray(profileId) ? profileId[0] : profileId;
+          const routeProfile = requestedProfileId
+            ? savedProfiles.find((savedProfile) => savedProfile.id === requestedProfileId)
+            : null;
           if (isActive) {
             setCompanyId(normalizedCompanyId);
             setProfiles(savedProfiles);
-            setSelectedProfile(firstProfile);
-            setValues(firstProfile ? toProductionProfileFormValues(firstProfile) : emptyProductionProfileFormValues);
+            setSelectedProfile(routeProfile ?? null);
+            setValues(routeProfile ? toProductionProfileFormValues(routeProfile) : emptyProductionProfileFormValues);
+            setIsDirty(false);
           }
         } catch (loadError) {
           logger.error('Production profile settings load failed', loadError);
           if (isActive) {
-            setError('Profil sistemi ayarları yüklenemedi.');
+            setError('Profil sistemi ayarlar? y?klenemedi.');
           }
         } finally {
           if (isActive) {
@@ -162,12 +186,13 @@ export function ProductionProfileSettingsScreen() {
       return () => {
         isActive = false;
       };
-    }, []),
+    }, [profileId]),
   );
 
   function selectProfile(profile: ProductionProfileSystem) {
     setSelectedProfile(profile);
     setValues(toProductionProfileFormValues(profile));
+    setIsDirty(false);
     setCalculationResult(null);
     setMessage(null);
     setError(null);
@@ -176,8 +201,9 @@ export function ProductionProfileSettingsScreen() {
   function startNewProfile() {
     setSelectedProfile(null);
     setValues(emptyProductionProfileFormValues);
+    setIsDirty(false);
     setCalculationResult(null);
-    setMessage('Boş profil taslağı açıldı. Gerçek profil değerlerini girip kaydedebilirsiniz.');
+    setMessage('Bo? profil tasla?? a??ld?. Ger?ek profil de?erlerini girip kaydedebilirsiniz.');
     setError(null);
   }
 
@@ -190,6 +216,7 @@ export function ProductionProfileSettingsScreen() {
       [key]: value,
       markVerified: current.markVerified && key !== 'markVerified' ? false : current.markVerified,
     }));
+    setIsDirty(true);
     setMessage(null);
     setError(null);
     setCalculationResult(null);
@@ -234,7 +261,7 @@ export function ProductionProfileSettingsScreen() {
   function addCuttingRule() {
     const nextRule: ProductionCuttingRule = {
       id: newCuttingRuleId(),
-      label: 'Yeni kesim kurali',
+      label: 'Yeni kesim hesabi',
       component: 'GLAZING_BEAD_HORIZONTAL',
       status: 'DRAFT',
       baseDimension: 'GLASS_WIDTH',
@@ -271,7 +298,7 @@ export function ProductionProfileSettingsScreen() {
 
     const verification = canVerifyProfileSystem(values);
     if (!verification.canVerify) {
-      setError(`Doğrulama için eksik alanlar: ${verification.missingLabels.join(', ')}`);
+      setError(`Do?rulama i?in eksik alanlar: ${verification.missingLabels.join(', ')}`);
       setMessage(null);
       return;
     }
@@ -280,12 +307,16 @@ export function ProductionProfileSettingsScreen() {
   }
 
   async function save() {
+    if (isSaving) {
+      return;
+    }
+
     const now = new Date().toISOString();
     const id = selectedProfile?.id ?? newProfileSystemId();
     const parsed = toProductionProfileSystem(values, companyId, id, selectedProfile, now);
 
     if (!parsed) {
-      setError('Zorunlu alanları ve sayısal teknik değerleri kontrol edin. Negatif değer kaydedilmez.');
+      setError(getFormValidationMessage(values));
       return;
     }
 
@@ -301,15 +332,27 @@ export function ProductionProfileSettingsScreen() {
         return;
       }
 
+      for (const rule of parsed.companyProductionRules ?? []) {
+        if (rule.status !== 'ARCHIVED') {
+          await updateCompanyProductionRule({
+            ...rule,
+            companyId,
+            productionProfileSystemId: saved.id,
+          });
+        }
+      }
+
       const nextProfiles = await listProductionProfileSystemsFromCloud(companyId);
       setProfiles(nextProfiles);
-      setSelectedProfile(saved);
-      setValues(toProductionProfileFormValues(saved));
+      const reloadedProfile = nextProfiles.find((profile) => profile.id === saved.id) ?? saved;
+      setSelectedProfile(reloadedProfile);
+      setValues(toProductionProfileFormValues(reloadedProfile));
+      setIsDirty(false);
       setMessage(
         downgradeWarning
-          ? 'Doğrulanmış teknik verileri değiştirdiniz. Yeni sürümleme hazır olmadığı için profil tekrar taslak durumuna alındı.'
+          ? 'Do?rulanm?? teknik verileri de?i?tirdiniz. Yeni s?r?mleme haz?r olmad??? i?in profil tekrar taslak durumuna al?nd?.'
           : saved.status === 'VERIFIED'
-            ? 'Profil sistemi doğrulanmış olarak kaydedildi.'
+            ? 'Profil sistemi do?rulanm?? olarak kaydedildi.'
             : 'Profil sistemi taslak olarak kaydedildi.',
       );
     } catch (saveError) {
@@ -343,10 +386,11 @@ export function ProductionProfileSettingsScreen() {
       setProfiles(nextProfiles);
       setSelectedProfile(archived);
       setValues(toProductionProfileFormValues(archived));
-      setMessage('Profil sistemi pasife alındı. Eski sipariş kayıtları korunur.');
+      setIsDirty(false);
+      setMessage('Profil sistemi pasife al?nd?. Eski sipari? kay?tlar? korunur.');
     } catch (archiveError) {
       logger.error('Production profile archive failed', archiveError);
-      setError('Profil sistemi pasife alınamadı.');
+      setError('Profil sistemi pasife al?namad?.');
     } finally {
       setIsSaving(false);
     }
@@ -388,6 +432,106 @@ export function ProductionProfileSettingsScreen() {
     );
   }
 
+  function confirmBack() {
+    if (!isDirty) {
+      router.back();
+      return;
+    }
+
+    Alert.alert('Kaydedilmemi? de?i?iklikler var', '??karsan?z profil ?zerindeki de?i?iklikler kaybolur.', [
+      { text: 'Kal', style: 'cancel' },
+      { text: '??k', style: 'destructive', onPress: () => router.back() },
+    ]);
+  }
+
+  function addCompatibility(targetProfile: ProductionProfileSystem, compatibilityType: ProductionProfileType) {
+    const sourceProfileId = selectedProfile?.id ?? 'draft';
+    const now = new Date().toISOString();
+    const exists = values.companyCompatibilities.some(
+      (compatibility) =>
+        compatibility.targetProfileId === targetProfile.id &&
+        compatibility.compatibilityType === compatibilityType &&
+        compatibility.status !== 'ARCHIVED',
+    );
+
+    if (exists || targetProfile.id === selectedProfile?.id) {
+      return;
+    }
+
+    updateValue('companyCompatibilities', [
+      ...values.companyCompatibilities,
+      {
+        id: `${sourceProfileId}__${targetProfile.id}__${compatibilityType}`,
+        companyId,
+        productionProfileSystemId: sourceProfileId,
+        sourceProfileId,
+        targetProfileId: targetProfile.id,
+        compatibilityType,
+        sourceType: 'MANUAL',
+        verificationStatus: 'DRAFT',
+        status: 'ACTIVE',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+  }
+
+  function removeCompatibility(id: string) {
+    const now = new Date().toISOString();
+    updateValue(
+      'companyCompatibilities',
+      values.companyCompatibilities.map((compatibility) =>
+        compatibility.id === id ? { ...compatibility, status: 'ARCHIVED', updatedAt: now } : compatibility,
+      ),
+    );
+  }
+
+  async function saveCompanyCutRule(rule: CompanyProductionRule) {
+    const now = new Date().toISOString();
+    const nextRule: CompanyProductionRule = {
+      ...rule,
+      companyId,
+      productionProfileSystemId: selectedProfile?.id ?? rule.productionProfileSystemId,
+      updatedAt: now,
+    };
+
+    if (selectedProfile) {
+      const savedRule = await updateCompanyProductionRule(nextRule);
+      if (!savedRule) {
+        setError('Kesim kurali Firebase uzerine kaydedilemedi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Kesim kurali kaydedildi.');
+      return;
+    }
+
+    updateValue('companyProductionRules', upsertRuleByScope(values.companyProductionRules, nextRule));
+    setMessage('Kesim kurali taslaga eklendi. Profil kaydedilince buluta yazilacak.');
+  }
+
+  async function archiveCompanyCutRule(rule: CompanyProductionRule) {
+    if (selectedProfile && !rule.id.startsWith('draft-rule-')) {
+      const archived = await archiveCompanyProductionRule(companyId, rule.id);
+      if (!archived) {
+        setError('Kesim kurali kaldirilamadi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Kesim kurali kaldirildi.');
+      return;
+    }
+
+    updateValue(
+      'companyProductionRules',
+      values.companyProductionRules.map((item) =>
+        item.id === rule.id ? { ...item, status: 'ARCHIVED', updatedAt: new Date().toISOString() } : item,
+      ),
+    );
+  }
+
   if (isLoading) {
     return (
       <AppScreen centered>
@@ -411,12 +555,20 @@ export function ProductionProfileSettingsScreen() {
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <ProfileAddFormCardV2
             values={values}
+            profiles={profiles}
+            selectedProfile={selectedProfile}
             isSaving={isSaving}
+            isDirty={isDirty}
             onChange={updateValue}
+            onBack={confirmBack}
             onSave={() => void save()}
+            onAddCompatibility={addCompatibility}
+            onRemoveCompatibility={removeCompatibility}
+            onSaveCutRule={(rule) => void saveCompanyCutRule(rule)}
+            onArchiveCutRule={(rule) => void archiveCompanyCutRule(rule)}
           />
           <AppButton
-            label={showExpertFields ? 'Uzman Ayarlarını Gizle' : 'Uzman Ayarlarını Göster'}
+            label={showExpertFields ? 'Uzman Ayarlar?n? Gizle' : 'Uzman Ayarlar?n? G?ster'}
             variant="secondary"
             onPress={() => setShowExpertFields((current) => !current)}
           />
@@ -427,10 +579,10 @@ export function ProductionProfileSettingsScreen() {
 
           <View style={styles.verifyRow}>
             <View style={styles.verifyText}>
-              <Text style={styles.label}>Teknik verileri doğruladım</Text>
+              <Text style={styles.label}>Teknik verileri do?rulad?m</Text>
               <Text style={styles.caption}>
-                Bu verilerin üretici belgesi, mevcut üretim föyü veya atölye makine ayarıyla
-                doğrulandığını onaylıyorum.
+                Bu verilerin ?retici belgesi, mevcut ?retim f?y? veya at?lye makine ayar?yla
+                do?ruland???n? onayl?yorum.
               </Text>
             </View>
             <Switch
@@ -442,10 +594,10 @@ export function ProductionProfileSettingsScreen() {
           </View>
 
           <Section title="Genel">
-            <Field label="Profil sistemi adı" value={values.displayName} onChangeText={(value) => updateValue('displayName', value)} />
+            <Field label="Profil sistemi ad?" value={values.displayName} onChangeText={(value) => updateValue('displayName', value)} />
             <Field label="Marka" value={values.brand} onChangeText={(value) => updateValue('brand', value)} />
-            <Field label="Seri adı" value={values.seriesName} onChangeText={(value) => updateValue('seriesName', value)} />
-            <Field label="Sürüm" value={values.version} onChangeText={(value) => updateValue('version', value)} />
+            <Field label="Seri ad?" value={values.seriesName} onChangeText={(value) => updateValue('seriesName', value)} />
+            <Field label="S?r?m" value={values.version} onChangeText={(value) => updateValue('version', value)} />
           </Section>
 
           <Section title="Kaynak ve Dogrulama">
@@ -531,30 +683,30 @@ export function ProductionProfileSettingsScreen() {
             onUpdate={updateProfileCatalogItem}
           />
 
-          <Section title="Kaynak Payı">
+          <Section title="Kaynak Pay?">
             <View style={styles.modeGrid}>
               <ModeButton
                 label="Kesime ekle"
-                description="Kaynak payı uygulama tarafından profil kesim ölçüsüne eklenir."
+                description="Kaynak pay? uygulama taraf?ndan profil kesim ?l??s?ne eklenir."
                 selected={values.weldingAllowanceMode === 'ADD_TO_CUT_LENGTH'}
                 onPress={() => updateValue('weldingAllowanceMode', 'ADD_TO_CUT_LENGTH')}
               />
               <ModeButton
                 label="Makine ekliyor"
-                description="Kaynak payını üretim makinesi otomatik uygular."
+                description="Kaynak pay?n? ?retim makinesi otomatik uygular."
                 selected={values.weldingAllowanceMode === 'INCLUDED_BY_MACHINE'}
                 onPress={() => updateValue('weldingAllowanceMode', 'INCLUDED_BY_MACHINE')}
               />
               <ModeButton
                 label="Uygulanmaz"
-                description="Bu sistemde kaynak payı kullanılmaz."
+                description="Bu sistemde kaynak pay? kullan?lmaz."
                 selected={values.weldingAllowanceMode === 'NOT_APPLICABLE'}
                 onPress={() => updateValue('weldingAllowanceMode', 'NOT_APPLICABLE')}
               />
             </View>
             {shouldShowWeldingAllowance(values.weldingAllowanceMode) ? (
               <NumberField
-                label="Her uç için kaynak payı"
+                label="Her u? i?in kaynak pay?"
                 suffix="mm"
                 value={values.weldingAllowanceMmPerEnd}
                 onChangeText={(value) => updateValue('weldingAllowanceMmPerEnd', value)}
@@ -563,7 +715,7 @@ export function ProductionProfileSettingsScreen() {
           </Section>
 
           <Pressable style={styles.accordionHeader} onPress={() => setIsAdvancedOpen((current) => !current)}>
-            <Text style={styles.sectionTitle}>Gelişmiş Teknik Ayarlar</Text>
+            <Text style={styles.sectionTitle}>Geli?mi? Teknik Ayarlar</Text>
             <Ionicons
               name={isAdvancedOpen ? 'chevron-up-outline' : 'chevron-down-outline'}
               size={22}
@@ -574,25 +726,25 @@ export function ProductionProfileSettingsScreen() {
           {isAdvancedOpen ? (
             <Section>
               <AdjustmentField
-                label="Yatay kasa ekleme/düşüm"
+                label="Yatay kasa ekleme/d???m"
                 value={values.horizontalFrameAdjustment}
                 onChange={(value) => updateAdjustment('horizontalFrameAdjustment', value)}
               />
               <AdjustmentField
-                label="Dikey kasa ekleme/düşüm"
+                label="Dikey kasa ekleme/d???m"
                 value={values.verticalFrameAdjustment}
                 onChange={(value) => updateAdjustment('verticalFrameAdjustment', value)}
               />
-              <NumberField label="Yatay kesim açısı" suffix="derece" value={values.horizontalCutAngleDeg} onChangeText={(value) => updateValue('horizontalCutAngleDeg', value)} />
-              <NumberField label="Dikey kesim açısı" suffix="derece" value={values.verticalCutAngleDeg} onChangeText={(value) => updateValue('verticalCutAngleDeg', value)} />
-              <NumberField label="Testere bıçak payı" suffix="mm" value={values.sawKerfMm} onChangeText={(value) => updateValue('sawKerfMm', value)} />
-              <NumberField label="Başlangıç kırpma payı" suffix="mm" value={values.startTrimMm} onChangeText={(value) => updateValue('startTrimMm', value)} />
-              <NumberField label="Bitiş kırpma payı" suffix="mm" value={values.endTrimMm} onChangeText={(value) => updateValue('endTrimMm', value)} />
-              <Text style={styles.subsectionTitle}>Cam Kuralları</Text>
-              <NumberField label="Sabit cam sol düşüm" suffix="mm" value={values.fixedGlassDeductionLeftMm} onChangeText={(value) => updateValue('fixedGlassDeductionLeftMm', value)} />
-              <NumberField label="Sabit cam sağ düşüm" suffix="mm" value={values.fixedGlassDeductionRightMm} onChangeText={(value) => updateValue('fixedGlassDeductionRightMm', value)} />
-              <NumberField label="Sabit cam üst düşüm" suffix="mm" value={values.fixedGlassDeductionTopMm} onChangeText={(value) => updateValue('fixedGlassDeductionTopMm', value)} />
-              <NumberField label="Sabit cam alt düşüm" suffix="mm" value={values.fixedGlassDeductionBottomMm} onChangeText={(value) => updateValue('fixedGlassDeductionBottomMm', value)} />
+              <NumberField label="Yatay kesim a??s?" suffix="derece" value={values.horizontalCutAngleDeg} onChangeText={(value) => updateValue('horizontalCutAngleDeg', value)} />
+              <NumberField label="Dikey kesim a??s?" suffix="derece" value={values.verticalCutAngleDeg} onChangeText={(value) => updateValue('verticalCutAngleDeg', value)} />
+              <NumberField label="Testere b??ak pay?" suffix="mm" value={values.sawKerfMm} onChangeText={(value) => updateValue('sawKerfMm', value)} />
+              <NumberField label="Ba?lang?? k?rpma pay?" suffix="mm" value={values.startTrimMm} onChangeText={(value) => updateValue('startTrimMm', value)} />
+              <NumberField label="Biti? k?rpma pay?" suffix="mm" value={values.endTrimMm} onChangeText={(value) => updateValue('endTrimMm', value)} />
+              <Text style={styles.subsectionTitle}>Cam Kurallar?</Text>
+              <NumberField label="Sabit cam sol d???m" suffix="mm" value={values.fixedGlassDeductionLeftMm} onChangeText={(value) => updateValue('fixedGlassDeductionLeftMm', value)} />
+              <NumberField label="Sabit cam sa? d???m" suffix="mm" value={values.fixedGlassDeductionRightMm} onChangeText={(value) => updateValue('fixedGlassDeductionRightMm', value)} />
+              <NumberField label="Sabit cam ?st d???m" suffix="mm" value={values.fixedGlassDeductionTopMm} onChangeText={(value) => updateValue('fixedGlassDeductionTopMm', value)} />
+              <NumberField label="Sabit cam alt d???m" suffix="mm" value={values.fixedGlassDeductionBottomMm} onChangeText={(value) => updateValue('fixedGlassDeductionBottomMm', value)} />
               <Text style={styles.subsectionTitle}>Malzeme Recetesi</Text>
               <Text style={styles.caption}>
                 Cam citasi, destek saci, orta kayit, vida ve fire hesabi icin saklanir. Bos kalan degerlerde
@@ -664,18 +816,18 @@ function ProductionCalculationCard({
     <View style={styles.calculationCard}>
       <View style={styles.calculationHeader}>
         <View style={styles.calculationTitleWrap}>
-          <Text style={styles.sectionTitle}>Sabit Tek Göz Kasa ve Cam Hesabı</Text>
+          <Text style={styles.sectionTitle}>Sabit Tek G?z Kasa ve Cam Hesab?</Text>
           <Text style={styles.caption}>
-            Seçili profil sistemindeki doğrulanmış teknik verilerle sadece dış kasa kesim listesi oluşur.
+            Se?ili profil sistemindeki do?rulanm?? teknik verilerle sadece d?? kasa kesim listesi olu?ur.
           </Text>
         </View>
         <Ionicons name="cut-outline" size={22} color={colors.primary} />
       </View>
       <View style={styles.dimensionGrid}>
-        <NumberField label="Genişlik" suffix="mm" value={widthMm} onChangeText={onChangeWidth} />
-        <NumberField label="Yükseklik" suffix="mm" value={heightMm} onChangeText={onChangeHeight} />
+        <NumberField label="Geni?lik" suffix="mm" value={widthMm} onChangeText={onChangeWidth} />
+        <NumberField label="Y?kseklik" suffix="mm" value={heightMm} onChangeText={onChangeHeight} />
       </View>
-      <AppButton label="Kasa Hesabını Oluştur" onPress={onCalculate} />
+      <AppButton label="Kasa Hesab?n? Olu?tur" onPress={onCalculate} />
       {result ? <ProductionCalculationResultView result={result} /> : null}
     </View>
   );
@@ -685,10 +837,10 @@ function ProductionCalculationResultView({ result }: { result: ProductionCalcula
   if (!result.ok) {
     return (
       <View style={styles.calculationError}>
-        <Text style={styles.errorTitle}>Kesin üretim hesabı oluşturulamadı.</Text>
+        <Text style={styles.errorTitle}>Kesin ?retim hesab? olu?turulamad?.</Text>
         <Text style={styles.caption}>
-          Bu profil sistemi için doğrulanmış üretim verileri eksik. Yaklaşık teklif hazırlanabilir
-          ancak kesin kesim listesi oluşturulamaz.
+          Bu profil sistemi i?in do?rulanm?? ?retim verileri eksik. Yakla??k teklif haz?rlanabilir
+          ancak kesin kesim listesi olu?turulamaz.
         </Text>
         {result.issues.map((issue) => (
           <Text key={`${issue.code}-${issue.field ?? 'general'}`} style={styles.error}>
@@ -701,7 +853,7 @@ function ProductionCalculationResultView({ result }: { result: ProductionCalcula
 
   return (
     <View style={styles.calculationResult}>
-      <Text style={styles.resultTitle}>Kesim Parçaları</Text>
+      <Text style={styles.resultTitle}>Kesim Par?alar?</Text>
       {result.frameCuts.map((piece) => (
         <FrameCutView key={piece.orientation} piece={piece} />
       ))}
@@ -760,7 +912,7 @@ function FixedGlassView({ glass }: { glass: FixedGlassPiece }) {
           {glass.quantity} adet x {glass.widthMm} x {glass.heightMm} mm
         </Text>
       </View>
-      <Text style={styles.caption}>Cam alanı: {glass.areaSquareMeters} m²</Text>
+      <Text style={styles.caption}>Cam alan?: {glass.areaSquareMeters} m?</Text>
       <View style={styles.traceList}>
         {glass.calculationTrace.map((trace, index) => (
           <TraceRow key={`${trace.label}-${index}`} trace={trace} />
@@ -781,7 +933,7 @@ function FrameCutView({ piece }: { piece: FrameCutPiece }) {
       </View>
       { }
       <Text style={styles.caption}>
-        Profil {piece.profileCode} - {piece.angleStartDeg}° / {piece.angleEndDeg}°
+        Profil {piece.profileCode} - {piece.angleStartDeg}? / {piece.angleEndDeg}?
       </Text>
       <View style={styles.traceList}>
         {piece.calculationTrace.map((trace, index) => (
@@ -819,7 +971,7 @@ function ProfileList({
 
   return (
     <View style={styles.profileList}>
-      <Text style={styles.sectionTitle}>Kayıtlı Profil Sistemleri</Text>
+      <Text style={styles.sectionTitle}>Kay?tl? Profil Sistemleri</Text>
       {profiles.map((profile) => (
         <AppCard
           key={profile.id}
@@ -834,7 +986,7 @@ function ProfileList({
               </Text>
             </View>
             <Text style={[styles.badge, profile.status === 'VERIFIED' ? styles.verifiedBadge : styles.draftBadge]}>
-              {profile.status === 'ARCHIVED' ? 'PASİF' : profile.status}
+              {profile.status === 'ARCHIVED' ? 'PAS?F' : profile.status}
             </Text>
           </View>
         </AppCard>
@@ -894,7 +1046,7 @@ function ProfileListPanel({
       </View>
       <View style={styles.profileRowsCard}>
         {visibleProfiles.length === 0 ? (
-          <Text style={styles.emptyListText}>Profil bulunamadı.</Text>
+          <Text style={styles.emptyListText}>Profil bulunamad?.</Text>
         ) : (
           visibleProfiles.map((profile, index) => (
             <Pressable
@@ -914,7 +1066,7 @@ function ProfileListPanel({
                   {profile.displayName}
                 </Text>
                 <Text style={styles.profileMetaText}>
-                  {profile.seriesName} · v{profile.version}
+                  {profile.seriesName} ? v{profile.version}
                 </Text>
                 <Text style={styles.profileMetaText}>
                   {profile.technicalValues.stockLengthMm.value || 0} mm stok boyu
@@ -988,7 +1140,7 @@ function UploadPlaceholder() {
   return (
     <View style={styles.uploadBox}>
       <Ionicons name="cloud-upload-outline" size={28} color={colors.primary} />
-      <Text style={styles.uploadText}>Kesit resmi yükleyin</Text>
+      <Text style={styles.uploadText}>Kesit resmi y?kleyin</Text>
       <Text style={styles.uploadCaption}>PNG, JPG maks. 2MB</Text>
     </View>
   );
@@ -1006,6 +1158,830 @@ function SelectLikeField({ label, value }: { label: string; value: string }) {
       </View>
     </View>
   );
+}
+
+function ProductionModeButton({
+  label,
+  description,
+  selected,
+  onPress,
+}: {
+  label: string;
+  description: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.productionModeButton, selected ? styles.productionModeButtonSelected : null]}
+    >
+      <Text style={[styles.productionModeButtonText, selected ? styles.productionModeButtonTextSelected : null]}>
+        {label}
+      </Text>
+      <Text style={styles.productionModeButtonDescription}>{description}</Text>
+    </Pressable>
+  );
+}
+
+const profileTypeOptions: { value: ProductionProfileType; label: string }[] = [
+  { value: 'CASE', label: 'Kasa' },
+  { value: 'SASH', label: 'Kanat' },
+  { value: 'DOOR_SASH', label: 'Kapı Kanadı' },
+  { value: 'MULLION', label: 'Orta Kayıt / T Profil' },
+  { value: 'GLAZING_BEAD', label: 'Cam Çıtası' },
+  { value: 'TRIM', label: 'Pervaz' },
+  { value: 'REINFORCEMENT', label: 'Destek Sacı' },
+  { value: 'ADAPTER', label: 'Adaptör' },
+  { value: 'CONNECTOR', label: 'Bağlantı Profili' },
+  { value: 'OTHER', label: 'Diğer' },
+];
+
+const materialTypeOptions: NonNullable<ProductionProfileFormValues['materialType']>[] = [
+  'PVC',
+  'STEEL',
+  'ALUMINUM',
+  'OTHER',
+];
+
+const cutRuleResultOptions: { value: ProductionProfileType; label: string }[] = [
+  { value: 'CASE', label: 'Kasa' },
+  { value: 'SASH', label: 'Kanat' },
+  { value: 'DOOR_SASH', label: 'Kapi kanadi' },
+  { value: 'MULLION', label: 'Orta kayit' },
+  { value: 'GLAZING_BEAD', label: 'Cam citasi' },
+  { value: 'REINFORCEMENT', label: 'Destek saci' },
+  { value: 'OTHER', label: 'Diger' },
+];
+
+const cutRuleReferenceOptions: { value: CutReferenceContext; label: string }[] = [
+  { value: 'OUTER_DIMENSION', label: 'Dis olcu' },
+  { value: 'INNER_OPENING', label: 'Ic aciklik' },
+  { value: 'FRAME', label: 'Kasa' },
+  { value: 'SASH', label: 'Kanat' },
+  { value: 'DOOR_SASH', label: 'Kapi kanadi' },
+  { value: 'MULLION', label: 'Orta kayit' },
+  { value: 'GLASS_OPENING', label: 'Cam boslugu' },
+  { value: 'PROFILE_LENGTH', label: 'Profil boyu' },
+  { value: 'OTHER', label: 'Diger' },
+];
+
+const cutRuleOperationOptions: { value: CompanyProductionRuleOperation; label: string }[] = [
+  { value: 'SUBTRACT', label: 'Cikar' },
+  { value: 'ADD', label: 'Ekle' },
+];
+
+const cutRuleSourceOptions: { value: CompanyProductionRuleSourceType; label: string }[] = [
+  { value: 'MANUAL', label: 'Manuel' },
+  { value: 'WORKSHOP_VERIFIED', label: 'Atolye dogruladi' },
+];
+
+const weldingAllowanceScopeOptions: { value: WeldingAllowanceScope; label: string }[] = [
+  { value: 'PER_CUT_END', label: 'Her kesim ucu' },
+  { value: 'PER_PIECE_TOTAL', label: 'Parca toplam' },
+];
+
+const kerfStrategyOptions: { value: KerfStrategy; label: string }[] = [
+  { value: 'PER_PIECE_CUT', label: 'Her parca kesimi' },
+  { value: 'BETWEEN_PIECES_ONLY', label: 'Parcalar arasi' },
+];
+
+const compatibilityGroupsByProfileType: Partial<
+  Record<ProductionProfileType, { title: string; targetType: ProductionProfileType }[]>
+> = {
+  CASE: [
+    { title: 'Uyumlu Kanatlar', targetType: 'SASH' },
+    { title: 'Uyumlu Orta Kay?tlar', targetType: 'MULLION' },
+    { title: 'Uyumlu Cam ??talar?', targetType: 'GLAZING_BEAD' },
+    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+    { title: 'Uyumlu Pervaz / Adaptörler', targetType: 'TRIM' },
+  ],
+  SASH: [
+    { title: 'Uyumlu Kasalar', targetType: 'CASE' },
+    { title: 'Uyumlu Cam ??talar?', targetType: 'GLAZING_BEAD' },
+    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+  ],
+  DOOR_SASH: [
+    { title: 'Uyumlu Kasalar', targetType: 'CASE' },
+    { title: 'Uyumlu Orta Kay?tlar', targetType: 'MULLION' },
+    { title: 'Uyumlu Cam ??talar?', targetType: 'GLAZING_BEAD' },
+    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+  ],
+  MULLION: [
+    { title: 'Uyumlu Kasalar', targetType: 'CASE' },
+    { title: 'Uyumlu Kanatlar', targetType: 'SASH' },
+    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+  ],
+  GLAZING_BEAD: [
+    { title: 'Uyumlu Kasalar', targetType: 'CASE' },
+    { title: 'Uyumlu Kanatlar', targetType: 'SASH' },
+  ],
+  REINFORCEMENT: [
+    { title: 'Uyumlu PVC Profilleri', targetType: 'CASE' },
+    { title: 'Uyumlu Kanatlar', targetType: 'SASH' },
+    { title: 'Uyumlu Orta Kay?tlar', targetType: 'MULLION' },
+  ],
+};
+
+function MobileProfileEditor({
+  values,
+  profiles,
+  selectedProfile,
+  isSaving,
+  isDirty,
+  onChange,
+  onBack,
+  onSave,
+  onAddCompatibility,
+  onRemoveCompatibility,
+  onSaveCutRule,
+  onArchiveCutRule,
+}: {
+  values: ProductionProfileFormValues;
+  profiles: ProductionProfileSystem[];
+  selectedProfile: ProductionProfileSystem | null;
+  isSaving: boolean;
+  isDirty: boolean;
+  onChange: <K extends keyof ProductionProfileFormValues>(key: K, value: ProductionProfileFormValues[K]) => void;
+  onBack: () => void;
+  onSave: () => void;
+  onAddCompatibility: (profile: ProductionProfileSystem, compatibilityType: ProductionProfileType) => void;
+  onRemoveCompatibility: (id: string) => void;
+  onSaveCutRule: (rule: CompanyProductionRule) => void;
+  onArchiveCutRule: (rule: CompanyProductionRule) => void;
+}) {
+  const [openSections, setOpenSections] = useState({
+    profile: true,
+    production: true,
+    cutRules: false,
+    compatibility: false,
+    technical: false,
+  });
+  const [pickerType, setPickerType] = useState<ProductionProfileType | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [editingCutRule, setEditingCutRule] = useState<CompanyProductionRule | null>(null);
+  const [cutRuleModalVisible, setCutRuleModalVisible] = useState(false);
+  const previewProfile = toProductionProfileSystem(
+    values,
+    selectedProfile?.companyId ?? 'preview-company',
+    selectedProfile?.id ?? 'preview-profile',
+    selectedProfile,
+    new Date().toISOString(),
+  );
+  const readiness = previewProfile ? getProductionReadiness(previewProfile) : null;
+  const technicalCompleteness = previewProfile ? getTechnicalCompleteness(previewProfile) : null;
+  const compatibilityGroups = compatibilityGroupsByProfileType[values.profileType] ?? [];
+  const activeCompatibilities = values.companyCompatibilities.filter(
+    (compatibility) => compatibility.status !== 'ARCHIVED',
+  );
+  const activeCutRules = values.companyProductionRules.filter(
+    (rule) => rule.ruleType === 'CUT' && rule.status !== 'ARCHIVED',
+  );
+  const isReinforcement = values.profileType === 'REINFORCEMENT';
+  const shouldShowGlassFields = values.profileType === 'GLAZING_BEAD' || values.profileType === 'SASH' || values.profileType === 'DOOR_SASH';
+
+  function toggle(section: keyof typeof openSections) {
+    setOpenSections((current) => ({ ...current, [section]: !current[section] }));
+  }
+
+  function selectedCompatibilities(type: ProductionProfileType) {
+    return activeCompatibilities.filter((compatibility) => compatibility.compatibilityType === type);
+  }
+
+  function openNewCutRule() {
+    setEditingCutRule(createDraftCutRule({
+      companyId: selectedProfile?.companyId ?? 'draft-company',
+      productionProfileSystemId: selectedProfile?.id ?? 'draft-profile',
+    }));
+    setCutRuleModalVisible(true);
+  }
+
+  function closeCutRuleModal() {
+    setCutRuleModalVisible(false);
+    setEditingCutRule(null);
+  }
+
+  function saveCutRuleFromModal(rule: CompanyProductionRule) {
+    onSaveCutRule(rule);
+    closeCutRuleModal();
+  }
+
+  const pickerProfiles = profiles
+    .filter((profile) => profile.status !== 'ARCHIVED')
+    .filter((profile) => profile.id !== selectedProfile?.id)
+    .filter((profile) => !pickerType || (profile.profileType ?? 'OTHER') === pickerType)
+    .filter((profile) => {
+      const search = pickerSearch.trim().toLocaleLowerCase('tr-TR');
+      if (!search) {
+        return true;
+      }
+      return [profile.stockCode, profile.frameProfileCode, profile.displayName, profile.brand, profile.seriesName]
+        .join(' ')
+        .toLocaleLowerCase('tr-TR')
+        .includes(search);
+    })
+    .sort((first, second) => {
+      const firstSameSeries = first.seriesName && first.seriesName === values.seriesName ? 0 : 1;
+      const secondSameSeries = second.seriesName && second.seriesName === values.seriesName ? 0 : 1;
+      return firstSameSeries - secondSameSeries || first.displayName.localeCompare(second.displayName, 'tr');
+    });
+
+  return (
+    <View style={styles.mobileEditor}>
+      <View style={styles.mobileEditorHeader}>
+        <Pressable accessibilityRole="button" onPress={onBack} style={styles.headerIconButton}>
+          <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+        </Pressable>
+        <View style={styles.mobileEditorTitleWrap}>
+          <Text style={styles.profileAddTitle}>{selectedProfile ? 'Profili Düzenle' : 'Profil Ekle'}</Text>
+          <Text style={styles.profileAddSubtitle}>{isDirty ? 'Kaydedilmemiş değişiklik var' : 'PVC Studio'}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          disabled={isSaving}
+          onPress={onSave}
+          style={[styles.headerSaveButton, isSaving ? styles.disabledButton : null]}
+        >
+          <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+          <Text style={styles.headerSaveText}>{isSaving ? 'Kaydediliyor...' : 'Kaydet'}</Text>
+        </Pressable>
+      </View>
+
+      <AccordionSection
+        title="Profil Bilgileri"
+        subtitle="Kod, ad, tip ve stok boyu"
+        open={openSections.profile}
+        onToggle={() => toggle('profile')}
+      >
+        <SegmentedToggle
+          label="Profil ekleme yöntemi"
+          options={[{ label: 'Manuel', value: 'manual' }]}
+          value="manual"
+          onSelect={() => undefined}
+        />
+        <MiniField
+          label="Profil Kodu *"
+          placeholder="125673072"
+          value={values.stockCode}
+          onChangeText={(value) => {
+            onChange('stockCode', value);
+            onChange('frameProfileCode', value);
+          }}
+        />
+        <MiniField
+          label="Profil Adı *"
+          placeholder="Leg.Art Pervaz Kasa 73 Ant.Gri"
+          value={values.displayName}
+          onChangeText={(value) => onChange('displayName', value)}
+        />
+        <ChoiceGrid
+          label="Profil Tipi *"
+          options={profileTypeOptions}
+          value={values.profileType}
+          onSelect={(value) => onChange('profileType', value)}
+        />
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Marka" placeholder="Legend Art" value={values.brand} onChangeText={(value) => onChange('brand', value)} />
+          <MiniField label="Seri / Sistem" placeholder="Pervaz Kasa 73" value={values.seriesName} onChangeText={(value) => onChange('seriesName', value)} />
+        </View>
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Renk" placeholder="Antrasit Gri" value={values.color} onChangeText={(value) => onChange('color', value)} />
+          <MiniField label="Üretici Profil Kodu" placeholder="Varsa katalogdaki kod" value={values.manufacturerCode} onChangeText={(value) => onChange('manufacturerCode', value)} />
+        </View>
+        <Text style={styles.compactLabel}>Profil Çubuk Boyu</Text>
+        <View style={styles.quickOptionRow}>
+          <QuickOption label="6.00 m" selected={values.stockLengthMm === '6000'} onPress={() => onChange('stockLengthMm', '6000')} />
+          <QuickOption label="6.50 m" selected={values.stockLengthMm === '6500'} onPress={() => onChange('stockLengthMm', '6500')} />
+          <MiniField label="Özel" placeholder="mm" value={values.stockLengthMm} onChangeText={(value) => onChange('stockLengthMm', value)} suffix="mm" />
+        </View>
+        <ChoiceGrid
+          label="Malzeme Tipi"
+          options={materialTypeOptions.map((value) => ({ label: value, value }))}
+          value={values.materialType || 'PVC'}
+          onSelect={(value) => onChange('materialType', value)}
+        />
+      </AccordionSection>
+
+      <AccordionSection
+        title="Üretim Ayarları"
+        subtitle={readiness?.status === 'READY' ? 'Üretim bilgileri yeterli' : 'Üretim bilgisi eksik'}
+        open={openSections.production}
+        onToggle={() => toggle('production')}
+        tone={readiness?.status === 'READY' ? 'success' : 'warning'}
+      >
+        <ReadinessSummary readiness={readiness} />
+        <Text style={styles.subsectionTitle}>Profil Çubuk Boyu</Text>
+        <InfoLine text="Stokta duran tam profil cubugunun boyudur. Kesim dusumu degildir; bilmiyorsaniz bos birakin." />
+        <MiniField label="Profil Çubuk Boyu" suffix="mm" placeholder="6000" value={values.productionStockLengthMm} onChangeText={(value) => onChange('productionStockLengthMm', value)} />
+        <Text style={styles.subsectionTitle}>Kaynak Ayari</Text>
+        <Text style={styles.compactLabel}>Kaynak sirasinda profile pay ekleniyor mu?</Text>
+        <View style={styles.productionModeGrid}>
+          <ProductionModeButton
+            label="Kesim olcusune ekle"
+            description="Kaynak sonrasi dogru olcuyu elde etmek icin kesime eklenir."
+            selected={values.weldingAllowanceMethod === 'ADD_TO_CUT'}
+            onPress={() => onChange('weldingAllowanceMethod', 'ADD_TO_CUT')}
+          />
+          <ProductionModeButton
+            label="Makine otomatik"
+            description="Kaynak payini uretim makinesi uygular."
+            selected={values.weldingAllowanceMethod === 'MACHINE_HANDLES'}
+            onPress={() => onChange('weldingAllowanceMethod', 'MACHINE_HANDLES')}
+          />
+          <ProductionModeButton
+            label="Uygulanmaz"
+            description="Bu profilde kaynak payi kullanilmaz."
+            selected={values.weldingAllowanceMethod === 'NONE'}
+            onPress={() => onChange('weldingAllowanceMethod', 'NONE')}
+          />
+        </View>
+        {values.weldingAllowanceMethod === 'ADD_TO_CUT' ? (
+          <>
+            <InfoLine text="Kaynak payi kesim olcusune eklenen uretim payidir. Her uca mi, parca toplamina mi uygulanacagini secin." />
+            <MiniField label="Kaynak Payi" suffix="mm" placeholder="3" value={values.productionWeldingAllowanceMm} onChangeText={(value) => onChange('productionWeldingAllowanceMm', value)} />
+            <ChoiceGrid
+              label="Kaynak Payi Uygulama Sekli"
+              options={weldingAllowanceScopeOptions}
+              value={values.weldingAllowanceScope}
+              onSelect={(value) => onChange('weldingAllowanceScope', value)}
+            />
+            {values.productionWeldingAllowanceMm.trim() && !values.weldingAllowanceScope ? (
+              <Text style={styles.blockedText}>Kaynak payinin nasil uygulanacagini secin.</Text>
+            ) : null}
+          </>
+        ) : null}
+        <Text style={styles.subsectionTitle}>Kesim Acilari</Text>
+        <InfoLine text="Aciyi bilmiyorsaniz bos birakin. Yeni profiller icin otomatik 45 derece varsayilmaz." />
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Yatay Kesim Acisi" suffix="deg" placeholder="" value={values.productionHorizontalCutAngleDeg} onChangeText={(value) => onChange('productionHorizontalCutAngleDeg', value)} />
+          <MiniField label="Dikey Kesim Acisi" suffix="deg" placeholder="" value={values.productionVerticalCutAngleDeg} onChangeText={(value) => onChange('productionVerticalCutAngleDeg', value)} />
+        </View>
+        <Text style={styles.subsectionTitle}>Stok / Testere Ayarlari</Text>
+        <InfoLine text="Testere bicak payi her kesimde malzemeden eksilen miktardir. Kesim formulu veya dusum degeri degildir." />
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Testere Bicak Payi" suffix="mm" placeholder="3" value={values.productionSawKerfMm} onChangeText={(value) => onChange('productionSawKerfMm', value)} />
+        </View>
+        <ChoiceGrid
+          label="Kerf Uygulama Sekli"
+          options={kerfStrategyOptions}
+          value={values.kerfStrategy}
+          onSelect={(value) => onChange('kerfStrategy', value)}
+        />
+        {values.productionSawKerfMm.trim() && !values.kerfStrategy ? (
+          <Text style={styles.blockedText}>Testere payinin nasil uygulanacagini secin.</Text>
+        ) : null}
+        <Text style={styles.subsectionTitle}>Gelismis</Text>
+        <InfoLine text="Kirpma / temizleme ayari dogrulanmamis yardimci bilgidir. Bu fazda kesim motorunda kullanilmaz." />
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Kirpma / Temizleme Ayari" suffix="mm" placeholder="" value={values.trimmingAllowanceMm} onChangeText={(value) => onChange('trimmingAllowanceMm', value)} />
+        </View>
+      </AccordionSection>
+
+      <AccordionSection
+        title="Kesim Hesaplari"
+        subtitle={`${activeCutRules.length} aktif hesap`}
+        open={openSections.cutRules}
+        onToggle={() => toggle('cutRules')}
+      >
+        <Text style={styles.profileHelpText}>
+          Firma tarafindan girilen kesim hesaplari ana uretim verisidir. Deger yoksa sistem tahmin uretmez.
+        </Text>
+        {activeCutRules.length === 0 ? (
+          <Text style={styles.emptyListText}>Bu profil sistemi icin kesim hesabi yok.</Text>
+        ) : (
+          <View style={styles.ruleList}>
+            {activeCutRules.map((rule) => (
+              <Pressable
+                key={rule.id}
+                accessibilityRole="button"
+                onPress={() => {
+                  setEditingCutRule(rule);
+                  setCutRuleModalVisible(true);
+                }}
+                style={styles.ruleRow}
+              >
+                <View style={styles.ruleInfo}>
+                  <Text style={styles.ruleTitle}>{buildCompanyProductionRuleSummary(rule)}</Text>
+                  <Text style={styles.profileMetaText}>
+                    {rule.sourceType === 'WORKSHOP_VERIFIED' ? 'Atolye dogruladi' : 'Manuel'} - {rule.verificationStatus}
+                  </Text>
+                </View>
+                <Pressable accessibilityRole="button" onPress={() => onArchiveCutRule(rule)} style={styles.headerIconButton}>
+                  <Ionicons name="trash-outline" size={18} color={colors.error} />
+                </Pressable>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <Pressable accessibilityRole="button" onPress={openNewCutRule} style={styles.addRuleButton}>
+          <Ionicons name="add" size={18} color={colors.surface} />
+          <Text style={styles.addRuleButtonText}>Kesim Hesabi Ekle</Text>
+        </Pressable>
+      </AccordionSection>
+
+      <AccordionSection
+        title="Uyumlu Parcalar"
+        subtitle={`${activeCompatibilities.length} parca secili`}
+        open={openSections.compatibility}
+        onToggle={() => toggle('compatibility')}
+      >
+        {compatibilityGroups.length === 0 ? (
+          <Text style={styles.profileHelpText}>Bu profil tipi i?in ?imdilik Özel uyumluluk alan? yok.</Text>
+        ) : (
+          compatibilityGroups.map((group) => (
+            <View key={`${group.title}-${group.targetType}`} style={styles.compatibilityBlock}>
+              <View style={styles.compatibilityBlockHeader}>
+                <Text style={styles.compactLabel}>{group.title}</Text>
+                <Pressable accessibilityRole="button" onPress={() => setPickerType(group.targetType)} style={styles.addSmallButton}>
+                  <Ionicons name="add" size={18} color={colors.primary} />
+                  <Text style={styles.addSmallButtonText}>Profil Se?</Text>
+                </Pressable>
+              </View>
+              <SelectedCompatibilityChips
+                compatibilities={selectedCompatibilities(group.targetType)}
+                profiles={profiles}
+                onRemove={onRemoveCompatibility}
+              />
+            </View>
+          ))
+        )}
+      </AccordionSection>
+
+      <AccordionSection
+        title="Teknik Bilgiler"
+        subtitle={
+          technicalCompleteness
+            ? `${technicalCompleteness.available.length} / ${
+                technicalCompleteness.available.length + technicalCompleteness.missing.length
+              } alan mevcut`
+            : 'Bilmiyorsan?z bo? b?rakabilirsiniz'
+        }
+        open={openSections.technical}
+        onToggle={() => toggle('technical')}
+      >
+        <Text style={styles.profileHelpText}>Bilmiyorsan?z bo? b?rakabilirsiniz. Bu bilgiler ?retim readiness yerine ge?mez.</Text>
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Kesit A" placeholder="73" value={values.sectionWidthMm} onChangeText={(value) => onChange('sectionWidthMm', value)} suffix="mm" />
+          <MiniField label="Kesit B" placeholder="73" value={values.sectionHeightMm} onChangeText={(value) => onChange('sectionHeightMm', value)} suffix="mm" />
+        </View>
+        {isReinforcement ? (
+          <MiniField label="Malzeme / Sac Kal?nl???" placeholder="1.5" value={values.materialThicknessMm} onChangeText={(value) => onChange('materialThicknessMm', value)} suffix="mm" />
+        ) : (
+          <MiniField label="Et Kal?nl???" placeholder="2.0" value={values.wallThicknessMm} onChangeText={(value) => onChange('wallThicknessMm', value)} suffix="mm" />
+        )}
+        <MiniField label="Profil A??rl???" placeholder="1.586" value={values.weightKgPerMeter} onChangeText={(value) => onChange('weightKgPerMeter', value)} suffix="kg/m" />
+        {shouldShowGlassFields ? (
+          <View style={styles.twoColumnGrid}>
+            <MiniField label="Cam Kal?nl??? Min" placeholder="24" value={values.glassMinMm} onChangeText={(value) => onChange('glassMinMm', value)} suffix="mm" />
+            <MiniField label="Cam Kal?nl??? Max" placeholder="32" value={values.glassMaxMm} onChangeText={(value) => onChange('glassMaxMm', value)} suffix="mm" />
+          </View>
+        ) : null}
+        {values.sectionImageUrl ? (
+          <View style={styles.readOnlyPreviewBox}>
+            <Text style={styles.compactLabel}>Profil Kesit G?rseli</Text>
+            <Text numberOfLines={2} style={styles.profileHelpText}>{values.sectionImageUrl}</Text>
+          </View>
+        ) : (
+          <Text style={styles.profileHelpText}>Kesit g?rseli i?in ?u an ?al??an upload altyap?s? yok; bo? b?rak?ld?.</Text>
+        )}
+        <Text style={styles.subsectionTitle}>Geli?mi? Teknik Bilgiler</Text>
+        <ChoiceGrid
+          label="Bilgi Kayna??"
+          options={[
+            { label: 'Resmi Katalog', value: 'OFFICIAL_CATALOG' },
+            { label: 'At?lye Bilgisi', value: 'WORKSHOP_VERIFIED' },
+            { label: 'Manuel', value: 'MANUAL' },
+            { label: 'Eski Katalog', value: 'LEGACY_CATALOG' },
+          ]}
+          value={values.technicalSourceType || 'MANUAL'}
+          onSelect={(value) => onChange('technicalSourceType', value as ProductionProfileFormValues['technicalSourceType'])}
+        />
+        <MiniField label="Kaynak URL" placeholder="Opsiyonel teknik katalog linki" value={values.technicalSourceUrl} onChangeText={(value) => onChange('technicalSourceUrl', value)} />
+        <MiniField label="Sayfa" placeholder="12" value={values.technicalSourcePage} onChangeText={(value) => onChange('technicalSourcePage', value)} />
+        <MiniField label="Not" placeholder="?l?? kayna?? veya at?lye notu" value={values.technicalSourceNote} onChangeText={(value) => onChange('technicalSourceNote', value)} />
+      </AccordionSection>
+
+      <AppButton label={isSaving ? 'Kaydediliyor...' : 'Kaydet'} loading={isSaving} disabled={isSaving} onPress={onSave} />
+
+      <ProfilePickerModal
+        visible={pickerType !== null}
+        targetType={pickerType}
+        profiles={pickerProfiles}
+        search={pickerSearch}
+        onChangeSearch={setPickerSearch}
+        onClose={() => {
+          setPickerType(null);
+          setPickerSearch('');
+        }}
+        onSelect={(profile) => {
+          if (pickerType) {
+            onAddCompatibility(profile, pickerType);
+          }
+        }}
+      />
+      <CutRuleEditorModal
+        visible={cutRuleModalVisible}
+        rule={editingCutRule}
+        onClose={closeCutRuleModal}
+        onSave={saveCutRuleFromModal}
+      />
+    </View>
+  );
+}
+
+function AccordionSection({
+  title,
+  subtitle,
+  open,
+  tone,
+  children,
+  onToggle,
+}: {
+  title: string;
+  subtitle?: string;
+  open: boolean;
+  tone?: 'success' | 'warning';
+  children: ReactNode;
+  onToggle: () => void;
+}) {
+  return (
+    <View style={styles.mobileAccordion}>
+      <Pressable accessibilityRole="button" onPress={onToggle} style={styles.mobileAccordionHeader}>
+        <View style={styles.mobileAccordionTitleWrap}>
+          <Text style={styles.mobileAccordionTitle}>{title}</Text>
+          {subtitle ? (
+            <Text style={[styles.caption, tone === 'success' ? styles.readyText : tone === 'warning' ? styles.blockedText : null]}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primary} />
+      </Pressable>
+      {open ? <View style={styles.mobileAccordionBody}>{children}</View> : null}
+    </View>
+  );
+}
+
+function ChoiceGrid<T extends string>({
+  label,
+  options,
+  value,
+  onSelect,
+}: {
+  label: string;
+  options: { label: string; value: T }[];
+  value: T;
+  onSelect: (value: T) => void;
+}) {
+  return (
+    <View style={styles.optionBlock}>
+      <Text style={styles.compactLabel}>{label}</Text>
+      <View style={styles.optionGrid}>
+        {options.map((option) => (
+          <Pressable
+            key={option.value}
+            accessibilityRole="button"
+            onPress={() => onSelect(option.value)}
+            style={[styles.optionPill, value === option.value ? styles.optionPillSelected : null]}
+          >
+            <Text style={[styles.optionPillText, value === option.value ? styles.optionPillTextSelected : null]}>
+              {option.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function SegmentedToggle<T extends string>({
+  label,
+  options,
+  value,
+  onSelect,
+}: {
+  label: string;
+  options: { label: string; value: T }[];
+  value: T;
+  onSelect: (value: T) => void;
+}) {
+  return <ChoiceGrid label={label} options={options} value={value} onSelect={onSelect} />;
+}
+
+function QuickOption({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.quickOption, selected ? styles.quickOptionSelected : null]}
+    >
+      <Text style={[styles.quickOptionText, selected ? styles.quickOptionTextSelected : null]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function InfoLine({ text }: { text: string }) {
+  return (
+    <View style={styles.infoLine}>
+      <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
+      <Text style={styles.profileHelpText}>{text}</Text>
+    </View>
+  );
+}
+
+function ReadinessSummary({ readiness }: { readiness: ReturnType<typeof getProductionReadiness> | null }) {
+  if (!readiness) {
+    return <Text style={styles.blockedText}>Üretim bilgisi eksik</Text>;
+  }
+
+  if (readiness.status === 'READY') {
+    return <Text style={styles.readyText}>? Üretim bilgileri yeterli</Text>;
+  }
+
+  const labels: Record<string, string> = {
+    WELDING_ALLOWANCE_MISSING: 'Kaynak pay? tan?mlanmam??',
+    WELDING_ALLOWANCE_SCOPE_MISSING: 'Kaynak payinin uygulanma sekli secilmemis',
+    SAW_KERF_INVALID: 'Testere ayar? ge?ersiz',
+    STOCK_LENGTH_INVALID: 'Profil ?ubuk boyu ge?ersiz',
+    TRIMMING_ALLOWANCE_INVALID: 'K?rpma pay? ge?ersiz',
+    CUT_ANGLE_INVALID: 'Kesim a??s? ge?ersiz',
+  };
+
+  return (
+    <View style={styles.readinessBox}>
+      <Text style={styles.blockedText}>? Üretim bilgisi eksik</Text>
+      {readiness.missing.map((reason) => (
+        <Text key={reason} style={styles.profileHelpText}>- {labels[reason] ?? reason}</Text>
+      ))}
+    </View>
+  );
+}
+
+function SelectedCompatibilityChips({
+  compatibilities,
+  profiles,
+  onRemove,
+}: {
+  compatibilities: CompanyProfileCompatibility[];
+  profiles: ProductionProfileSystem[];
+  onRemove: (id: string) => void;
+}) {
+  if (compatibilities.length === 0) {
+    return <Text style={styles.profileHelpText}>Se?ilmi? profil yok.</Text>;
+  }
+
+  return (
+    <View style={styles.compatibilityChipList}>
+      {compatibilities.map((compatibility) => {
+        const profile = profiles.find((item) => item.id === compatibility.targetProfileId);
+        return (
+          <Pressable
+            key={compatibility.id}
+            accessibilityRole="button"
+            onPress={() => onRemove(compatibility.id)}
+            style={styles.selectedCompatibilityChip}
+          >
+            <Text style={styles.selectedCompatibilityText}>
+              {profile ? `${profile.stockCode ?? profile.frameProfileCode} - ${profile.displayName}` : compatibility.targetProfileId}
+            </Text>
+            <Ionicons name="close" size={16} color={colors.primary} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function ProfilePickerModal({
+  visible,
+  targetType,
+  profiles,
+  search,
+  onChangeSearch,
+  onClose,
+  onSelect,
+}: {
+  visible: boolean;
+  targetType: ProductionProfileType | null;
+  profiles: ProductionProfileSystem[];
+  search: string;
+  onChangeSearch: (value: string) => void;
+  onClose: () => void;
+  onSelect: (profile: ProductionProfileSystem) => void;
+}) {
+  return (
+    <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
+      <View style={styles.modalBackdrop}>
+        <View style={styles.profilePickerSheet}>
+          <View style={styles.profilePickerHeader}>
+            <Text style={styles.sectionTitle}>Profil Se?</Text>
+            <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerIconButton}>
+              <Ionicons name="close" size={20} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+          <Text style={styles.caption}>{targetType ? getProfileTypeLabel(targetType) : ''}</Text>
+          <View style={styles.profileSearchBox}>
+            <Ionicons name="search" size={18} color={colors.textSecondary} />
+            <TextInput
+              placeholder="Stok kodu / isim ara"
+              placeholderTextColor={colors.textSecondary}
+              value={search}
+              onChangeText={onChangeSearch}
+              style={styles.profileSearchInput}
+            />
+          </View>
+          <ScrollView style={styles.profilePickerList} keyboardShouldPersistTaps="handled">
+            {profiles.length === 0 ? (
+              <Text style={styles.emptyListText}>Bu tipte aktif profil bulunamad?.</Text>
+            ) : (
+              profiles.map((profile) => (
+                <Pressable
+                  key={profile.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    onSelect(profile);
+                    onClose();
+                  }}
+                  style={styles.profilePickerRow}
+                >
+                  <View style={styles.profilePickerInfo}>
+                    <Text style={styles.profileCodeText}>{profile.stockCode ?? profile.frameProfileCode}</Text>
+                    <Text style={styles.profileListName}>{profile.displayName}</Text>
+                    <Text style={styles.profileMetaText}>
+                      {getProfileTypeLabel(profile.profileType ?? 'OTHER')} â€¢ {profile.brand || 'Marka yok'} â€¢ {profile.seriesName || 'Seri yok'}
+                    </Text>
+                  </View>
+                  <Ionicons name="checkbox-outline" size={20} color={colors.primary} />
+                </Pressable>
+              ))
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function getProfileTypeLabel(type: ProductionProfileType): string {
+  return profileTypeOptions.find((option) => option.value === type)?.label ?? 'Diğer';
+}
+
+function getFormValidationMessage(values: ProductionProfileFormValues): string {
+  if (!values.stockCode.trim() && !values.frameProfileCode.trim()) {
+    return 'Profil kodu gerekli.';
+  }
+
+  if (!values.displayName.trim()) {
+    return 'Profil ad? gerekli.';
+  }
+
+  if (!values.profileType) {
+    return 'Profil tipi se?in.';
+  }
+
+  const positiveFields = [
+    values.sectionWidthMm,
+    values.sectionHeightMm,
+    values.wallThicknessMm,
+    values.materialThicknessMm,
+    values.weightKgPerMeter,
+    values.productionStockLengthMm,
+  ];
+  if (positiveFields.some((value) => value.trim() && ((parseDecimal(value) ?? 0) <= 0))) {
+    return "0'dan b?y?k bir de?er girin.";
+  }
+
+  const nonNegativeFields = [
+    values.glassMinMm,
+    values.glassMaxMm,
+    values.productionWeldingAllowanceMm,
+    values.productionSawKerfMm,
+    values.trimmingAllowanceMm,
+  ];
+  if (nonNegativeFields.some((value) => value.trim() && ((parseDecimal(value) ?? -1) < 0))) {
+    return 'Negatif de?er girilemez.';
+  }
+
+  if (
+    values.weldingAllowanceMethod === 'ADD_TO_CUT' &&
+    values.productionWeldingAllowanceMm.trim() &&
+    !values.weldingAllowanceScope
+  ) {
+    return 'Kaynak payinin nasil uygulanacagini secin.';
+  }
+
+  const glassMin = values.glassMinMm.trim() ? parseDecimal(values.glassMinMm) : undefined;
+  const glassMax = values.glassMaxMm.trim() ? parseDecimal(values.glassMaxMm) : undefined;
+  if (glassMin === null || glassMax === null) {
+    return 'Cam kal?nl??? i?in ge?erli bir say? girin.';
+  }
+
+  if (glassMin !== undefined && glassMax !== undefined && glassMax < glassMin) {
+    return 'Minimum cam kal?nl??? maksimum de?erden b?y?k olamaz.';
+  }
+
+  return 'Profil kaydedilemedi. Alanlar? kontrol edip tekrar deneyin.';
 }
 
 function MiniField({
@@ -1045,13 +2021,13 @@ function EmptyProfileState({ onCreate }: { onCreate: () => void }) {
     <View style={styles.emptyProfileCard}>
       <Ionicons name="albums-outline" size={26} color={colors.primary} />
       <View style={styles.emptyProfileText}>
-        <Text style={styles.statusTitle}>Henüz profil sistemi yok</Text>
+        <Text style={styles.statusTitle}>Hen?z profil sistemi yok</Text>
         <Text style={styles.caption}>
-          Kesin üretim hesabı için önce ustanın gerçek profil listesinden bir taslak oluşturun. Doğrulanmamış
-          değerler üretim kesim listesinde kullanılmaz.
+          Kesin ?retim hesab? i?in ?nce ustan?n ger?ek profil listesinden bir taslak olu?turun. Do?rulanmam??
+          de?erler ?retim kesim listesinde kullan?lmaz.
         </Text>
       </View>
-      <AppButton label="Boş Taslak Başlat" variant="secondary" onPress={onCreate} />
+      <AppButton label="Bo? Taslak Ba?lat" variant="secondary" onPress={onCreate} />
     </View>
   );
 }
@@ -1061,34 +2037,223 @@ function ProfileEntryGuide() {
     <View style={styles.guideCard}>
       <View style={styles.guideHeader}>
         <Ionicons name="information-circle-outline" size={22} color={colors.primary} />
-        <Text style={styles.guideTitle}>Nereye ne yazacaksın?</Text>
+        <Text style={styles.guideTitle}>Nereye ne yazacaks?n?</Text>
       </View>
       <Text style={styles.caption}>
-        Kesim listesindeki "Stok Kodu" ana kasa koduna yazılır. "Açıklama" kısmındaki ürün adı ise profil
-        katalog satırına not/ürün adı olarak girilir.
+        Kesim listesindeki "Stok Kodu" ana kasa koduna yaz?l?r. "A??klama" k?sm?ndaki ?r?n ad? ise profil
+        katalog sat?r?na not/?r?n ad? olarak girilir.
       </Text>
       <View style={styles.guideRows}>
-        <GuideRow label="Profil sistemi adı" value="Legend Art 73 Ant.Gri gibi kendi anlayacağın ad" />
-        <GuideRow label="Marka" value="Legend Art, Fıratpen, Winsa vb." />
-        <GuideRow label="Seri adı" value="Pervaz Kasa 73 gibi liste/katalogdaki seri" />
-        <GuideRow label="Ana kasa profil kodu" value="Kesim listesindeki Stok Kodu, örn 125673072" />
-        <GuideRow label="Profil stok boyu" value="Profil çubuğunun ham boyu, emin değilsen ustadan sor" />
+        <GuideRow label="Profil sistemi ad?" value="Legend Art 73 Ant.Gri gibi kendi anlayaca??n ad" />
+        <GuideRow label="Marka" value="Legend Art, F?ratpen, Winsa vb." />
+        <GuideRow label="Seri ad?" value="Pervaz Kasa 73 gibi liste/katalogdaki seri" />
+        <GuideRow label="Ana kasa profil kodu" value="Kesim listesindeki Stok Kodu, ?rn 125673072" />
+        <GuideRow label="Profil stok boyu" value="Profil ?ubu?unun ham boyu, emin de?ilsen ustadan sor" />
       </View>
     </View>
   );
 }
 
-function ProfileAddFormCardV2({
-  values,
-  isSaving,
-  onChange,
+function CutRuleEditorModal({
+  visible,
+  rule,
+  onClose,
   onSave,
 }: {
-  values: ProductionProfileFormValues;
-  isSaving: boolean;
-  onChange: <K extends keyof ProductionProfileFormValues>(key: K, value: ProductionProfileFormValues[K]) => void;
-  onSave: () => void;
+  visible: boolean;
+  rule: CompanyProductionRule | null;
+  onClose: () => void;
+  onSave: (rule: CompanyProductionRule) => void;
 }) {
+  const [draft, setDraft] = useState<CompanyProductionRule | null>(rule);
+  const [valueText, setValueText] = useState(rule ? String(rule.valueMm) : '');
+  const [error, setError] = useState<string | null>(null);
+
+  if (visible && rule && draft?.id !== rule.id) {
+    setDraft(rule);
+    setValueText(String(rule.valueMm));
+    setError(null);
+  }
+
+  if (!draft) {
+    return null;
+  }
+
+  function update<K extends keyof CompanyProductionRule>(key: K, value: CompanyProductionRule[K]) {
+    setDraft((current) => (current ? { ...current, [key]: value } : current));
+    setError(null);
+  }
+
+  function submit() {
+    if (!draft) {
+      return;
+    }
+
+    const valueMm = parseDecimal(valueText);
+    if (valueMm === null || valueMm < 0 || !Number.isFinite(valueMm)) {
+      setError('0 veya daha buyuk gecerli bir mm degeri girin.');
+      return;
+    }
+
+    onSave({
+      ...draft,
+      valueMm,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  return (
+    <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
+      <View style={styles.modalBackdrop}>
+        <View style={styles.profilePickerSheet}>
+          <View style={styles.profilePickerHeader}>
+            <Text style={styles.sectionTitle}>Kesim Hesabi</Text>
+            <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerIconButton}>
+              <Ionicons name="close" size={20} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+          <ChoiceGrid
+            label="Hesaplanan Parca"
+            options={cutRuleResultOptions}
+            value={draft.resultProfileType ?? 'SASH'}
+            onSelect={(value) => update('resultProfileType', value)}
+          />
+          <ChoiceGrid
+            label="Referans Olcu"
+            options={cutRuleReferenceOptions}
+            value={draft.referenceContext}
+            onSelect={(value) => update('referenceContext', value)}
+          />
+          <ChoiceGrid
+            label="Islem"
+            options={cutRuleOperationOptions}
+            value={draft.operation}
+            onSelect={(value) => update('operation', value)}
+          />
+          <MiniField
+            label="Deger"
+            placeholder="64"
+            suffix="mm"
+            value={valueText}
+            onChangeText={(value) => {
+              setValueText(value);
+              setError(null);
+            }}
+          />
+          <ChoiceGrid
+            label="Kaynak"
+            options={cutRuleSourceOptions}
+            value={draft.sourceType}
+            onSelect={(value) => update('sourceType', value)}
+          />
+          <MiniField
+            label="Not"
+            placeholder="Opsiyonel"
+            value={draft.note ?? ''}
+            onChangeText={(value) => update('note', value)}
+          />
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <AppButton label="Kaydet" onPress={submit} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function createDraftCutRule(input: { companyId: string; productionProfileSystemId: string }): CompanyProductionRule {
+  const now = new Date().toISOString();
+  return {
+    id: `draft-rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    companyId: input.companyId,
+    productionProfileSystemId: input.productionProfileSystemId,
+    ruleType: 'CUT',
+    resultProfileType: 'SASH',
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'OUTER_DIMENSION',
+    operation: 'SUBTRACT',
+    valueMm: 0,
+    sourceType: 'MANUAL',
+    verificationStatus: 'DRAFT',
+    status: 'ACTIVE',
+    note: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function upsertRuleByScope(rules: CompanyProductionRule[], nextRule: CompanyProductionRule): CompanyProductionRule[] {
+  const activeDuplicate = rules.find(
+    (rule) =>
+      rule.status === 'ACTIVE' &&
+      rule.ruleType === nextRule.ruleType &&
+      rule.resultProfileType === nextRule.resultProfileType &&
+      (rule.resultProfileId ?? null) === (nextRule.resultProfileId ?? null) &&
+      rule.referenceContext === nextRule.referenceContext &&
+      (rule.sourceProfileId ?? null) === (nextRule.sourceProfileId ?? null) &&
+      (rule.targetProfileId ?? null) === (nextRule.targetProfileId ?? null),
+  );
+
+  if (!activeDuplicate) {
+    return [...rules, nextRule];
+  }
+
+  return rules.map((rule) =>
+    rule.id === activeDuplicate.id
+      ? {
+          ...nextRule,
+          id: activeDuplicate.id,
+          createdAt: activeDuplicate.createdAt,
+        }
+      : rule,
+  );
+}
+
+function ProfileAddFormCardV2({
+  values,
+  profiles,
+  selectedProfile,
+  isSaving,
+  isDirty,
+  onChange,
+  onBack,
+  onSave,
+  onAddCompatibility,
+  onRemoveCompatibility,
+  onSaveCutRule,
+  onArchiveCutRule,
+}: {
+  values: ProductionProfileFormValues;
+  profiles: ProductionProfileSystem[];
+  selectedProfile: ProductionProfileSystem | null;
+  isSaving: boolean;
+  isDirty: boolean;
+  onChange: <K extends keyof ProductionProfileFormValues>(key: K, value: ProductionProfileFormValues[K]) => void;
+  onBack: () => void;
+  onSave: () => void;
+  onAddCompatibility: (profile: ProductionProfileSystem, compatibilityType: ProductionProfileType) => void;
+  onRemoveCompatibility: (id: string) => void;
+  onSaveCutRule: (rule: CompanyProductionRule) => void;
+  onArchiveCutRule: (rule: CompanyProductionRule) => void;
+}) {
+  return (
+    <MobileProfileEditor
+      values={values}
+      profiles={profiles}
+      selectedProfile={selectedProfile}
+      isSaving={isSaving}
+      isDirty={isDirty}
+      onChange={onChange}
+      onBack={onBack}
+      onSave={onSave}
+      onAddCompatibility={onAddCompatibility}
+      onRemoveCompatibility={onRemoveCompatibility}
+      onSaveCutRule={onSaveCutRule}
+      onArchiveCutRule={onArchiveCutRule}
+    />
+  );
+
   return (
     <View style={styles.profileAddCard}>
       <View style={styles.profileAddHeader}>
@@ -1115,54 +2280,87 @@ function ProfileAddFormCardV2({
       />
 
       <ProfileFormSection number={1} title="Temel Bilgiler">
-        <MiniField label="Stok Kodu" placeholder="125673072" value={values.frameProfileCode} onChangeText={(value) => onChange('frameProfileCode', value)} />
+        <MiniField
+          label="Stok Kodu"
+          placeholder="125673072"
+          value={values.stockCode}
+          onChangeText={(value) => {
+            onChange('stockCode', value);
+            onChange('frameProfileCode', value);
+          }}
+        />
         <MiniField
           label="Profil Adi"
           placeholder="Leg.Art Pervaz Kasa 73 Ant.Gri Cift 1m."
           value={values.displayName}
           onChangeText={(value) => onChange('displayName', value)}
         />
+        <MiniField
+          label="Üretici Profil Kodu"
+          placeholder="Varsa katalogdaki kod"
+          value={values.manufacturerCode}
+          onChangeText={(value) => onChange('manufacturerCode', value)}
+        />
         <View style={styles.threeColumnGrid}>
           <SelectLikeField label="Profil Grubu" value="Kasa Profilleri" />
           <MiniField label="Marka / Sistem" placeholder="Legend Art" value={values.brand} onChangeText={(value) => onChange('brand', value)} />
           <MiniField label="Seri / Sistem Adi" placeholder="Pervaz Kasa 73" value={values.seriesName} onChangeText={(value) => onChange('seriesName', value)} />
         </View>
-        <SelectLikeField label="Renk" value="Antrasit Gri" />
+        <MiniField label="Renk" placeholder="Antrasit Gri" value={values.color} onChangeText={(value) => onChange('color', value)} />
       </ProfileFormSection>
 
-      <ProfileFormSection number={2} title="Boyut ve Kesit Bilgileri">
+      <ProfileFormSection number={2} title="Teknik Bilgiler">
+        <Text style={styles.profileHelpText}>Profilin kesitindeki dis olculer. Bilmiyorsan bos birakabilirsin.</Text>
         <View style={styles.threeColumnGrid}>
-          <MiniField label="Genislik (mm)" placeholder="73" value="" onChangeText={() => undefined} suffix="mm" />
-          <MiniField label="Yukseklik (mm)" placeholder="73" value="" onChangeText={() => undefined} suffix="mm" />
-          <MiniField label="Et Kalinligi (mm)" placeholder="2.0" value="" onChangeText={() => undefined} suffix="mm" />
+          <MiniField label="Kesit A (mm)" placeholder="73" value={values.sectionWidthMm} onChangeText={(value) => onChange('sectionWidthMm', value)} suffix="mm" />
+          <MiniField label="Kesit B (mm)" placeholder="73" value={values.sectionHeightMm} onChangeText={(value) => onChange('sectionHeightMm', value)} suffix="mm" />
+          <MiniField label="Et Kalinligi (mm)" placeholder="2.0" value={values.wallThicknessMm} onChangeText={(value) => onChange('wallThicknessMm', value)} suffix="mm" />
         </View>
-        <MiniField label="Stok Boyu" suffix="mm" placeholder="6000" value={values.stockLengthMm} onChangeText={(value) => onChange('stockLengthMm', value)} />
+        <Text style={styles.profileHelpText}>Et kalinligi dis duvar icindir. Destek saci icin ayri malzeme kalinligi kullan.</Text>
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Profil Agirligi" placeholder="1.586" value={values.weightKgPerMeter} onChangeText={(value) => onChange('weightKgPerMeter', value)} suffix="kg/m" />
+          <MiniField label="Malzeme Kalinligi" placeholder="Destek saci icin" value={values.materialThicknessMm} onChangeText={(value) => onChange('materialThicknessMm', value)} suffix="mm" />
+        </View>
         <View style={styles.previewRow}>
           <UploadPlaceholder />
           <CrossSectionPreview />
         </View>
       </ProfileFormSection>
 
-      <ProfileFormSection number={3} title="Kesim ve Isleme Bilgileri">
+      <ProfileFormSection number={3} title="Üretim Ayarları">
         <View style={styles.threeColumnGrid}>
-          <MiniField label="Yatay Kesim Acisi" suffix="derece" placeholder="45" value={values.horizontalCutAngleDeg} onChangeText={(value) => onChange('horizontalCutAngleDeg', value)} />
-          <MiniField label="Dikey Kesim Acisi" suffix="derece" placeholder="45" value={values.verticalCutAngleDeg} onChangeText={(value) => onChange('verticalCutAngleDeg', value)} />
-          <SelectLikeField label="Kaynak Payi Yontemi" value="Kesime Ekle" />
+          <MiniField label="Profil Çubuk Boyu" suffix="mm" placeholder="6000" value={values.productionStockLengthMm} onChangeText={(value) => onChange('productionStockLengthMm', value)} />
+          <MiniField label="Yatay Kesim Acisi" suffix="derece" placeholder="45" value={values.productionHorizontalCutAngleDeg} onChangeText={(value) => onChange('productionHorizontalCutAngleDeg', value)} />
+          <MiniField label="Dikey Kesim Acisi" suffix="derece" placeholder="45" value={values.productionVerticalCutAngleDeg} onChangeText={(value) => onChange('productionVerticalCutAngleDeg', value)} />
         </View>
-        <View style={styles.threeColumnGrid}>
-          <MiniField label="Kaynak Payi" suffix="mm" placeholder="2" value={values.weldingAllowanceMmPerEnd} onChangeText={(value) => onChange('weldingAllowanceMmPerEnd', value)} />
-          <MiniField label="Testere Payi" suffix="mm" placeholder="1" value={values.sawKerfMm} onChangeText={(value) => onChange('sawKerfMm', value)} />
-          <MiniField
-            label="Kirpma Payi"
-            suffix="mm"
-            placeholder="0.5"
-            value={values.startTrimMm}
-            onChangeText={(value) => {
-              onChange('startTrimMm', value);
-              onChange('endTrimMm', value);
-            }}
+        <View style={styles.productionModeGrid}>
+          <ProductionModeButton
+            label="Kesime ekle"
+            description="Kaynak payi kesim olcusune eklenir."
+            selected={values.weldingAllowanceMethod === 'ADD_TO_CUT'}
+            onPress={() => onChange('weldingAllowanceMethod', 'ADD_TO_CUT')}
+          />
+          <ProductionModeButton
+            label="Makine uyguluyor"
+            description="Kaynak payini makine uygular."
+            selected={values.weldingAllowanceMethod === 'MACHINE_HANDLES'}
+            onPress={() => onChange('weldingAllowanceMethod', 'MACHINE_HANDLES')}
+          />
+          <ProductionModeButton
+            label="Uygulanmaz"
+            description="Kaynak payi kullanilmaz."
+            selected={values.weldingAllowanceMethod === 'NONE'}
+            onPress={() => onChange('weldingAllowanceMethod', 'NONE')}
           />
         </View>
+        <View style={styles.threeColumnGrid}>
+          <MiniField label="Kaynak Payi" suffix="mm" placeholder="3" value={values.productionWeldingAllowanceMm} onChangeText={(value) => onChange('productionWeldingAllowanceMm', value)} />
+          <MiniField label="Testerenin Aldigi Pay" suffix="mm" placeholder="3" value={values.productionSawKerfMm} onChangeText={(value) => onChange('productionSawKerfMm', value)} />
+          <MiniField label="Kirpma / Temizleme Payi" suffix="mm" placeholder="0.5" value={values.trimmingAllowanceMm} onChangeText={(value) => onChange('trimmingAllowanceMm', value)} />
+        </View>
+        <Text style={styles.profileHelpText}>
+          Bos alanlar bilinmiyor kabul edilir; otomatik 0 yazilmaz. Katalog degerleri firma makine ayarina kopyalanmaz.
+        </Text>
       </ProfileFormSection>
 
       <ProfileFormSection number={4} title="Kullanim ve Uyumluluk">
@@ -1172,28 +2370,38 @@ function ProfileAddFormCardV2({
           <Text style={styles.compatibilityChip}>Kanat 73mm</Text>
           <Text style={styles.addChip}>+ Ekle</Text>
         </View>
-        <View style={styles.twoColumnGrid}>
-          <MiniField label="Cam Kalinligi Min" placeholder="24" value={values.fixedGlassDeductionLeftMm} onChangeText={(value) => onChange('fixedGlassDeductionLeftMm', value)} suffix="mm" />
-          <MiniField label="Cam Kalinligi Max" placeholder="32" value={values.fixedGlassDeductionRightMm} onChangeText={(value) => onChange('fixedGlassDeductionRightMm', value)} suffix="mm" />
-        </View>
+        {values.profileType !== 'REINFORCEMENT' ? (
+          <View style={styles.twoColumnGrid}>
+            <MiniField label="Cam Kalinligi Min" placeholder="24" value={values.glassMinMm} onChangeText={(value) => onChange('glassMinMm', value)} suffix="mm" />
+            <MiniField label="Cam Kalinligi Max" placeholder="32" value={values.glassMaxMm} onChangeText={(value) => onChange('glassMaxMm', value)} suffix="mm" />
+          </View>
+        ) : (
+          <Text style={styles.profileHelpText}>Destek saci profillerinde cam kalinligi bilgisi kullanilmaz.</Text>
+        )}
       </ProfileFormSection>
 
       <ProfileFormSection number={5} title="Stok ve Fiyat Bilgileri">
         <View style={styles.twoColumnGrid}>
           <MiniField label="Birim Fiyat" placeholder="85.00" value="" onChangeText={() => undefined} suffix="TL/m" />
-          <MiniField label="Birim Agirlik" placeholder="1.586" value="" onChangeText={() => undefined} suffix="kg/m" />
+          <MiniField label="Malzeme Tipi" placeholder="PVC / STEEL / ALUMINUM" value={values.materialType} onChangeText={(value) => onChange('materialType', value.toUpperCase() as ProductionProfileFormValues['materialType'])} />
         </View>
         <View style={styles.twoColumnGrid}>
           <SelectLikeField label="Stok Durumu" value="Stokta Var" />
-          <MiniField label="Stok Boyu" placeholder="6.00" value={values.stockLengthMm} onChangeText={(value) => onChange('stockLengthMm', value)} suffix="mm" />
+          <MiniField label="Stok Boyu" placeholder="6000" value={values.stockLengthMm} onChangeText={(value) => onChange('stockLengthMm', value)} suffix="mm" />
         </View>
       </ProfileFormSection>
 
       <ProfileFormSection number={6} title="Diger Bilgiler">
         <View style={styles.twoColumnGrid}>
-          <SelectLikeField label="Renk Secenekleri" value="Antrasit Gri" />
+          <MiniField label="Renk Secenekleri" placeholder="Antrasit Gri, Beyaz" value={values.color} onChangeText={(value) => onChange('color', value)} />
           <MiniField label="Notlar" placeholder="45/45 kesim. Cift conta uyumlu." value={values.note} onChangeText={(value) => onChange('note', value)} />
         </View>
+        <View style={styles.twoColumnGrid}>
+          <MiniField label="Kaynak Tipi" placeholder="MANUAL / OFFICIAL_CATALOG" value={values.technicalSourceType} onChangeText={(value) => onChange('technicalSourceType', value.toUpperCase() as ProductionProfileFormValues['technicalSourceType'])} />
+          <MiniField label="Kaynak Sayfa" placeholder="12" value={values.technicalSourcePage} onChangeText={(value) => onChange('technicalSourcePage', value)} />
+        </View>
+        <MiniField label="Kaynak URL" placeholder="Opsiyonel teknik katalog linki" value={values.technicalSourceUrl} onChangeText={(value) => onChange('technicalSourceUrl', value)} />
+        <MiniField label="Teknik Not" placeholder="Olcu kaynagi veya at?lye notu" value={values.technicalSourceNote} onChangeText={(value) => onChange('technicalSourceNote', value)} />
         <View style={styles.formStatusRow}>
           <Text style={styles.caption}>Aktif</Text>
           <Text style={styles.draftPill}>Taslak</Text>
@@ -1284,8 +2492,8 @@ function ProfileAddFormCard({
           onChangeText={(value) => onChange('stockLengthMm', value)}
         />
         <Text style={styles.profileHelpText}>
-          Kesit genişliği, yüksekliği ve resmi ürün katalog satırlarında tutulacak. Bu ekran önce en hızlı profil
-          taslağını oluşturmaya odaklanır.
+          Kesit geni?li?i, y?ksekli?i ve resmi ?r?n katalog sat?rlar?nda tutulacak. Bu ekran ?nce en h?zl? profil
+          tasla??n? olu?turmaya odaklan?r.
         </Text>
       </ProfileFormSection>
 
@@ -1387,14 +2595,14 @@ function SimpleProfileDraftCard({
     <View style={styles.simpleDraftCard}>
       <View style={styles.guideHeader}>
         <Ionicons name="create-outline" size={22} color={colors.primary} />
-        <Text style={styles.guideTitle}>Basit profil taslağı</Text>
+        <Text style={styles.guideTitle}>Basit profil tasla??</Text>
       </View>
       <Text style={styles.caption}>
-        Şimdilik sadece bu alanları doldurup kaydet. Teknik kesim değerlerini daha sonra usta ile birlikte
+        Åimdilik sadece bu alanlar? doldurup kaydet. Teknik kesim de?erlerini daha sonra usta ile birlikte
         tamamlayabiliriz.
       </Text>
       <Field
-        label="Profil sistemi adı"
+        label="Profil sistemi ad?"
         placeholder="Orn: Legend Art 73 Ant.Gri"
         value={values.displayName}
         onChangeText={(value) => onChange('displayName', value)}
@@ -1406,7 +2614,7 @@ function SimpleProfileDraftCard({
         onChangeText={(value) => onChange('brand', value)}
       />
       <Field
-        label="Seri adı"
+        label="Seri ad?"
         placeholder="Orn: Pervaz Kasa 73"
         value={values.seriesName}
         onChangeText={(value) => onChange('seriesName', value)}
@@ -1505,7 +2713,7 @@ function CuttingRulesSection({
 }) {
   return (
     <View style={styles.ruleSection}>
-      <Text style={styles.subsectionTitle}>Kesim Kurallari</Text>
+      <Text style={styles.subsectionTitle}>Kesim Hesaplari</Text>
       <Text style={styles.caption}>
         Formul serbest yazilmaz. Parca, baz olcu, islem ve teknik deger secilir; boylece hesap izi
         sonradan kontrol edilebilir.
@@ -1513,12 +2721,12 @@ function CuttingRulesSection({
       {rules.map((rule, index) => (
         <View key={rule.id} style={styles.catalogItem}>
           <View style={styles.catalogHeader}>
-            <Text style={styles.cutPieceTitle}>Kural {index + 1}</Text>
+            <Text style={styles.cutPieceTitle}>Hesap {index + 1}</Text>
             <Pressable accessibilityRole="button" onPress={() => onRemove(rule.id)} style={styles.removeButton}>
               <Text style={styles.removeButtonText}>Kaldir</Text>
             </Pressable>
           </View>
-          <Field label="Kural adi" value={rule.label} onChangeText={(value) => onUpdate(rule.id, 'label', value)} />
+          <Field label="Hesap adi" value={rule.label} onChangeText={(value) => onUpdate(rule.id, 'label', value)} />
           <Text style={styles.label}>Parca</Text>
           <OptionGrid
             selected={rule.component}
@@ -1622,13 +2830,13 @@ function StatusCard({
   const title = archived
     ? 'Pasif Profil Sistemi'
     : isVerified
-      ? 'Doğrulanmış Profil Sistemi'
+      ? 'Do?rulanm?? Profil Sistemi'
       : 'Taslak Profil Sistemi';
   const description = archived
-    ? 'Bu profil sistemi yeni üretim hesaplarında kullanılmamalı.'
+    ? 'Bu profil sistemi yeni ?retim hesaplar?nda kullan?lmamal?.'
     : isVerified
-      ? 'Bu profil sistemi kesin üretim hesabında kullanılabilir.'
-      : 'Bu teknik veriler henüz doğrulanmadı. Kesin üretim hesabında kullanılamaz.';
+      ? 'Bu profil sistemi kesin ?retim hesab?nda kullan?labilir.'
+      : 'Bu teknik veriler hen?z do?rulanmad?. Kesin ?retim hesab?nda kullan?lamaz.';
 
   return (
     <View style={styles.statusCard}>
@@ -1644,7 +2852,7 @@ function StatusCard({
         </View>
       </View>
       <Text style={styles.completion}>
-        Temel kasa verileri: {completion.completed}/{completion.total} tamamlandı
+        Temel kasa verileri: {completion.completed}/{completion.total} tamamland?
       </Text>
       {completion.missingLabels.length > 0 ? (
         <View style={styles.missingList}>
@@ -1812,7 +3020,7 @@ function operationLabel(operation: AdjustmentOperation): string {
   }
 
   if (operation === 'SUBTRACT') {
-    return 'Düş';
+    return 'D??';
   }
 
   return 'Yok';
@@ -1843,7 +3051,7 @@ function getFieldPlaceholder(label: string): string | undefined {
     return 'Varsa orta kayit kodu';
   }
 
-  if (label.includes('Cam citasi') || label.includes('Cam çıtası')) {
+  if (label.includes('Cam citasi') || label.includes('Cam Çıtası')) {
     return 'Varsa cam citasi kodu/degeri';
   }
 
@@ -2307,6 +3515,38 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     minWidth: 92,
   },
+  productionModeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  productionModeButton: {
+    flexGrow: 1,
+    flexShrink: 1,
+    gap: 3,
+    minWidth: 92,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    padding: spacing.sm,
+  },
+  productionModeButtonSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.background,
+  },
+  productionModeButtonText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  productionModeButtonTextSelected: {
+    color: colors.primary,
+  },
+  productionModeButtonDescription: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
   compactLabel: {
     ...typography.caption,
     color: colors.textPrimary,
@@ -2762,5 +4002,244 @@ const styles = StyleSheet.create({
   error: {
     ...typography.caption,
     color: colors.error,
+  },
+  mobileEditor: {
+    gap: spacing.md,
+  },
+  mobileEditorHeader: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  mobileEditorTitleWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  mobileAccordion: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  mobileAccordionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    padding: spacing.md,
+  },
+  mobileAccordionTitleWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  mobileAccordionTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '900',
+  },
+  mobileAccordionBody: {
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  optionBlock: {
+    gap: spacing.xs,
+  },
+  optionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  optionPill: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    minHeight: 38,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  optionPillSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  optionPillText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  optionPillTextSelected: {
+    color: colors.surface,
+  },
+  quickOptionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  quickOption: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+  },
+  quickOptionSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  quickOptionText: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  quickOptionTextSelected: {
+    color: colors.surface,
+  },
+  infoLine: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  readinessBox: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
+  compatibilityBlock: {
+    gap: spacing.xs,
+  },
+  compatibilityBlockHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  addSmallButton: {
+    alignItems: 'center',
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  addSmallButtonText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '900',
+  },
+  compatibilityChipList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  selectedCompatibilityChip: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  selectedCompatibilityText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+    maxWidth: 220,
+  },
+  readOnlyPreviewBox: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
+  ruleList: {
+    gap: spacing.xs,
+  },
+  ruleRow: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  ruleInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  ruleTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  addRuleButton: {
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radius.sm,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+  },
+  addRuleButtonText: {
+    ...typography.body,
+    color: colors.surface,
+    fontWeight: '900',
+  },
+  modalBackdrop: {
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  profilePickerSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    gap: spacing.sm,
+    maxHeight: '82%',
+    padding: spacing.md,
+  },
+  profilePickerHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  profilePickerList: {
+    maxHeight: 420,
+  },
+  profilePickerRow: {
+    alignItems: 'center',
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  profilePickerInfo: {
+    flex: 1,
+    gap: 2,
   },
 });

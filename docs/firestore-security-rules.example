@@ -57,6 +57,14 @@ service cloud.firestore {
     match /companies/{companyId} {
       allow read, write: if isCompanyMember(companyId);
 
+      match /productionRules/{ruleId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if isCompanyMember(companyId)
+          && request.resource.data.companyId == companyId
+          && request.resource.data.data.companyId == companyId;
+        allow delete: if false;
+      }
+
       match /{document=**} {
         allow read, write: if isCompanyMember(companyId);
       }

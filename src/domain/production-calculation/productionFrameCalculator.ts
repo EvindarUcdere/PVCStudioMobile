@@ -1,4 +1,5 @@
 import {
+  CalculatedCutResult,
   CalculationTraceItem,
   FixedGlassPiece,
   FrameCutPiece,
@@ -10,6 +11,12 @@ import {
   ProfileSystemTechnicalValues,
   TechnicalValue,
 } from './types';
+import {
+  calculateCutWithCompanyRule,
+  createMissingCutRuleResult,
+  getOverallCutStatus,
+} from './cutCalculation';
+import { resolveCompanyCutRule } from './ruleResolution';
 
 export const productionCalculationEngineVersion = '0.1.0';
 
@@ -60,39 +67,24 @@ export function calculateFixedOuterFrameProduction(
     return { ...baseFailure, issues: profileIssues };
   }
 
-  const horizontalCut = calculateCutLength({
-    baseLengthMm: input.widthMm,
-    adjustment: profileSystem.technicalValues.horizontalFrameAdjustmentMm,
-    weldingAllowance: profileSystem.technicalValues.weldingAllowanceMmPerEnd,
-    weldingAllowanceMode: profileSystem.weldingAllowanceMode,
+  const horizontalCutResult = calculateFrameCutResult({
+    profileSystem,
+    referenceMeasurementMm: input.widthMm,
+    orientation: 'HORIZONTAL',
   });
-  const verticalCut = calculateCutLength({
-    baseLengthMm: input.heightMm,
-    adjustment: profileSystem.technicalValues.verticalFrameAdjustmentMm,
-    weldingAllowance: profileSystem.technicalValues.weldingAllowanceMmPerEnd,
-    weldingAllowanceMode: profileSystem.weldingAllowanceMode,
+  const verticalCutResult = calculateFrameCutResult({
+    profileSystem,
+    referenceMeasurementMm: input.heightMm,
+    orientation: 'VERTICAL',
   });
-  const stockLength = profileSystem.technicalValues.stockLengthMm.value;
-  const cutIssues: ProductionCalculationIssue[] = [];
+  const cutResults = [horizontalCutResult, verticalCutResult];
+  const overallStatus = getOverallCutStatus(cutResults);
 
-  if (horizontalCut <= 0 || horizontalCut > stockLength) {
-    cutIssues.push({
-      code: 'INVALID_CUT_LENGTH',
-      message: 'Yatay kasa kesim olcusu gecersiz veya stok boyunu asiyor.',
-      field: 'horizontalFrameAdjustmentMm',
-    });
-  }
-
-  if (verticalCut <= 0 || verticalCut > stockLength) {
-    cutIssues.push({
-      code: 'INVALID_CUT_LENGTH',
-      message: 'Dikey kasa kesim olcusu gecersiz veya stok boyunu asiyor.',
-      field: 'verticalFrameAdjustmentMm',
-    });
-  }
-
-  if (cutIssues.length > 0) {
-    return { ...baseFailure, issues: cutIssues };
+  if (overallStatus === 'BLOCKED') {
+    return {
+      ...baseFailure,
+      issues: cutResults.flatMap((result) => (result.status === 'SUCCESS' ? [] : result.errors)),
+    };
   }
 
   return {
@@ -109,7 +101,7 @@ export function calculateFixedOuterFrameProduction(
         baseLengthMm: input.widthMm,
         adjustmentField: 'horizontalFrameAdjustmentMm',
         angleField: 'horizontalCutAngleDeg',
-        cutLengthMm: horizontalCut,
+        cutResult: horizontalCutResult,
       }),
       createFrameCutPiece({
         orientation: 'VERTICAL',
@@ -117,9 +109,11 @@ export function calculateFixedOuterFrameProduction(
         baseLengthMm: input.heightMm,
         adjustmentField: 'verticalFrameAdjustmentMm',
         angleField: 'verticalCutAngleDeg',
-        cutLengthMm: verticalCut,
+        cutResult: verticalCutResult,
       }),
     ],
+    cutResults,
+    overallStatus,
   };
 }
 
@@ -283,20 +277,47 @@ function isTechnicalValuePresent(value: TechnicalValue | undefined): value is Te
   return value !== undefined && Number.isFinite(value.value);
 }
 
-function calculateCutLength({
-  baseLengthMm,
-  adjustment,
-  weldingAllowance,
-  weldingAllowanceMode,
+function calculateFrameCutResult({
+  profileSystem,
+  referenceMeasurementMm,
+  orientation,
 }: {
-  baseLengthMm: number;
-  adjustment: TechnicalValue;
-  weldingAllowance: TechnicalValue | undefined;
-  weldingAllowanceMode: ProductionProfileSystem['weldingAllowanceMode'];
-}): number {
-  const weldingAddition =
-    weldingAllowanceMode === 'ADD_TO_CUT_LENGTH' && weldingAllowance ? weldingAllowance.value * 2 : 0;
-  return Math.round(baseLengthMm + adjustment.value + weldingAddition);
+  profileSystem: ProductionProfileSystem;
+  referenceMeasurementMm: number;
+  orientation: FrameCutPiece['orientation'];
+}): CalculatedCutResult {
+  const referenceContext = 'OUTER_DIMENSION';
+  const resolvedRule = resolveCompanyCutRule({
+    companyId: profileSystem.companyId,
+    productionProfileSystemId: profileSystem.id,
+    resultProfileType: 'CASE',
+    resultProfileId: profileSystem.catalogProfileId ?? profileSystem.id,
+    referenceContext,
+    companyRules: profileSystem.companyProductionRules,
+  });
+
+  if (resolvedRule.status === 'MISSING') {
+    return createMissingCutRuleResult({
+      profileType: 'CASE',
+      profileId: profileSystem.catalogProfileId ?? profileSystem.id,
+      referenceContext,
+      referenceMeasurementMm,
+      productionProfileSystemId: profileSystem.id,
+    });
+  }
+
+  return calculateCutWithCompanyRule({
+    productionProfileSystem: profileSystem,
+    profileType: 'CASE',
+    profileId: profileSystem.catalogProfileId ?? profileSystem.id,
+    referenceContext,
+    referenceMeasurementMm,
+    rule: resolvedRule.rule,
+    ruleSource: resolvedRule.source,
+    weldedEndCount: getFrameWeldedEndCount(orientation),
+    horizontalCutAngleDeg: profileSystem.productionOverrides?.horizontalCutAngleDeg ?? null,
+    verticalCutAngleDeg: profileSystem.productionOverrides?.verticalCutAngleDeg ?? null,
+  });
 }
 
 function createFrameCutPiece({
@@ -305,22 +326,16 @@ function createFrameCutPiece({
   baseLengthMm,
   adjustmentField,
   angleField,
-  cutLengthMm,
+  cutResult,
 }: {
   orientation: FrameCutPiece['orientation'];
   profileSystem: ProductionProfileSystem;
   baseLengthMm: number;
   adjustmentField: 'horizontalFrameAdjustmentMm' | 'verticalFrameAdjustmentMm';
   angleField: 'horizontalCutAngleDeg' | 'verticalCutAngleDeg';
-  cutLengthMm: number;
+  cutResult: CalculatedCutResult;
 }): FrameCutPiece {
-  const adjustment = profileSystem.technicalValues[adjustmentField];
   const angle = profileSystem.technicalValues[angleField];
-  const weldingAllowance = profileSystem.technicalValues.weldingAllowanceMmPerEnd;
-  const weldingAddition =
-    profileSystem.weldingAllowanceMode === 'ADD_TO_CUT_LENGTH' && weldingAllowance
-      ? weldingAllowance.value * 2
-      : 0;
   const trace: CalculationTraceItem[] = [
     {
       label: orientation === 'HORIZONTAL' ? 'Dis genislik' : 'Dis yukseklik',
@@ -328,35 +343,34 @@ function createFrameCutPiece({
       value: baseLengthMm,
       unit: 'MM',
     },
-    {
-      label: technicalValueLabels[adjustmentField],
-      operation: adjustment.value >= 0 ? 'ADD' : 'SUBTRACT',
-      value: Math.abs(adjustment.value),
-      unit: 'MM',
-      field: adjustmentField,
-    },
-    {
-      label: 'Kaynak payi yontemi',
-      operation: 'CHECK',
-      value: profileSystem.weldingAllowanceMode,
-      unit: 'TEXT',
-    },
   ];
 
-  if (weldingAddition > 0) {
+  if (cutResult.status === 'SUCCESS') {
     trace.push({
-      label: 'Iki uc kaynak payi',
-      operation: 'ADD',
-      value: weldingAddition,
+      label: 'Kesim hesabi',
+      operation: cutResult.ruleTrace.operation,
+      value: cutResult.ruleTrace.valueMm,
       unit: 'MM',
-      field: 'weldingAllowanceMmPerEnd',
+    });
+    trace.push({
+      label: 'Kaynak payi',
+      operation: 'ADD',
+      value: cutResult.weldingAllowanceAppliedMm,
+      unit: 'MM',
+    });
+  } else {
+    trace.push({
+      label: 'Kesim hesabi',
+      operation: 'CHECK',
+      value: cutResult.status,
+      unit: 'TEXT',
     });
   }
 
   trace.push({
     label: 'Kesim olcusu',
     operation: 'RESULT',
-    value: cutLengthMm,
+    value: cutResult.status === 'SUCCESS' ? cutResult.finalCutLengthMm : 'HESAPLANAMADI',
     unit: 'MM',
   });
 
@@ -365,12 +379,17 @@ function createFrameCutPiece({
     profileCode: profileSystem.frameProfileCode,
     reference: 'PRE_WELD_CUT_LENGTH',
     orientation,
-    cutLengthMm,
+    cutLengthMm: cutResult.status === 'SUCCESS' ? cutResult.finalCutLengthMm : 0,
     quantity: 2,
     angleStartDeg: angle.value,
     angleEndDeg: angle.value,
     calculationTrace: trace,
+    cutResult,
   };
+}
+
+function getFrameWeldedEndCount(_orientation: FrameCutPiece['orientation']): number {
+  return 2;
 }
 
 function createFixedGlassPiece(
@@ -533,4 +552,11 @@ const technicalValueLabels: Record<keyof ProfileSystemTechnicalValues, string> =
   transomDeductionMm: 'Yatay kayit dusumu',
   cuttingWastePercent: 'Kesim fire orani',
   screwCountPerWindow: 'Pencere basi vida adedi',
+  sectionWidthMm: 'Kesit genisligi',
+  sectionHeightMm: 'Kesit yuksekligi',
+  wallThicknessMm: 'Et kalinligi',
+  materialThicknessMm: 'Malzeme kalinligi',
+  weightKgPerMeter: 'Metre agirligi',
+  glassMinMm: 'Minimum cam kalinligi',
+  glassMaxMm: 'Maksimum cam kalinligi',
 };

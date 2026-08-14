@@ -1,4 +1,4 @@
-export type TechnicalValueUnit = 'MM' | 'DEGREE' | 'PERCENT' | 'PIECE';
+export type TechnicalValueUnit = 'MM' | 'DEGREE' | 'PERCENT' | 'PIECE' | 'KG_PER_METER';
 
 export type TechnicalValueStatus = 'DRAFT' | 'VERIFIED';
 
@@ -67,6 +67,27 @@ export type ProductionProfileSystemStatus = 'DRAFT' | 'VERIFIED' | 'ARCHIVED';
 
 export type WeldingAllowanceMode = 'ADD_TO_CUT_LENGTH' | 'INCLUDED_BY_MACHINE' | 'NOT_APPLICABLE';
 
+export type ProductionProfileType =
+  | 'CASE'
+  | 'SASH'
+  | 'DOOR_SASH'
+  | 'MULLION'
+  | 'GLAZING_BEAD'
+  | 'TRIM'
+  | 'REINFORCEMENT'
+  | 'ADAPTER'
+  | 'CONNECTOR'
+  | 'OTHER';
+
+export type ProductionMaterialType = 'PVC' | 'STEEL' | 'ALUMINUM' | 'OTHER';
+
+export type ProductionTechnicalSourceType =
+  | 'OFFICIAL_CATALOG'
+  | 'WORKSHOP_VERIFIED'
+  | 'MANUAL'
+  | 'LEGACY_CATALOG'
+  | 'LEGACY';
+
 export type ProductionRuleComponent =
   | 'GLAZING_BEAD_HORIZONTAL'
   | 'GLAZING_BEAD_VERTICAL'
@@ -81,6 +102,69 @@ export type ProductionRuleComponent =
 export type ProductionRuleBaseDimension = 'OUTER_WIDTH' | 'OUTER_HEIGHT' | 'GLASS_WIDTH' | 'GLASS_HEIGHT' | 'NONE';
 
 export type ProductionRuleOperation = 'NONE' | 'ADD_TECHNICAL_VALUE' | 'SUBTRACT_TECHNICAL_VALUE';
+
+export type CompanyProductionRuleType = 'CUT' | 'REINFORCEMENT' | 'GLAZING' | 'PROCESSING';
+
+export type CutReferenceContext =
+  | 'OUTER_DIMENSION'
+  | 'INNER_OPENING'
+  | 'FRAME'
+  | 'SASH'
+  | 'DOOR_SASH'
+  | 'MULLION'
+  | 'GLASS_OPENING'
+  | 'PROFILE_LENGTH'
+  | 'OTHER';
+
+export type CompanyProductionRuleOperation = 'ADD' | 'SUBTRACT';
+
+export type CompanyProductionRuleSourceType = 'MANUAL' | 'WORKSHOP_VERIFIED' | 'OFFICIAL_CATALOG_REFERENCE' | 'LEGACY';
+
+export type CompanyProfileCompatibilitySourceType = 'MANUAL' | 'WORKSHOP_VERIFIED' | 'OFFICIAL_CATALOG' | 'LEGACY';
+
+export type CompanyProductionRuleVerificationStatus = 'DRAFT' | 'VERIFIED' | 'LEGACY';
+
+export type CompanyProductionRuleStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+
+export type ProductionWeldingAllowanceMethod = 'ADD_TO_CUT' | 'MACHINE_HANDLES' | 'NONE';
+
+export type WeldingAllowanceScope = 'PER_CUT_END' | 'PER_PIECE_TOTAL';
+
+export type KerfStrategy = 'PER_PIECE_CUT' | 'BETWEEN_PIECES_ONLY';
+
+export type CompanyProductionRule = {
+  id: string;
+  companyId: string;
+  productionProfileSystemId: string;
+  ruleType: CompanyProductionRuleType;
+  resultProfileType?: ProductionProfileType | null | undefined;
+  resultProfileId?: string | null | undefined;
+  sourceProfileId?: string | null | undefined;
+  targetProfileId?: string | null | undefined;
+  referenceContext: CutReferenceContext;
+  operation: CompanyProductionRuleOperation;
+  valueMm: number;
+  sourceType: CompanyProductionRuleSourceType;
+  verificationStatus: CompanyProductionRuleVerificationStatus;
+  status: CompanyProductionRuleStatus;
+  note?: string | null | undefined;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CompanyProfileCompatibility = {
+  id: string;
+  companyId: string;
+  productionProfileSystemId: string;
+  sourceProfileId: string;
+  targetProfileId: string;
+  compatibilityType: ProductionProfileType;
+  sourceType: CompanyProfileCompatibilitySourceType;
+  verificationStatus: CompanyProductionRuleVerificationStatus;
+  status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+  createdAt: string;
+  updatedAt: string;
+};
 
 export type ProductionCuttingRule = {
   id: string;
@@ -118,15 +202,28 @@ export type ProfileSystemTechnicalValues = {
   transomDeductionMm?: TechnicalValue | undefined;
   cuttingWastePercent?: TechnicalValue | undefined;
   screwCountPerWindow?: TechnicalValue | undefined;
+  sectionWidthMm?: TechnicalValue | undefined;
+  sectionHeightMm?: TechnicalValue | undefined;
+  wallThicknessMm?: TechnicalValue | undefined;
+  materialThicknessMm?: TechnicalValue | undefined;
+  weightKgPerMeter?: TechnicalValue | undefined;
+  glassMinMm?: TechnicalValue | undefined;
+  glassMaxMm?: TechnicalValue | undefined;
 };
 
 export type ProductionProfileSystem = {
   id: string;
   companyId: string;
+  catalogProfileId?: string | null | undefined;
+  stockCode?: string | undefined;
+  manufacturerCode?: string | null | undefined;
   displayName: string;
   brand: string;
   seriesName: string;
   version: string;
+  profileType?: ProductionProfileType | undefined;
+  materialType?: ProductionMaterialType | null | undefined;
+  color?: string | null | undefined;
   status: ProductionProfileSystemStatus;
   verificationStatus: ProfileVerificationStatus;
   sourceReferences: ProfileSourceReference[];
@@ -138,6 +235,24 @@ export type ProductionProfileSystem = {
   glazingBeadProfileCode?: string | undefined;
   gasketCode?: string | undefined;
   hardwareSetCode?: string | undefined;
+  sectionImageUrl?: string | null | undefined;
+  technicalSourceType?: ProductionTechnicalSourceType | null | undefined;
+  technicalSourceUrl?: string | null | undefined;
+  technicalSourcePage?: string | null | undefined;
+  technicalSourceNote?: string | null | undefined;
+  productionOverrides?: {
+    weldingAllowanceMethod?: ProductionWeldingAllowanceMethod | null | undefined;
+    weldingAllowanceMm?: number | null | undefined;
+    weldingAllowanceScope?: WeldingAllowanceScope | null | undefined;
+    sawKerfMm?: number | null | undefined;
+    kerfStrategy?: KerfStrategy | null | undefined;
+    stockLengthMm?: number | null | undefined;
+    trimmingAllowanceMm?: number | null | undefined;
+    horizontalCutAngleDeg?: number | null | undefined;
+    verticalCutAngleDeg?: number | null | undefined;
+  } | undefined;
+  companyProductionRules?: CompanyProductionRule[] | undefined;
+  companyCompatibilities?: CompanyProfileCompatibility[] | undefined;
   weldingAllowanceMode: WeldingAllowanceMode;
   technicalValues: ProfileSystemTechnicalValues;
   cuttingRules: ProductionCuttingRule[];
@@ -154,6 +269,10 @@ export type ProductionCalculationErrorCode =
   | 'FRAME_PROFILE_NOT_FOUND'
   | 'TECHNICAL_VALUE_MISSING'
   | 'TECHNICAL_VALUE_NOT_VERIFIED'
+  | 'MISSING_CUT_RULE'
+  | 'MISSING_WELDING_ALLOWANCE'
+  | 'MISSING_WELDING_ALLOWANCE_SCOPE'
+  | 'WELDED_END_COUNT_UNKNOWN'
   | 'INVALID_WIDTH'
   | 'INVALID_HEIGHT'
   | 'INVALID_CUT_LENGTH'
@@ -198,6 +317,61 @@ export type ProductionRecipeReadiness = {
   rules: ProductionCuttingRule[];
 };
 
+export type CutRuleTrace = {
+  ruleId: string;
+  ruleSource: 'COMPANY' | 'VERIFIED_GLOBAL' | 'LEGACY';
+  referenceContext: CutReferenceContext;
+  operation: CompanyProductionRuleOperation;
+  valueMm: number;
+};
+
+export type WeldingAllowanceTrace = {
+  method: ProductionWeldingAllowanceMethod;
+  scope?: WeldingAllowanceScope | null | undefined;
+  valueMm?: number | null | undefined;
+  weldedEndCount?: number | undefined;
+  appliedTotalMm: number;
+};
+
+export type CalculatedCutResult =
+  | {
+      status: 'SUCCESS';
+      profileId?: string | null | undefined;
+      profileType: ProductionProfileType;
+      referenceContext: CutReferenceContext;
+      referenceMeasurementMm: number;
+      baseCutLengthMm: number;
+      weldingAllowanceAppliedMm: number;
+      finalCutLengthMm: number;
+      horizontalCutAngleDeg?: number | null | undefined;
+      verticalCutAngleDeg?: number | null | undefined;
+      ruleTrace: CutRuleTrace;
+      weldingAllowance: WeldingAllowanceTrace;
+      snapshot: {
+        profileId?: string | null | undefined;
+        ruleId: string;
+        operation: CompanyProductionRuleOperation;
+        ruleValueMm: number;
+        referenceMeasurementMm: number;
+        baseCutLengthMm: number;
+        weldingMethod: ProductionWeldingAllowanceMethod;
+        weldingScope?: WeldingAllowanceScope | null | undefined;
+        weldingValueMm?: number | null | undefined;
+        weldedEndCount?: number | undefined;
+        finalCutLengthMm: number;
+      };
+    }
+  | {
+      status: 'MISSING_RULE' | 'INVALID_CUT_LENGTH' | 'MISSING_WELDING_ALLOWANCE' | 'MISSING_WELDING_ALLOWANCE_SCOPE' | 'WELDED_END_COUNT_UNKNOWN';
+      profileId?: string | null | undefined;
+      profileType: ProductionProfileType;
+      referenceContext: CutReferenceContext;
+      referenceMeasurementMm: number;
+      errors: ProductionCalculationIssue[];
+    };
+
+export type ProductionCalculationOverallStatus = 'COMPLETE' | 'PARTIAL' | 'BLOCKED';
+
 export type FrameCutPiece = {
   component: 'OUTER_FRAME';
   profileCode: string;
@@ -208,6 +382,7 @@ export type FrameCutPiece = {
   angleStartDeg: number;
   angleEndDeg: number;
   calculationTrace: CalculationTraceItem[];
+  cutResult?: CalculatedCutResult | undefined;
 };
 
 export type ProductionCalculationInput = {
@@ -229,6 +404,8 @@ export type ProductionCalculationSuccess = {
   frameCuts: FrameCutPiece[];
   fixedGlass?: FixedGlassPiece | undefined;
   materialRecipeReadiness?: ProductionRecipeReadiness | undefined;
+  cutResults?: CalculatedCutResult[] | undefined;
+  overallStatus?: ProductionCalculationOverallStatus | undefined;
 };
 
 export type ProductionCalculationFailure = {

@@ -1,11 +1,17 @@
 import {
   ProfileCatalogItem,
   ProfileVerificationStatus,
+  CompanyProfileCompatibility,
+  CompanyProductionRule,
+  KerfStrategy,
   ProductionCuttingRule,
   ProductionProfileSystem,
+  ProductionProfileType,
+  ProductionWeldingAllowanceMethod,
   TechnicalValue,
   TechnicalValueStatus,
   TechnicalValueUnit,
+  WeldingAllowanceScope,
   WeldingAllowanceMode,
 } from '../../../domain/production-calculation/types';
 
@@ -17,10 +23,16 @@ export type AdjustmentFormValue = {
 };
 
 export type ProductionProfileFormValues = {
+  catalogProfileId: string;
+  stockCode: string;
+  manufacturerCode: string;
   displayName: string;
   brand: string;
   seriesName: string;
   version: string;
+  profileType: ProductionProfileType;
+  materialType: 'PVC' | 'STEEL' | 'ALUMINUM' | 'OTHER' | '';
+  color: string;
   frameProfileCode: string;
   sashProfileCode: string;
   mullionProfileCode: string;
@@ -29,15 +41,24 @@ export type ProductionProfileFormValues = {
   gasketCode: string;
   hardwareSetCode: string;
   stockLengthMm: string;
+  productionStockLengthMm: string;
   horizontalFrameAdjustment: AdjustmentFormValue;
   verticalFrameAdjustment: AdjustmentFormValue;
   horizontalCutAngleDeg: string;
   verticalCutAngleDeg: string;
   sawKerfMm: string;
+  productionSawKerfMm: string;
+  kerfStrategy: KerfStrategy | '';
   startTrimMm: string;
   endTrimMm: string;
+  trimmingAllowanceMm: string;
+  productionHorizontalCutAngleDeg: string;
+  productionVerticalCutAngleDeg: string;
   weldingAllowanceMode: WeldingAllowanceMode;
+  weldingAllowanceMethod: ProductionWeldingAllowanceMethod | '';
+  weldingAllowanceScope: WeldingAllowanceScope | '';
   weldingAllowanceMmPerEnd: string;
+  productionWeldingAllowanceMm: string;
   fixedGlassDeductionLeftMm: string;
   fixedGlassDeductionRightMm: string;
   fixedGlassDeductionTopMm: string;
@@ -50,6 +71,18 @@ export type ProductionProfileFormValues = {
   transomDeductionMm: string;
   cuttingWastePercent: string;
   screwCountPerWindow: string;
+  sectionWidthMm: string;
+  sectionHeightMm: string;
+  wallThicknessMm: string;
+  materialThicknessMm: string;
+  weightKgPerMeter: string;
+  glassMinMm: string;
+  glassMaxMm: string;
+  sectionImageUrl: string;
+  technicalSourceType: 'OFFICIAL_CATALOG' | 'WORKSHOP_VERIFIED' | 'MANUAL' | 'LEGACY_CATALOG' | 'LEGACY' | '';
+  technicalSourceUrl: string;
+  technicalSourcePage: string;
+  technicalSourceNote: string;
   source: string;
   verificationStatus: ProfileVerificationStatus;
   sourceManufacturer: string;
@@ -60,6 +93,8 @@ export type ProductionProfileFormValues = {
   sourceOfficialWebsite: string;
   profileCatalog: ProfileCatalogItem[];
   cuttingRules: ProductionCuttingRule[];
+  companyProductionRules: CompanyProductionRule[];
+  companyCompatibilities: CompanyProfileCompatibility[];
   note: string;
   markVerified: boolean;
 };
@@ -71,10 +106,16 @@ export type CompletionSummary = {
 };
 
 export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
+  catalogProfileId: '',
+  stockCode: '',
+  manufacturerCode: '',
   displayName: '',
   brand: '',
   seriesName: '',
   version: '1.0.0',
+  profileType: 'CASE',
+  materialType: '',
+  color: '',
   frameProfileCode: '',
   sashProfileCode: '',
   mullionProfileCode: '',
@@ -83,15 +124,24 @@ export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
   gasketCode: '',
   hardwareSetCode: '',
   stockLengthMm: '',
+  productionStockLengthMm: '',
   horizontalFrameAdjustment: { operation: 'NONE', valueMm: '' },
   verticalFrameAdjustment: { operation: 'NONE', valueMm: '' },
   horizontalCutAngleDeg: '',
   verticalCutAngleDeg: '',
   sawKerfMm: '',
+  productionSawKerfMm: '',
+  kerfStrategy: '',
   startTrimMm: '',
   endTrimMm: '',
+  trimmingAllowanceMm: '',
+  productionHorizontalCutAngleDeg: '',
+  productionVerticalCutAngleDeg: '',
   weldingAllowanceMode: 'INCLUDED_BY_MACHINE',
+  weldingAllowanceMethod: '',
+  weldingAllowanceScope: '',
   weldingAllowanceMmPerEnd: '',
+  productionWeldingAllowanceMm: '',
   fixedGlassDeductionLeftMm: '',
   fixedGlassDeductionRightMm: '',
   fixedGlassDeductionTopMm: '',
@@ -104,6 +154,18 @@ export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
   transomDeductionMm: '',
   cuttingWastePercent: '',
   screwCountPerWindow: '',
+  sectionWidthMm: '',
+  sectionHeightMm: '',
+  wallThicknessMm: '',
+  materialThicknessMm: '',
+  weightKgPerMeter: '',
+  glassMinMm: '',
+  glassMaxMm: '',
+  sectionImageUrl: '',
+  technicalSourceType: '',
+  technicalSourceUrl: '',
+  technicalSourcePage: '',
+  technicalSourceNote: '',
   source: '',
   verificationStatus: 'draft',
   sourceManufacturer: '',
@@ -114,6 +176,8 @@ export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
   sourceOfficialWebsite: '',
   profileCatalog: [],
   cuttingRules: [],
+  companyProductionRules: [],
+  companyCompatibilities: [],
   note: '',
   markVerified: false,
 };
@@ -155,10 +219,9 @@ export function fromSignedAdjustment(value: number): AdjustmentFormValue {
 export function getCompletionSummary(values: ProductionProfileFormValues): CompletionSummary {
   const requiredChecks: { label: string; complete: boolean }[] = [
     { label: 'Profil sistemi adı eksik', complete: Boolean(values.displayName.trim()) },
-    { label: 'Marka eksik', complete: Boolean(values.brand.trim()) },
-    { label: 'Seri adı eksik', complete: Boolean(values.seriesName.trim()) },
     { label: 'Sürüm eksik', complete: Boolean(values.version.trim()) },
-    { label: 'Kasa profil kodu eksik', complete: Boolean(values.frameProfileCode.trim()) },
+    { label: 'Stok kodu eksik', complete: Boolean(values.stockCode.trim() || values.frameProfileCode.trim()) },
+    { label: 'Profil grubu eksik', complete: Boolean(values.profileType) },
     { label: 'Profil stok boyu eksik', complete: isNonNegativeNumber(values.stockLengthMm) },
     { label: 'Kaynak yöntemi eksik', complete: Boolean(values.weldingAllowanceMode) },
     {
@@ -271,13 +334,30 @@ export function toProductionProfileSystem(
   const transomDeductionMm = parseOptionalDecimal(values.transomDeductionMm);
   const cuttingWastePercent = parseOptionalDecimal(values.cuttingWastePercent);
   const screwCountPerWindow = parseOptionalDecimal(values.screwCountPerWindow);
+  const sectionWidthMm = parseOptionalPositiveDecimal(values.sectionWidthMm);
+  const sectionHeightMm = parseOptionalPositiveDecimal(values.sectionHeightMm);
+  const wallThicknessMm = parseOptionalPositiveDecimal(values.wallThicknessMm);
+  const materialThicknessMm = parseOptionalPositiveDecimal(values.materialThicknessMm);
+  const weightKgPerMeter = parseOptionalPositiveDecimal(values.weightKgPerMeter);
+  const glassMinMm = parseOptionalDecimal(values.glassMinMm);
+  const glassMaxMm = parseOptionalDecimal(values.glassMaxMm);
+  const productionStockLengthMm = parseOptionalPositiveDecimal(values.productionStockLengthMm);
+  const productionWeldingAllowanceMm = parseOptionalDecimal(values.productionWeldingAllowanceMm);
+  const weldingAllowanceScope =
+    values.weldingAllowanceMethod === 'ADD_TO_CUT' ? parseWeldingAllowanceScope(values.weldingAllowanceScope) : undefined;
+  const productionSawKerfMm = parseOptionalDecimal(values.productionSawKerfMm);
+  const trimmingAllowanceMm = parseOptionalDecimal(values.trimmingAllowanceMm);
+  const productionHorizontalCutAngleDeg = parseOptionalAngle(values.productionHorizontalCutAngleDeg);
+  const productionVerticalCutAngleDeg = parseOptionalAngle(values.productionVerticalCutAngleDeg);
+  const stockCode = values.stockCode.trim() || values.frameProfileCode.trim();
+  const materialType = parseMaterialType(values.materialType);
+  const technicalSourceType = parseTechnicalSourceType(values.technicalSourceType);
 
   if (
     !values.displayName.trim() ||
-    !values.brand.trim() ||
-    !values.seriesName.trim() ||
     !values.version.trim() ||
-    !values.frameProfileCode.trim() ||
+    !stockCode ||
+    !values.profileType ||
     stockLengthMm === null ||
     horizontalAdjustment === null ||
     verticalAdjustment === null ||
@@ -299,6 +379,21 @@ export function toProductionProfileSystem(
     transomDeductionMm === null ||
     cuttingWastePercent === null ||
     screwCountPerWindow === null ||
+    sectionWidthMm === null ||
+    sectionHeightMm === null ||
+    wallThicknessMm === null ||
+    materialThicknessMm === null ||
+    weightKgPerMeter === null ||
+    glassMinMm === null ||
+    glassMaxMm === null ||
+    productionStockLengthMm === null ||
+    productionWeldingAllowanceMm === null ||
+    productionSawKerfMm === null ||
+    trimmingAllowanceMm === null ||
+    productionHorizontalCutAngleDeg === null ||
+    productionVerticalCutAngleDeg === null ||
+    materialType === undefined ||
+    technicalSourceType === undefined ||
     stockLengthMm < 0 ||
     horizontalCutAngleDeg < 0 ||
     verticalCutAngleDeg < 0 ||
@@ -317,7 +412,22 @@ export function toProductionProfileSystem(
     isNegativeOptional(mullionDeductionMm) ||
     isNegativeOptional(transomDeductionMm) ||
     isNegativeOptional(cuttingWastePercent) ||
-    isNegativeOptional(screwCountPerWindow)
+    isNegativeOptional(screwCountPerWindow) ||
+    isNegativeOptional(sectionWidthMm) ||
+    isNegativeOptional(sectionHeightMm) ||
+    isNegativeOptional(wallThicknessMm) ||
+    isNegativeOptional(materialThicknessMm) ||
+    isNegativeOptional(weightKgPerMeter) ||
+    isNegativeOptional(glassMinMm) ||
+    isNegativeOptional(glassMaxMm) ||
+    isGlazingRangeInvalid(glassMinMm, glassMaxMm) ||
+    isNegativeOptional(productionWeldingAllowanceMm) ||
+    isNegativeOptional(productionSawKerfMm) ||
+    isNegativeOptional(trimmingAllowanceMm) ||
+    (values.weldingAllowanceMethod === 'ADD_TO_CUT' &&
+      productionWeldingAllowanceMm !== undefined &&
+      productionWeldingAllowanceMm !== null &&
+      weldingAllowanceScope === undefined)
   ) {
     return null;
   }
@@ -344,21 +454,60 @@ export function toProductionProfileSystem(
   return {
     id,
     companyId,
+    catalogProfileId: optionalTrim(values.catalogProfileId) ?? null,
+    stockCode,
+    manufacturerCode: optionalTrim(values.manufacturerCode) ?? null,
     displayName: values.displayName.trim(),
     brand: values.brand.trim(),
     seriesName: values.seriesName.trim(),
     version: values.version.trim(),
+    profileType: values.profileType,
+    materialType,
+    color: optionalTrim(values.color) ?? null,
     status,
     verificationStatus,
     sourceReferences,
     profileCatalog: values.profileCatalog,
-    frameProfileCode: values.frameProfileCode.trim(),
+    frameProfileCode: stockCode,
     sashProfileCode: optionalTrim(values.sashProfileCode),
     mullionProfileCode: optionalTrim(values.mullionProfileCode),
     transomProfileCode: optionalTrim(values.transomProfileCode),
     glazingBeadProfileCode: optionalTrim(values.glazingBeadProfileCode),
     gasketCode: optionalTrim(values.gasketCode),
     hardwareSetCode: optionalTrim(values.hardwareSetCode),
+    sectionImageUrl: optionalTrim(values.sectionImageUrl) ?? null,
+    technicalSourceType,
+    technicalSourceUrl: optionalTrim(values.technicalSourceUrl || values.sourcePdfUrl) ?? null,
+    technicalSourcePage: optionalTrim(values.technicalSourcePage || values.sourcePageNumber) ?? null,
+    technicalSourceNote: optionalTrim(values.technicalSourceNote || values.note) ?? null,
+    productionOverrides: {
+      weldingAllowanceMethod: values.weldingAllowanceMethod || null,
+      weldingAllowanceMm: productionWeldingAllowanceMm ?? null,
+      weldingAllowanceScope: weldingAllowanceScope ?? null,
+      sawKerfMm: productionSawKerfMm ?? null,
+      kerfStrategy: parseKerfStrategy(values.kerfStrategy) ?? null,
+      stockLengthMm: productionStockLengthMm ?? null,
+      trimmingAllowanceMm: trimmingAllowanceMm ?? null,
+      horizontalCutAngleDeg: productionHorizontalCutAngleDeg ?? null,
+      verticalCutAngleDeg: productionVerticalCutAngleDeg ?? null,
+    },
+    companyCompatibilities: values.companyCompatibilities.map((compatibility) => ({
+      ...compatibility,
+      id:
+        compatibility.id.startsWith('draft__') || compatibility.sourceProfileId === 'draft'
+          ? `${id}__${compatibility.targetProfileId}__${compatibility.compatibilityType}`
+          : compatibility.id,
+      companyId,
+      productionProfileSystemId: id,
+      sourceProfileId: id,
+      updatedAt: now,
+    })),
+    companyProductionRules: values.companyProductionRules.map((rule) => ({
+      ...rule,
+      companyId,
+      productionProfileSystemId: id,
+      updatedAt: now,
+    })),
     weldingAllowanceMode: values.weldingAllowanceMode,
     technicalValues: {
       stockLengthMm: createTechnicalValue(stockLengthMm, 'MM', status, source, note, now),
@@ -444,6 +593,27 @@ export function toProductionProfileSystem(
       ...(screwCountPerWindow !== undefined
         ? { screwCountPerWindow: createTechnicalValue(screwCountPerWindow, 'PIECE', status, source, note, now) }
         : {}),
+      ...(sectionWidthMm !== undefined
+        ? { sectionWidthMm: createTechnicalValue(sectionWidthMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(sectionHeightMm !== undefined
+        ? { sectionHeightMm: createTechnicalValue(sectionHeightMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(wallThicknessMm !== undefined
+        ? { wallThicknessMm: createTechnicalValue(wallThicknessMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(materialThicknessMm !== undefined
+        ? { materialThicknessMm: createTechnicalValue(materialThicknessMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(weightKgPerMeter !== undefined
+        ? { weightKgPerMeter: createTechnicalValue(weightKgPerMeter, 'KG_PER_METER', status, source, note, now) }
+        : {}),
+      ...(glassMinMm !== undefined
+        ? { glassMinMm: createTechnicalValue(glassMinMm, 'MM', status, source, note, now) }
+        : {}),
+      ...(glassMaxMm !== undefined
+        ? { glassMaxMm: createTechnicalValue(glassMaxMm, 'MM', status, source, note, now) }
+        : {}),
     },
     cuttingRules: values.cuttingRules.map((rule) => ({
       ...rule,
@@ -464,10 +634,16 @@ export function toProductionProfileFormValues(
   const firstSource = profileSystem.sourceReferences[0];
 
   return {
+    catalogProfileId: profileSystem.catalogProfileId ?? '',
+    stockCode: profileSystem.stockCode ?? profileSystem.frameProfileCode,
+    manufacturerCode: profileSystem.manufacturerCode ?? '',
     displayName: profileSystem.displayName,
     brand: profileSystem.brand,
     seriesName: profileSystem.seriesName,
     version: profileSystem.version,
+    profileType: profileSystem.profileType ?? 'CASE',
+    materialType: profileSystem.materialType ?? '',
+    color: profileSystem.color ?? '',
     frameProfileCode: profileSystem.frameProfileCode,
     sashProfileCode: profileSystem.sashProfileCode ?? '',
     mullionProfileCode: profileSystem.mullionProfileCode ?? '',
@@ -476,15 +652,24 @@ export function toProductionProfileFormValues(
     gasketCode: profileSystem.gasketCode ?? '',
     hardwareSetCode: profileSystem.hardwareSetCode ?? '',
     stockLengthMm: String(technicalValues.stockLengthMm.value),
+    productionStockLengthMm: nullableNumberToString(profileSystem.productionOverrides?.stockLengthMm),
     horizontalFrameAdjustment: fromSignedAdjustment(technicalValues.horizontalFrameAdjustmentMm.value),
     verticalFrameAdjustment: fromSignedAdjustment(technicalValues.verticalFrameAdjustmentMm.value),
     horizontalCutAngleDeg: String(technicalValues.horizontalCutAngleDeg.value),
     verticalCutAngleDeg: String(technicalValues.verticalCutAngleDeg.value),
     sawKerfMm: String(technicalValues.sawKerfMm.value),
+    productionSawKerfMm: nullableNumberToString(profileSystem.productionOverrides?.sawKerfMm),
+    kerfStrategy: profileSystem.productionOverrides?.kerfStrategy ?? '',
     startTrimMm: String(technicalValues.startTrimMm.value),
     endTrimMm: String(technicalValues.endTrimMm.value),
+    trimmingAllowanceMm: nullableNumberToString(profileSystem.productionOverrides?.trimmingAllowanceMm),
+    productionHorizontalCutAngleDeg: nullableNumberToString(profileSystem.productionOverrides?.horizontalCutAngleDeg),
+    productionVerticalCutAngleDeg: nullableNumberToString(profileSystem.productionOverrides?.verticalCutAngleDeg),
     weldingAllowanceMode: profileSystem.weldingAllowanceMode,
+    weldingAllowanceMethod: profileSystem.productionOverrides?.weldingAllowanceMethod ?? '',
+    weldingAllowanceScope: profileSystem.productionOverrides?.weldingAllowanceScope ?? '',
     weldingAllowanceMmPerEnd: String(technicalValues.weldingAllowanceMmPerEnd.value),
+    productionWeldingAllowanceMm: nullableNumberToString(profileSystem.productionOverrides?.weldingAllowanceMm),
     fixedGlassDeductionLeftMm: optionalTechnicalValueToString(technicalValues.fixedGlassDeductionLeftMm),
     fixedGlassDeductionRightMm: optionalTechnicalValueToString(technicalValues.fixedGlassDeductionRightMm),
     fixedGlassDeductionTopMm: optionalTechnicalValueToString(technicalValues.fixedGlassDeductionTopMm),
@@ -497,6 +682,18 @@ export function toProductionProfileFormValues(
     transomDeductionMm: optionalTechnicalValueToString(technicalValues.transomDeductionMm),
     cuttingWastePercent: optionalTechnicalValueToString(technicalValues.cuttingWastePercent),
     screwCountPerWindow: optionalTechnicalValueToString(technicalValues.screwCountPerWindow),
+    sectionWidthMm: optionalTechnicalValueToString(technicalValues.sectionWidthMm),
+    sectionHeightMm: optionalTechnicalValueToString(technicalValues.sectionHeightMm),
+    wallThicknessMm: optionalTechnicalValueToString(technicalValues.wallThicknessMm),
+    materialThicknessMm: optionalTechnicalValueToString(technicalValues.materialThicknessMm),
+    weightKgPerMeter: optionalTechnicalValueToString(technicalValues.weightKgPerMeter),
+    glassMinMm: optionalTechnicalValueToString(technicalValues.glassMinMm),
+    glassMaxMm: optionalTechnicalValueToString(technicalValues.glassMaxMm),
+    sectionImageUrl: profileSystem.sectionImageUrl ?? '',
+    technicalSourceType: profileSystem.technicalSourceType ?? '',
+    technicalSourceUrl: profileSystem.technicalSourceUrl ?? firstSource?.pdfUrl ?? '',
+    technicalSourcePage: profileSystem.technicalSourcePage ?? firstSource?.pageNumber ?? '',
+    technicalSourceNote: profileSystem.technicalSourceNote ?? firstValue.note ?? firstSource?.note ?? '',
     source: firstValue.source ?? firstSource?.catalogName ?? '',
     verificationStatus: profileSystem.verificationStatus ?? 'draft',
     sourceManufacturer: firstSource?.manufacturer ?? profileSystem.brand,
@@ -507,6 +704,8 @@ export function toProductionProfileFormValues(
     sourceOfficialWebsite: firstSource?.officialWebsite ?? '',
     profileCatalog: profileSystem.profileCatalog ?? [],
     cuttingRules: profileSystem.cuttingRules ?? [],
+    companyProductionRules: profileSystem.companyProductionRules ?? [],
+    companyCompatibilities: profileSystem.companyCompatibilities ?? [],
     note: firstValue.note ?? firstSource?.note ?? '',
     markVerified: profileSystem.status === 'VERIFIED',
   };
@@ -529,6 +728,28 @@ function parseOptionalDecimal(value: string): number | null | undefined {
   return parseDecimal(value);
 }
 
+function parseOptionalPositiveDecimal(value: string): number | null | undefined {
+  const parsed = parseOptionalDecimal(value);
+  if (parsed === undefined || parsed === null) {
+    return parsed;
+  }
+
+  return parsed > 0 ? parsed : null;
+}
+
+function parseOptionalAngle(value: string): number | null | undefined {
+  const parsed = parseOptionalDecimal(value);
+  if (parsed === undefined || parsed === null) {
+    return parsed;
+  }
+
+  return parsed >= 0 && parsed <= 180 ? parsed : null;
+}
+
+function nullableNumberToString(value: number | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
 function parseDraftDecimal(value: string): number | null {
   if (!value.trim()) {
     return 0;
@@ -539,6 +760,40 @@ function parseDraftDecimal(value: string): number | null {
 
 function isNegativeOptional(value: number | undefined): boolean {
   return value !== undefined && value < 0;
+}
+
+function isGlazingRangeInvalid(min: number | undefined, max: number | undefined): boolean {
+  return min !== undefined && max !== undefined && max < min;
+}
+
+function parseMaterialType(
+  value: ProductionProfileFormValues['materialType'],
+): 'PVC' | 'STEEL' | 'ALUMINUM' | 'OTHER' | null | undefined {
+  if (!value) {
+    return null;
+  }
+
+  return ['PVC', 'STEEL', 'ALUMINUM', 'OTHER'].includes(value) ? value : undefined;
+}
+
+function parseTechnicalSourceType(
+  value: ProductionProfileFormValues['technicalSourceType'],
+): 'OFFICIAL_CATALOG' | 'WORKSHOP_VERIFIED' | 'MANUAL' | 'LEGACY_CATALOG' | 'LEGACY' | null | undefined {
+  if (!value) {
+    return null;
+  }
+
+  return ['OFFICIAL_CATALOG', 'WORKSHOP_VERIFIED', 'MANUAL', 'LEGACY_CATALOG', 'LEGACY'].includes(value)
+    ? value
+    : undefined;
+}
+
+function parseWeldingAllowanceScope(value: ProductionProfileFormValues['weldingAllowanceScope']): WeldingAllowanceScope | undefined {
+  return value === 'PER_CUT_END' || value === 'PER_PIECE_TOTAL' ? value : undefined;
+}
+
+function parseKerfStrategy(value: ProductionProfileFormValues['kerfStrategy']): KerfStrategy | undefined {
+  return value === 'PER_PIECE_CUT' || value === 'BETWEEN_PIECES_ONLY' ? value : undefined;
 }
 
 function createTechnicalValue(

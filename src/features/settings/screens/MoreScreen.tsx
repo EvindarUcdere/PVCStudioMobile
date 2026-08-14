@@ -163,8 +163,20 @@ export function MoreScreen() {
         return;
       }
 
+      const cloudTotals = result.cloudTotals;
+      const updatedTotal =
+        result.customers +
+        result.jobs +
+        result.designs +
+        result.quotes +
+        result.cashTransactions +
+        result.stockItems;
+      const cloudSummary = cloudTotals
+        ? `Bulutta ${cloudTotals.customers} müşteri, ${cloudTotals.jobs} iş, ${cloudTotals.designs} tasarım, ${cloudTotals.quotes} teklif, ${cloudTotals.cashTransactions} kasa kaydı, ${cloudTotals.stockItems} stok ürünü bulundu. `
+        : '';
+
       setSyncMessage(
-        `${result.customers} müşteri, ${result.jobs} iş, ${result.designs} tasarım, ${result.quotes} teklif, ${result.cashTransactions} kasa kaydı, ${result.stockItems} stok ürünü bu telefona alındı. Firma kodu: ${result.companyId}`,
+        `${cloudSummary}${updatedTotal} kayıt bu telefonda güncellendi. Veriler zaten güncelse 0 görünmesi normaldir. Firma kodu: ${result.companyId}`,
       );
     } finally {
       setIsSyncing(false);

@@ -21,6 +21,8 @@ export type ProfileCatalogSourceType =
 
 export type ProfileCatalogReliabilityLevel = 'PRIMARY' | 'SECONDARY' | 'UNVERIFIED';
 
+export type ProfileCatalogRecordStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+
 export type ProfileCatalogSystemType =
   | 'WINDOW_DOOR'
   | 'SLIDING'
@@ -65,6 +67,39 @@ export type ProfileCatalogProfileType =
 
 export type ProfileCatalogMaterialType = 'PVC' | 'ALUMINUM' | 'STEEL' | 'OTHER';
 export type ProfileCatalogUsageType = 'MAIN' | 'AUXILIARY' | 'ACCESSORY_PROFILE';
+
+export type ProfileCompatibilityType =
+  | 'FRAME'
+  | 'SASH'
+  | 'DOOR_SASH'
+  | 'MULLION'
+  | 'GLAZING_BEAD'
+  | 'REINFORCEMENT'
+  | 'TRIM'
+  | 'ADAPTER'
+  | 'CONNECTOR'
+  | 'OTHER';
+
+export type CutRuleReference = 
+  | 'FRAME'
+  | 'SASH'
+  | 'DOOR_SASH'
+  | 'MULLION'
+  | 'GLASS_OPENING'
+  | 'INNER_OPENING'
+  | 'OUTER_DIMENSION'
+  | 'PROFILE_LENGTH'
+  | 'OTHER';
+
+export type CutRuleOperation = 'ADD' | 'SUBTRACT';
+
+export type ReinforcementRuleCalculationType =
+  | 'PROFILE_LENGTH_MINUS'
+  | 'PROFILE_LENGTH_PLUS'
+  | 'FIXED_LENGTH'
+  | 'CUSTOM';
+
+export type ProfileCatalogRuleVerificationStatus = 'DRAFT' | 'VERIFIED' | 'LEGACY';
 
 export type ProfileCatalogBrand = {
   id: string;
@@ -180,6 +215,93 @@ export type ProfileCatalogSource = {
   reliabilityLevel: ProfileCatalogReliabilityLevel;
   checksumSha256: string | null;
   isActive: boolean;
+  isTestData: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ProfileCompatibility = {
+  id: string;
+  systemId: string;
+  sourceProfileId: string;
+  targetProfileId: string;
+  compatibilityType: ProfileCompatibilityType;
+  sourceId: string | null;
+  sourcePage: number | null;
+  verificationStatus: ProfileCatalogRuleVerificationStatus;
+  status: ProfileCatalogRecordStatus;
+  isTestData: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CutRule = {
+  id: string;
+  systemId: string;
+  resultProfileType: ProfileCompatibilityType;
+  resultProfileId: string | null;
+  referenceFrom: CutRuleReference;
+  referenceTo: CutRuleReference;
+  operation: CutRuleOperation;
+  valueMm: number;
+  sourceId: string | null;
+  sourcePage: number | null;
+  verificationStatus: ProfileCatalogRuleVerificationStatus;
+  status: ProfileCatalogRecordStatus;
+  isTestData: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ReinforcementRule = {
+  id: string;
+  systemId: string;
+  sourceProfileId: string | null;
+  sourceProfileType: ProfileCompatibilityType | null;
+  reinforcementProfileId: string | null;
+  calculationType: ReinforcementRuleCalculationType;
+  offsetMm: number | null;
+  fixedLengthMm: number | null;
+  startClearanceMm: number | null;
+  endClearanceMm: number | null;
+  maxScrewSpacingMm: number | null;
+  sourceId: string | null;
+  sourcePage: number | null;
+  verificationStatus: ProfileCatalogRuleVerificationStatus;
+  status: ProfileCatalogRecordStatus;
+  isTestData: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GlazingRule = {
+  id: string;
+  systemId: string;
+  glazingBeadProfileId: string;
+  minGlassThicknessMm: number | null;
+  maxGlassThicknessMm: number | null;
+  compatibleProfileIds: string[];
+  sourceId: string | null;
+  sourcePage: number | null;
+  verificationStatus: ProfileCatalogRuleVerificationStatus;
+  status: ProfileCatalogRecordStatus;
+  isTestData: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ProcessingRule = {
+  id: string;
+  systemId: string;
+  ruleType: 'DRAINAGE' | 'VENTILATION' | 'ROUTING' | 'OTHER';
+  minWidthMm: number | null;
+  maxWidthMm: number | null;
+  holeCount: number | null;
+  offsetBetweenChannelsMm: number | null;
+  sourceId: string | null;
+  sourcePage: number | null;
+  verificationStatus: ProfileCatalogRuleVerificationStatus;
+  status: ProfileCatalogRecordStatus;
   isTestData: boolean;
   createdAt: string;
   updatedAt: string;

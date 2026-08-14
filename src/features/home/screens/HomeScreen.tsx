@@ -15,6 +15,7 @@ import {
   createQuoteRepository,
   createStockRepository,
 } from '../../../database/repositories/createRepositories';
+import { RepositoryError } from '../../../domain/designs/errors';
 import { colors, spacing, typography } from '../../../theme';
 import { logger } from '../../../services/logger';
 
@@ -89,13 +90,23 @@ export function HomeScreen() {
       const stockRepository = await createStockRepository();
       const paymentRepository = await createPaymentRepository();
       const designRepository = await createDesignRepository();
-      const [jobs, quotes, lowStockItems, dueInstallments, designs] = await Promise.all([
-        jobRepository.list({ limit: 500 }),
-        quoteRepository.list({ limit: 500 }),
-        stockRepository.list({ includeInactive: false, lowStockOnly: true, limit: 500 }),
-        paymentRepository.listInstallments({ status: 'pending', dueTo: getLocalDateString(), limit: 500 }),
-        designRepository.list({ limit: 500 }),
+      const [jobsResult, quotesResult, lowStockResult, dueInstallmentsResult, designsResult] = await Promise.all([
+        safeLoadHomePart('jobs', () => jobRepository.list({ limit: 500 })),
+        safeLoadHomePart('quotes', () => quoteRepository.list({ limit: 500 })),
+        safeLoadHomePart('stock', () => stockRepository.list({ includeInactive: false, lowStockOnly: true, limit: 500 })),
+        safeLoadHomePart('payments', () =>
+          paymentRepository.listInstallments({ status: 'pending', dueTo: getLocalDateString(), limit: 500 }),
+        ),
+        safeLoadHomePart('designs', () => designRepository.list({ limit: 500 })),
       ]);
+      const jobs = jobsResult.data;
+      const quotes = quotesResult.data;
+      const lowStockItems = lowStockResult.data;
+      const dueInstallments = dueInstallmentsResult.data;
+      const designs = designsResult.data;
+      const failedParts = [jobsResult, quotesResult, lowStockResult, dueInstallmentsResult, designsResult].filter(
+        (result) => !result.ok,
+      );
 
       const designById = new Map(designs.map((design) => [design.id, design]));
       const workshopStatuses = ['approved', 'production', 'installation'];
@@ -111,6 +122,9 @@ export function HomeScreen() {
         workshopDesigns: designs.filter((design) => workshopStatuses.includes(design.jobStatus)).length,
         lowStockItems: lowStockItems.length,
       });
+      if (failedParts.length > 0) {
+        setStatsError('BazÄ± Ã¶zet bilgiler yÃ¼klenemedi. Firma kodu ve internet baÄŸlantÄ±sÄ±nÄ± kontrol edin.');
+      }
     } catch (error) {
       logger.error('Home stats load failed', error);
       setStatsError('Özet bilgileri yüklenemedi.');
@@ -220,6 +234,30 @@ export function HomeScreen() {
       </AppCard>
     </AppScreen>
   );
+}
+
+async function safeLoadHomePart<T>(
+  part: string,
+  loader: () => Promise<T[]>,
+): Promise<{ ok: true; data: T[] } | { ok: false; data: T[] }> {
+  try {
+    return { ok: true, data: await loader() };
+  } catch (error) {
+    if (isExpectedWorkspaceError(error)) {
+      logger.info('Home stats skipped until company workspace is ready', { part });
+    } else {
+      logger.error('Home stats part load failed', error, {
+        screen: 'home',
+        action: `load_${part}`,
+      });
+    }
+
+    return { ok: false, data: [] };
+  }
+}
+
+function isExpectedWorkspaceError(error: unknown): boolean {
+  return error instanceof RepositoryError && error.message.includes('Firebase company workspace is required');
 }
 
 function getLocalDateString(): string {

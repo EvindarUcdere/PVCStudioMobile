@@ -7,13 +7,17 @@ import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
 import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
+import { routes } from '../../../constants/routes';
 import { ProfileCatalogListItem, ProfileCatalogProfileType } from '../../../domain/profile-catalog/types';
+import { ProductionProfileSystem, ProductionProfileType } from '../../../domain/production-calculation/types';
 import { normalizeProfileCode, normalizeSearchText } from '../../../domain/profile-catalog/validation';
+import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import {
   createDemoProfileCatalogData,
   listProfileCatalogItems,
   ProfileCatalogPermissionError,
 } from '../../../services/firebase/profileCatalogCloudService';
+import { listProductionProfileSystemsFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
 import { colors, radius, spacing, typography } from '../../../theme';
 
 const profileTypeLabels: Record<ProfileCatalogProfileType, string> = {
@@ -52,8 +56,26 @@ const typeFilters: ('ALL' | ProfileCatalogProfileType)[] = [
   'OTHER',
 ];
 
+type ProfileDisplayItem = {
+  id: string;
+  code: string;
+  normalizedCode: string;
+  name: string;
+  normalizedName: string;
+  brandName: string;
+  systemName: string;
+  profileType: ProfileCatalogProfileType;
+  dimensionText: string;
+  sourceTitle: string;
+  statusText: string;
+  productionBlocked: boolean;
+  isTestData: boolean;
+  sourceKind: 'GLOBAL' | 'COMPANY';
+  profileSystemId?: string;
+};
+
 export function ProfileCatalogScreen() {
-  const [items, setItems] = useState<ProfileCatalogListItem[]>([]);
+  const [items, setItems] = useState<ProfileDisplayItem[]>([]);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | ProfileCatalogProfileType>('ALL');
   const [isLoading, setIsLoading] = useState(true);
@@ -66,7 +88,7 @@ export function ProfileCatalogScreen() {
     const normalizedCodeQuery = normalizeProfileCode(query);
 
     return items.filter((item) => {
-      if (typeFilter !== 'ALL' && item.profile.profileType !== typeFilter) {
+      if (typeFilter !== 'ALL' && item.profileType !== typeFilter) {
         return false;
       }
 
@@ -75,15 +97,15 @@ export function ProfileCatalogScreen() {
       }
 
       const searchHaystack = [
-        item.profile.normalizedName,
-        item.profile.normalizedProfileCode,
-        item.brand?.normalizedName ?? '',
-        item.system?.normalizedName ?? '',
+        item.normalizedName,
+        item.normalizedCode,
+        normalizeSearchText(item.brandName),
+        normalizeSearchText(item.systemName),
       ].join(' ');
 
       return (
         searchHaystack.includes(normalizedQuery) ||
-        item.profile.normalizedProfileCode.includes(normalizedCodeQuery)
+        item.normalizedCode.includes(normalizedCodeQuery)
       );
     });
   }, [items, query, typeFilter]);
@@ -102,7 +124,12 @@ export function ProfileCatalogScreen() {
     setIsLoading(true);
     setError(null);
     try {
-      const nextItems = await listProfileCatalogItems();
+      const [catalogItems, companyId] = await Promise.all([listProfileCatalogItems(), getActiveCompanyId()]);
+      const companyProfiles = companyId ? await listProductionProfileSystemsFromCloud(companyId) : [];
+      const nextItems = [
+        ...companyProfiles.map(mapCompanyProfileToDisplayItem),
+        ...catalogItems.map(mapCatalogItemToDisplayItem),
+      ];
       if (isActive) {
         setItems(nextItems);
       }
@@ -147,8 +174,8 @@ export function ProfileCatalogScreen() {
   return (
     <AppScreen>
       <AppHeader
-        title="PVC Profil Katalogu"
-        subtitle="Profil kodlari, seri ve kaynak takibi"
+        title="PVC Profil Kataloğu"
+        subtitle="Firma profilleri ve global katalog"
         rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
       />
 
@@ -173,7 +200,7 @@ export function ProfileCatalogScreen() {
               style={[styles.filterChip, typeFilter === filter ? styles.filterChipSelected : null]}
             >
               <Text style={[styles.filterText, typeFilter === filter ? styles.filterTextSelected : null]}>
-                {filter === 'ALL' ? 'Tumu' : profileTypeLabels[filter]}
+                {filter === 'ALL' ? 'Tümü' : profileTypeLabels[filter]}
               </Text>
             </Pressable>
           ))}
@@ -181,13 +208,13 @@ export function ProfileCatalogScreen() {
       </View>
 
       <AppCard style={styles.infoCard}>
-        <Text style={styles.infoTitle}>Faz 1 kapsamı</Text>
+        <Text style={styles.infoTitle}>Profil kütüphanesi</Text>
         <Text style={styles.caption}>
-          Bu ekran simdilik global katalog verisini listeler. Dogrulanmamis teknik veri uretim hesabinda
-          kullanilmaz; bilinmeyen olculer bos tutulur.
+          Bu ekran önce firmanın kendi profil sistemlerini, varsa global katalog kayıtlarını gösterir.
+          Doğrulanmamış teknik veri üretim hesabında kullanılmaz; bilinmeyen ölçüler boş tutulur.
         </Text>
         <AppButton
-          label="Taslak profil orneklerini yukle"
+          label="Taslak profil örneklerini yükle"
           variant="secondary"
           loading={isCreatingDemo}
           disabled={isCreatingDemo}
@@ -204,25 +231,26 @@ export function ProfileCatalogScreen() {
         <View style={styles.list}>
           <View style={styles.resultBar}>
             <Text style={styles.resultCount}>{filteredItems.length} profil</Text>
-            <Text style={styles.resultHint}>Kod, seri, olcu ve durum satir halinde</Text>
+            <Text style={styles.resultHint}>Kod, seri, ölçü ve durum satır halinde</Text>
           </View>
           {filteredItems.length > 0 ? (
             <View style={styles.tableHeader}>
               <Text style={[styles.tableHeaderText, styles.profileColumn]}>Kod / Ad</Text>
               <Text style={[styles.tableHeaderText, styles.brandColumn]}>Marka</Text>
-              <Text style={[styles.tableHeaderText, styles.typeColumn]}>Tur</Text>
-              <Text style={[styles.tableHeaderText, styles.dimensionColumn]}>Olcu</Text>
+              <Text style={[styles.tableHeaderText, styles.typeColumn]}>Tür</Text>
+              <Text style={[styles.tableHeaderText, styles.dimensionColumn]}>Ölçü</Text>
               <Text style={[styles.tableHeaderText, styles.statusColumn]}>Durum</Text>
             </View>
           ) : null}
           {filteredItems.map((item) => (
-            <ProfileRow key={item.profile.id} item={item} />
+            <ProfileRow key={item.id} item={item} />
           ))}
           {filteredItems.length === 0 ? (
             <AppCard>
-              <Text style={styles.emptyTitle}>Profil kaydi yok</Text>
+              <Text style={styles.emptyTitle}>Profil kaydı yok</Text>
               <Text style={styles.caption}>
-                Gercek profil verileri resmi kataloglardan girilmeli. Test icin demo taslak verisi olusturabilirsin.
+                Firma profil sistemi veya global katalog kaydı bulunamadı. Profil Sistemi ekranından yeni profil
+                ekleyebilirsin.
               </Text>
             </AppCard>
           ) : null}
@@ -232,49 +260,134 @@ export function ProfileCatalogScreen() {
   );
 }
 
-function ProfileRow({ item }: { item: ProfileCatalogListItem }) {
-  const productionBlocked = !item.profile.productionUsageAllowed || item.profile.verificationStatus !== 'VERIFIED';
+function ProfileRow({ item }: { item: ProfileDisplayItem }) {
+  function openProfile() {
+    if (item.sourceKind !== 'COMPANY' || !item.profileSystemId) {
+      return;
+    }
+
+    router.push(`${routes.productionProfileSettings}?profileId=${encodeURIComponent(item.profileSystemId)}`);
+  }
 
   return (
-    <View style={[styles.tableRow, productionBlocked ? styles.draftRow : null]}>
+    <Pressable
+      accessibilityRole={item.sourceKind === 'COMPANY' ? 'button' : undefined}
+      disabled={item.sourceKind !== 'COMPANY'}
+      onPress={openProfile}
+      style={[styles.tableRow, item.productionBlocked ? styles.draftRow : null]}
+    >
       <View style={[styles.tableCell, styles.profileColumn]}>
         <Text style={styles.profileCode} numberOfLines={1}>
-          {item.profile.manufacturerProfileCode}
+          {item.code}
         </Text>
         <Text style={styles.profileName} numberOfLines={2}>
-          {item.profile.name}
+          {item.name}
         </Text>
-        {item.profile.isTestData ? <Text style={styles.testData}>TEST</Text> : null}
+        <Text style={styles.tableSubText}>{item.sourceKind === 'COMPANY' ? 'Firma profili' : 'Global katalog'}</Text>
+        {item.isTestData ? <Text style={styles.testData}>TEST</Text> : null}
       </View>
       <View style={[styles.tableCell, styles.brandColumn]}>
         <Text style={styles.tableText} numberOfLines={1}>
-          {item.brand?.name ?? '-'}
+          {item.brandName || '-'}
         </Text>
         <Text style={styles.tableSubText} numberOfLines={1}>
-          {item.system?.name ?? '-'}
+          {item.systemName || '-'}
         </Text>
       </View>
       <View style={[styles.tableCell, styles.typeColumn]}>
         <Text style={styles.tableText} numberOfLines={2}>
-          {profileTypeLabels[item.profile.profileType]}
+          {profileTypeLabels[item.profileType]}
         </Text>
       </View>
       <View style={[styles.tableCell, styles.dimensionColumn]}>
         <Text style={styles.tableText} numberOfLines={2}>
-          {formatDimension(item.dimension)}
+          {item.dimensionText}
         </Text>
         <Text style={styles.tableSubText} numberOfLines={1}>
-          {item.source?.title ?? 'Kaynak yok'}
+          {item.sourceTitle}
         </Text>
       </View>
       <View style={[styles.tableCell, styles.statusColumn]}>
-        <Text style={[styles.statusBadge, productionBlocked ? styles.draftBadge : styles.verifiedBadge]}>
-          {item.profile.verificationStatus === 'VERIFIED' ? 'VERIFIED' : 'DRAFT'}
+        <Text style={[styles.statusBadge, item.productionBlocked ? styles.draftBadge : styles.verifiedBadge]}>
+          {item.statusText}
         </Text>
-        <Text style={styles.tableSubText}>{productionBlocked ? 'Uretim yok' : 'Uretim var'}</Text>
+        <Text style={styles.tableSubText}>{item.productionBlocked ? 'Üretim yok' : 'Üretim var'}</Text>
+        {item.sourceKind === 'COMPANY' ? <Text style={styles.editHint}>Düzenle</Text> : null}
       </View>
-    </View>
+    </Pressable>
   );
+}
+
+function mapCatalogItemToDisplayItem(item: ProfileCatalogListItem): ProfileDisplayItem {
+  const productionBlocked = !item.profile.productionUsageAllowed || item.profile.verificationStatus !== 'VERIFIED';
+  return {
+    id: `global-${item.profile.id}`,
+    code: item.profile.manufacturerProfileCode,
+    normalizedCode: item.profile.normalizedProfileCode,
+    name: item.profile.name,
+    normalizedName: item.profile.normalizedName,
+    brandName: item.brand?.name ?? '',
+    systemName: item.system?.name ?? '',
+    profileType: item.profile.profileType,
+    dimensionText: formatDimension(item.dimension),
+    sourceTitle: item.source?.title ?? 'Kaynak yok',
+    statusText: item.profile.verificationStatus === 'VERIFIED' ? 'VERIFIED' : 'DRAFT',
+    productionBlocked,
+    isTestData: item.profile.isTestData,
+    sourceKind: 'GLOBAL',
+  };
+}
+
+function mapCompanyProfileToDisplayItem(profile: ProductionProfileSystem): ProfileDisplayItem {
+  const stockLength = profile.productionOverrides?.stockLengthMm ?? profile.technicalValues.stockLengthMm?.value;
+  const dimensions = [
+    profile.technicalValues.sectionWidthMm?.value ? `G ${profile.technicalValues.sectionWidthMm.value} mm` : null,
+    profile.technicalValues.sectionHeightMm?.value ? `Y ${profile.technicalValues.sectionHeightMm.value} mm` : null,
+    stockLength ? `Boy ${stockLength} mm` : null,
+  ].filter(Boolean);
+
+  return {
+    id: `company-${profile.id}`,
+    code: profile.stockCode || profile.frameProfileCode || profile.manufacturerCode || profile.id,
+    normalizedCode: normalizeProfileCode(profile.stockCode || profile.frameProfileCode || profile.manufacturerCode || profile.id),
+    name: profile.displayName,
+    normalizedName: normalizeSearchText(profile.displayName),
+    brandName: profile.brand,
+    systemName: profile.seriesName,
+    profileType: mapProductionProfileType(profile.profileType),
+    dimensionText: dimensions.length > 0 ? dimensions.join(' / ') : 'Ölçü yok',
+    sourceTitle: profile.sourceReferences[0]?.catalogName ?? profile.technicalSourceNote ?? 'Firma kaydı',
+    statusText: profile.status === 'VERIFIED' ? 'VERIFIED' : profile.status === 'ARCHIVED' ? 'PASİF' : 'DRAFT',
+    productionBlocked: profile.status !== 'VERIFIED',
+    isTestData: false,
+    sourceKind: 'COMPANY',
+    profileSystemId: profile.id,
+  };
+}
+
+function mapProductionProfileType(type: ProductionProfileType | undefined): ProfileCatalogProfileType {
+  switch (type) {
+    case 'CASE':
+      return 'FRAME';
+    case 'SASH':
+      return 'SASH';
+    case 'DOOR_SASH':
+      return 'DOOR_SASH';
+    case 'MULLION':
+      return 'MULLION';
+    case 'GLAZING_BEAD':
+      return 'GLAZING_BEAD';
+    case 'TRIM':
+      return 'EXTENSION';
+    case 'REINFORCEMENT':
+      return 'SUPPORT_PROFILE';
+    case 'ADAPTER':
+      return 'ADAPTER';
+    case 'CONNECTOR':
+      return 'CONNECTOR';
+    default:
+      return 'OTHER';
+  }
 }
 
 function formatDimension(dimension: ProfileCatalogListItem['dimension']): string {
@@ -455,6 +568,13 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
     fontSize: 11,
+  },
+  editHint: {
+    ...typography.caption,
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '900',
+    marginTop: 2,
   },
   statusBadge: {
     ...typography.caption,

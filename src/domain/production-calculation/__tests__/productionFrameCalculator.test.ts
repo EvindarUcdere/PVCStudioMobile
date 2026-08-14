@@ -32,15 +32,16 @@ describe('calculateFixedOuterFrameProduction', () => {
     expect(result.frameCuts[0]).toMatchObject({
       orientation: 'HORIZONTAL',
       quantity: 2,
-      cutLengthMm: 1210,
+      cutLengthMm: 1140,
       angleStartDeg: 45,
       angleEndDeg: 45,
     });
     expect(result.frameCuts[1]).toMatchObject({
       orientation: 'VERTICAL',
       quantity: 2,
-      cutLengthMm: 1512,
+      cutLengthMm: 1440,
     });
+    expect(result.overallStatus).toBe('COMPLETE');
   });
 
   it('blocks draft technical values in production mode', () => {
@@ -142,7 +143,7 @@ describe('calculateFixedOuterFrameProduction', () => {
     expect(result.frameCuts[0]?.calculationTrace.length).toBeGreaterThan(0);
     expect(result.frameCuts[0]?.calculationTrace.at(-1)).toMatchObject({
       operation: 'RESULT',
-      value: 1210,
+      value: 1140,
     });
     expect(result.profileSystemSnapshot).toMatchObject({
       id: 'system-1',
@@ -157,6 +158,9 @@ describe('calculateFixedOuterFrameProduction', () => {
       input,
       createVerifiedSystem({
         weldingAllowanceMode: 'NOT_APPLICABLE',
+        productionOverrides: {
+          weldingAllowanceMethod: 'NONE',
+        },
         technicalValues: {
           ...createTechnicalValues(),
           weldingAllowanceMmPerEnd: tv(99, 'MM'),
@@ -169,8 +173,8 @@ describe('calculateFixedOuterFrameProduction', () => {
       throw new Error('Expected success result.');
     }
 
-    expect(result.frameCuts[0]?.cutLengthMm).toBe(1206);
-    expect(result.frameCuts[1]?.cutLengthMm).toBe(1508);
+    expect(result.frameCuts[0]?.cutLengthMm).toBe(1136);
+    expect(result.frameCuts[1]?.cutLengthMm).toBe(1436);
   });
 
   it('calculates fixed glass size from verified glazing rules', () => {
@@ -312,6 +316,29 @@ function createVerifiedSystem(
     cuttingRules: [],
     frameProfileCode: 'FRAME-001',
     weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
+    productionOverrides: {
+      weldingAllowanceMethod: 'ADD_TO_CUT',
+      weldingAllowanceMm: 4,
+      weldingAllowanceScope: 'PER_PIECE_TOTAL',
+    },
+    companyProductionRules: [
+      {
+        id: 'company-rule-case',
+        companyId: 'TEST-COMPANY',
+        productionProfileSystemId: 'system-1',
+        ruleType: 'CUT',
+        resultProfileType: 'CASE',
+        resultProfileId: null,
+        referenceContext: 'OUTER_DIMENSION',
+        operation: 'SUBTRACT',
+        valueMm: 64,
+        sourceType: 'MANUAL',
+        verificationStatus: 'VERIFIED',
+        status: 'ACTIVE',
+        createdAt: '2026-08-03T00:00:00.000Z',
+        updatedAt: '2026-08-03T00:00:00.000Z',
+      },
+    ],
     technicalValues: createTechnicalValues(),
     createdAt: '2026-08-03T00:00:00.000Z',
     updatedAt: '2026-08-03T00:00:00.000Z',

@@ -42,6 +42,16 @@ export type FullSyncResult = {
   activityLogs: number;
   pricingSettings: boolean;
   companyProfile: boolean;
+  cloudTotals?: {
+    customers: number;
+    designs: number;
+    jobs: number;
+    quotes: number;
+    cashTransactions: number;
+    stockItems: number;
+    stockConsumptions: number;
+    activityLogs: number;
+  };
 };
 
 type CloudDesignDocument = {
@@ -672,6 +682,16 @@ export async function restoreAllCloudDataToLocal(): Promise<FullSyncResult | nul
       activityLogs: restoredActivityLogs,
       pricingSettings: restoredPricingSettings,
       companyProfile: restoredCompanyProfile,
+      cloudTotals: {
+        customers: customerSnapshots.size,
+        designs: designSnapshots.size,
+        jobs: jobSnapshots.size,
+        quotes: quoteSnapshots.size,
+        cashTransactions: cashTransactionSnapshots.size,
+        stockItems: stockItemSnapshots.size,
+        stockConsumptions: stockConsumptionSnapshots.size,
+        activityLogs: activityLogSnapshots.size,
+      },
     };
   } catch (error) {
     logger.error('Full cloud restore failed', error);

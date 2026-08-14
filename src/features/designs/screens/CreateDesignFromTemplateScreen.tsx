@@ -32,6 +32,7 @@ import { ProductionProfileSystem } from '../../../domain/production-calculation/
 import { createDesignFromTemplateInputSchema } from '../../../domain/templates/factories/createDesignFromTemplate';
 import { DesignTemplate } from '../../../domain/templates/entities/DesignTemplate';
 import { backupDesignToCloud } from '../../../services/firebase/fullSyncService';
+import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { listProductionProfileSystemsFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
@@ -90,8 +91,9 @@ export function CreateDesignFromTemplateScreen() {
         const customerRepository = await createCustomerRepository();
         const companyProfile = await getCompanyProfile();
         const selectedTemplate = await repository.getById(templateId);
-        const savedProfileSystems = companyProfile.companyId.trim()
-          ? await listProductionProfileSystemsFromCloud(companyProfile.companyId.trim())
+        const normalizedCompanyId = normalizeCompanyId(companyProfile.companyId);
+        const savedProfileSystems = normalizedCompanyId
+          ? await listProductionProfileSystemsFromCloud(normalizedCompanyId)
           : [];
         const activeProfileSystems = savedProfileSystems.filter((profileSystem) => profileSystem.status !== 'ARCHIVED');
         setCustomers(await customerRepository.list({ limit: 100 }));

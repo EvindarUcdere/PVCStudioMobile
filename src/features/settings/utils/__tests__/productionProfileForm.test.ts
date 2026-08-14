@@ -79,6 +79,415 @@ describe('productionProfileForm', () => {
     });
   });
 
+  it('allows saving a Firestore-first draft with only stock code, name and profile group', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Leg.Art Pervaz Kasa 73',
+        profileType: 'CASE',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem).toMatchObject({
+      companyId: 'company-1',
+      stockCode: '125673072',
+      frameProfileCode: '125673072',
+      displayName: 'Leg.Art Pervaz Kasa 73',
+      profileType: 'CASE',
+      status: 'DRAFT',
+    });
+  });
+
+  it('stores manual production settings without requiring a catalog profile', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Manuel profil',
+        profileType: 'CASE',
+        catalogProfileId: '',
+        weldingAllowanceMethod: 'ADD_TO_CUT',
+        productionWeldingAllowanceMm: '3',
+        weldingAllowanceScope: 'PER_CUT_END',
+        productionSawKerfMm: '4',
+        kerfStrategy: 'PER_PIECE_CUT',
+        productionStockLengthMm: '6000',
+        trimmingAllowanceMm: '',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem).toMatchObject({
+      catalogProfileId: null,
+      productionOverrides: {
+        weldingAllowanceMethod: 'ADD_TO_CUT',
+        weldingAllowanceMm: 3,
+        weldingAllowanceScope: 'PER_CUT_END',
+        sawKerfMm: 4,
+        kerfStrategy: 'PER_PIECE_CUT',
+        stockLengthMm: 6000,
+        trimmingAllowanceMm: null,
+      },
+    });
+  });
+
+  it('keeps legacy welding allowance scope null instead of guessing it', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Legacy manual profil',
+        profileType: 'CASE',
+        weldingAllowanceMethod: 'MACHINE_HANDLES',
+        productionWeldingAllowanceMm: '',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.productionOverrides?.weldingAllowanceScope).toBeNull();
+  });
+
+  it('requires welding allowance scope only when add-to-cut has a value', () => {
+    const missingScope = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Kaynakli profil',
+        profileType: 'CASE',
+        weldingAllowanceMethod: 'ADD_TO_CUT',
+        productionWeldingAllowanceMm: '3',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    const noValueYet = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Kaynak bekleyen profil',
+        profileType: 'CASE',
+        weldingAllowanceMethod: 'ADD_TO_CUT',
+        productionWeldingAllowanceMm: '',
+      },
+      'company-1',
+      'system-2',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    const machineHandles = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Makine profil',
+        profileType: 'CASE',
+        weldingAllowanceMethod: 'MACHINE_HANDLES',
+        productionWeldingAllowanceMm: '',
+      },
+      'company-1',
+      'system-3',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(missingScope).toBeNull();
+    expect(noValueYet?.productionOverrides?.weldingAllowanceScope).toBeNull();
+    expect(machineHandles?.productionOverrides?.weldingAllowanceScope).toBeNull();
+  });
+
+  it('stores per-piece welding allowance scope when explicitly selected', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Parca toplam kaynakli profil',
+        profileType: 'CASE',
+        weldingAllowanceMethod: 'ADD_TO_CUT',
+        productionWeldingAllowanceMm: '6',
+        weldingAllowanceScope: 'PER_PIECE_TOTAL',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.productionOverrides).toMatchObject({
+      weldingAllowanceMethod: 'ADD_TO_CUT',
+      weldingAllowanceMm: 6,
+      weldingAllowanceScope: 'PER_PIECE_TOTAL',
+    });
+  });
+
+  it('keeps unknown production stock length null instead of writing zero', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Manuel profil',
+        profileType: 'CASE',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.productionOverrides?.stockLengthMm).toBeNull();
+    expect(profileSystem?.productionOverrides?.horizontalCutAngleDeg).toBeNull();
+    expect(profileSystem?.productionOverrides?.verticalCutAngleDeg).toBeNull();
+    expect(profileSystem?.productionOverrides?.sawKerfMm).toBeNull();
+    expect(profileSystem?.productionOverrides?.trimmingAllowanceMm).toBeNull();
+  });
+
+  it('stores section dimensions and reads them back without changing values', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Kesitli profil',
+        profileType: 'CASE',
+        sectionWidthMm: '70',
+        sectionHeightMm: '80',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.technicalValues.sectionWidthMm?.value).toBe(70);
+    expect(profileSystem?.technicalValues.sectionHeightMm?.value).toBe(80);
+
+    const formValues = toProductionProfileFormValues(profileSystem!);
+    expect(formValues.sectionWidthMm).toBe('70');
+    expect(formValues.sectionHeightMm).toBe('80');
+  });
+
+  it('does not convert empty wall thickness or kg per meter to zero', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: 'KASA-01',
+        displayName: 'Standart Kasa',
+        profileType: 'CASE',
+        wallThicknessMm: '',
+        weightKgPerMeter: '',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.technicalValues.wallThicknessMm).toBeUndefined();
+    expect(profileSystem?.technicalValues.weightKgPerMeter).toBeUndefined();
+  });
+
+  it('rejects negative physical technical values', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: 'KASA-01',
+        displayName: 'Standart Kasa',
+        profileType: 'CASE',
+        weightKgPerMeter: '-1',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem).toBeNull();
+  });
+
+  it('rejects zero section dimensions while still allowing them to be empty', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: 'KASA-01',
+        displayName: 'Standart Kasa',
+        profileType: 'CASE',
+        sectionWidthMm: '0',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem).toBeNull();
+  });
+
+  it('rejects an invalid glass thickness range', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: 'CITA-24',
+        displayName: 'Cam citasi',
+        profileType: 'GLAZING_BEAD',
+        glassMinMm: '32',
+        glassMaxMm: '24',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem).toBeNull();
+  });
+
+  it('does not infer glass thickness from profile name', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: 'CITA-24',
+        displayName: '24 mm Cam Citasi',
+        profileType: 'GLAZING_BEAD',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.technicalValues.glassMinMm).toBeUndefined();
+    expect(profileSystem?.technicalValues.glassMaxMm).toBeUndefined();
+  });
+
+  it('keeps reinforcement material thickness separate from pvc wall thickness', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: 'SAC-01',
+        displayName: 'Destek saci',
+        profileType: 'REINFORCEMENT',
+        materialType: 'STEEL',
+        materialThicknessMm: '1.5',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.materialType).toBe('STEEL');
+    expect(profileSystem?.technicalValues.materialThicknessMm?.value).toBe(1.5);
+    expect(profileSystem?.technicalValues.wallThicknessMm).toBeUndefined();
+  });
+
+  it('persists company compatibility relations with the saved profile id', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: 'KASA-01',
+        displayName: 'Kasa profili',
+        profileType: 'CASE',
+        companyCompatibilities: [
+          {
+            id: 'draft__sash-1__SASH',
+            companyId: 'company-1',
+            productionProfileSystemId: 'draft',
+            sourceProfileId: 'draft',
+            targetProfileId: 'sash-1',
+            compatibilityType: 'SASH',
+            sourceType: 'MANUAL',
+            verificationStatus: 'DRAFT',
+            status: 'ACTIVE',
+            createdAt: '2026-08-03T00:00:00.000Z',
+            updatedAt: '2026-08-03T00:00:00.000Z',
+          },
+        ],
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.companyCompatibilities?.[0]).toMatchObject({
+      id: 'system-1__sash-1__SASH',
+      productionProfileSystemId: 'system-1',
+      sourceProfileId: 'system-1',
+      targetProfileId: 'sash-1',
+      status: 'ACTIVE',
+    });
+  });
+
+  it('rejects negative production saw kerf without guessing a value', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Manuel profil',
+        profileType: 'CASE',
+        productionSawKerfMm: '-4',
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem).toBeNull();
+  });
+
+  it('keeps cut calculation rules separate from saw kerf', () => {
+    const profileSystem = toProductionProfileSystem(
+      {
+        ...emptyProductionProfileFormValues,
+        stockCode: '125673072',
+        displayName: 'Kesim hesapli profil',
+        profileType: 'CASE',
+        productionSawKerfMm: '5',
+        companyProductionRules: [
+          {
+            id: 'rule-1',
+            companyId: 'company-1',
+            productionProfileSystemId: 'system-1',
+            ruleType: 'CUT',
+            resultProfileType: 'CASE',
+            resultProfileId: null,
+            sourceProfileId: null,
+            targetProfileId: null,
+            referenceContext: 'OUTER_DIMENSION',
+            operation: 'SUBTRACT',
+            valueMm: 64,
+            sourceType: 'MANUAL',
+            verificationStatus: 'DRAFT',
+            status: 'ACTIVE',
+            note: null,
+            createdAt: '2026-08-03T00:00:00.000Z',
+            updatedAt: '2026-08-03T00:00:00.000Z',
+          },
+        ],
+      },
+      'company-1',
+      'system-1',
+      null,
+      '2026-08-03T00:00:00.000Z',
+    );
+
+    expect(profileSystem?.productionOverrides?.sawKerfMm).toBe(5);
+    expect(profileSystem?.companyProductionRules?.[0]?.valueMm).toBe(64);
+  });
+
   it('downgrades a verified profile edit to draft when verification is not re-confirmed', () => {
     expect(shouldDowngradeVerifiedEdit(verifiedSystem(), { ...completeValues(), markVerified: false })).toBe(true);
   });

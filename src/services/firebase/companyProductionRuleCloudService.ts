@@ -1,0 +1,200 @@
+import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
+
+import { companyProductionRuleSchema } from '../../domain/production-calculation/productionProfileSystemSchema';
+import {
+  CompanyProductionRule,
+  CompanyProductionRuleType,
+  CutReferenceContext,
+  ProductionProfileType,
+} from '../../domain/production-calculation/types';
+import { getCompanyProductionRuleScope } from '../../domain/production-calculation/ruleResolution';
+import { logger } from '../logger';
+import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
+import { getFirebaseServices } from './firebaseConfig';
+
+export type SaveCompanyProductionRuleInput = Omit<CompanyProductionRule, 'id' | 'createdAt' | 'updatedAt'> & {
+  id?: string | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+};
+
+export type FindCompanyProductionRuleInput = {
+  companyId: string;
+  productionProfileSystemId: string;
+  ruleType?: CompanyProductionRuleType | undefined;
+  resultProfileType?: ProductionProfileType | null | undefined;
+  resultProfileId?: string | null | undefined;
+  referenceContext?: CutReferenceContext | undefined;
+};
+
+export async function createCompanyProductionRule(
+  input: SaveCompanyProductionRuleInput,
+): Promise<CompanyProductionRule | null> {
+  return saveCompanyProductionRule(input);
+}
+
+export async function updateCompanyProductionRule(
+  input: SaveCompanyProductionRuleInput,
+): Promise<CompanyProductionRule | null> {
+  return saveCompanyProductionRule(input);
+}
+
+export async function archiveCompanyProductionRule(
+  companyId: string,
+  id: string,
+): Promise<CompanyProductionRule | null> {
+  const existing = await getCompanyProductionRule(companyId, id);
+  if (!existing) {
+    return null;
+  }
+
+  return saveCompanyProductionRule({
+    ...existing,
+    status: 'ARCHIVED',
+  });
+}
+
+export async function getCompanyProductionRule(
+  companyId: string,
+  id: string,
+): Promise<CompanyProductionRule | null> {
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace || workspace.rootId !== companyId) {
+    return null;
+  }
+
+  try {
+    const snapshot = await getDoc(doc(services.firestore, 'companies', workspace.rootId, 'productionRules', id));
+    return snapshot.exists() ? parseCompanyProductionRule(snapshot.data(), snapshot.id) : null;
+  } catch (error) {
+    logger.error('Company production rule get failed', error);
+    return null;
+  }
+}
+
+export async function listCompanyProductionRules(companyId: string): Promise<CompanyProductionRule[]> {
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace || workspace.rootId !== companyId) {
+    return [];
+  }
+
+  try {
+    const snapshots = await getDocs(collection(services.firestore, 'companies', workspace.rootId, 'productionRules'));
+    return snapshots.docs
+      .map((snapshot) => parseCompanyProductionRule(snapshot.data(), snapshot.id))
+      .filter((rule): rule is CompanyProductionRule => rule !== null)
+      .sort((first, second) => new Date(second.updatedAt).getTime() - new Date(first.updatedAt).getTime());
+  } catch (error) {
+    logger.error('Company production rule list failed', error);
+    return [];
+  }
+}
+
+export async function listCompanyProductionRulesBySystem(
+  companyId: string,
+  productionProfileSystemId: string,
+): Promise<CompanyProductionRule[]> {
+  const rules = await listCompanyProductionRules(companyId);
+  return rules.filter((rule) => rule.productionProfileSystemId === productionProfileSystemId);
+}
+
+export async function findMatchingCompanyProductionRule(
+  input: FindCompanyProductionRuleInput,
+): Promise<CompanyProductionRule | null> {
+  const rules = await listCompanyProductionRulesBySystem(input.companyId, input.productionProfileSystemId);
+  return (
+    rules
+      .filter((rule) => rule.status === 'ACTIVE')
+      .filter((rule) => !input.ruleType || rule.ruleType === input.ruleType)
+      .filter((rule) => !input.resultProfileType || rule.resultProfileType === input.resultProfileType)
+      .filter((rule) => !input.resultProfileId || rule.resultProfileId === input.resultProfileId)
+      .filter((rule) => !input.referenceContext || rule.referenceContext === input.referenceContext)[0] ?? null
+  );
+}
+
+async function saveCompanyProductionRule(
+  input: SaveCompanyProductionRuleInput,
+): Promise<CompanyProductionRule | null> {
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+
+  if (!services || !workspace || workspace.rootId !== input.companyId) {
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const candidate = companyProductionRuleSchema.parse({
+    ...input,
+    id: input.id ?? newCompanyProductionRuleId(),
+    createdAt: input.createdAt ?? now,
+    updatedAt: now,
+  });
+
+  try {
+    const authorizedCompanyId = await ensureCompanyWorkspace();
+    if (authorizedCompanyId !== workspace.rootId) {
+      return null;
+    }
+
+    const activeDuplicate = await findActiveDuplicate(candidate);
+    const id = activeDuplicate?.id ?? candidate.id;
+    const createdAt = activeDuplicate?.createdAt ?? candidate.createdAt;
+    const saved = companyProductionRuleSchema.parse({
+      ...candidate,
+      id,
+      createdAt,
+      updatedAt: now,
+    });
+
+    await setDoc(
+      doc(services.firestore, 'companies', workspace.rootId, 'productionRules', saved.id),
+      {
+        data: saved,
+        companyId: saved.companyId,
+        productionProfileSystemId: saved.productionProfileSystemId,
+        ruleType: saved.ruleType,
+        resultProfileType: saved.resultProfileType ?? null,
+        resultProfileId: saved.resultProfileId ?? null,
+        referenceContext: saved.referenceContext,
+        status: saved.status,
+        scopeKey: getCompanyProductionRuleScope(saved),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+
+    return saved;
+  } catch (error) {
+    logger.error('Company production rule save failed', error);
+    return null;
+  }
+}
+
+async function findActiveDuplicate(rule: CompanyProductionRule): Promise<CompanyProductionRule | null> {
+  const rules = await listCompanyProductionRulesBySystem(rule.companyId, rule.productionProfileSystemId);
+  const scope = getCompanyProductionRuleScope(rule);
+  return rules.find((candidate) => candidate.status === 'ACTIVE' && getCompanyProductionRuleScope(candidate) === scope) ?? null;
+}
+
+function parseCompanyProductionRule(value: unknown, documentId: string): CompanyProductionRule | null {
+  const document = value as { data?: unknown };
+  const parsed = companyProductionRuleSchema.safeParse(document.data ?? value);
+  if (!parsed.success) {
+    logger.error('Company production rule document invalid', parsed.error, {
+      action: 'company_production_rule_parse',
+      entityId: documentId,
+      entityType: 'companyProductionRule',
+    });
+    return null;
+  }
+
+  return parsed.data;
+}
+
+function newCompanyProductionRuleId(): string {
+  return `production-rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}

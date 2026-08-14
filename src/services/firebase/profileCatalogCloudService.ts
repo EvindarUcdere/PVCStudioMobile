@@ -1,14 +1,26 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   query,
   serverTimestamp,
+  setDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import { z } from 'zod';
 
+import {
+  assertCanCreateProfileCompatibility,
+  buildProfileCompatibility,
+  CompatibleProfileResult,
+  CreateProfileCompatibilityInput,
+  createProfileCompatibilityId,
+  getCompatibleProfileResults,
+  ProfileCompatibilityError,
+} from '../../domain/profile-catalog/compatibility';
+import { profileCompatibilitySchema } from '../../domain/profile-catalog/ruleSchemas';
 import {
   ProfileCatalogBrand,
   ProfileCatalogDimension,
@@ -16,6 +28,8 @@ import {
   ProfileCatalogProfile,
   ProfileCatalogSource,
   ProfileCatalogSystem,
+  ProfileCompatibility,
+  ProfileCompatibilityType,
 } from '../../domain/profile-catalog/types';
 import {
   createSlug,
@@ -234,6 +248,171 @@ export async function listProfileCatalogItems(): Promise<ProfileCatalogListItem[
   }
 }
 
+export async function createProfileCompatibility(
+  input: CreateProfileCompatibilityInput,
+): Promise<ProfileCompatibility> {
+  const services = getFirebaseServices();
+  if (!services) {
+    throw new ProfileCompatibilityError('PERMISSION_DENIED', 'Firebase baglantisi bulunamadi.');
+  }
+
+  const now = new Date().toISOString();
+  const id = createProfileCompatibilityId(input);
+
+  try {
+    const [sourceProfile, targetProfile, existingCompatibility] = await Promise.all([
+      getCatalogProfileById(input.sourceProfileId),
+      getCatalogProfileById(input.targetProfileId),
+      getProfileCompatibilityById(id),
+    ]);
+
+    assertCanCreateProfileCompatibility(input, {
+      sourceProfile,
+      targetProfile,
+      existingCompatibility,
+    });
+
+    const compatibility = profileCompatibilitySchema.parse(buildProfileCompatibility(input, now));
+    await setDoc(
+      doc(services.firestore, catalogRoot, 'global', 'profileCompatibilities', compatibility.id),
+      withServerSync(compatibility),
+      { merge: false },
+    );
+    return compatibility;
+  } catch (error) {
+    if (isPermissionError(error)) {
+      throw new ProfileCompatibilityError('PERMISSION_DENIED', 'Profil uyumlulugu kaydi icin Firebase yetkisi yok.');
+    }
+    throw error;
+  }
+}
+
+export async function updateProfileCompatibility(
+  compatibility: ProfileCompatibility,
+): Promise<ProfileCompatibility> {
+  const services = getFirebaseServices();
+  if (!services) {
+    throw new ProfileCompatibilityError('PERMISSION_DENIED', 'Firebase baglantisi bulunamadi.');
+  }
+
+  const parsed = profileCompatibilitySchema.parse({
+    ...compatibility,
+    updatedAt: new Date().toISOString(),
+  });
+
+  try {
+    await setDoc(
+      doc(services.firestore, catalogRoot, 'global', 'profileCompatibilities', parsed.id),
+      withServerSync(parsed),
+      { merge: true },
+    );
+    return parsed;
+  } catch (error) {
+    if (isPermissionError(error)) {
+      throw new ProfileCompatibilityError('PERMISSION_DENIED', 'Profil uyumlulugu guncelleme yetkisi yok.');
+    }
+    throw error;
+  }
+}
+
+export async function archiveProfileCompatibility(id: string): Promise<ProfileCompatibility | null> {
+  const existing = await getProfileCompatibilityById(id);
+  if (!existing) {
+    return null;
+  }
+
+  return updateProfileCompatibility({
+    ...existing,
+    status: 'ARCHIVED',
+  });
+}
+
+export async function getProfileCompatibilityById(id: string): Promise<ProfileCompatibility | null> {
+  const services = getFirebaseServices();
+  if (!services) {
+    return null;
+  }
+
+  try {
+    const snapshot = await getDoc(doc(services.firestore, catalogRoot, 'global', 'profileCompatibilities', id));
+    if (!snapshot.exists()) {
+      return null;
+    }
+
+    const parsed = profileCompatibilitySchema.safeParse(snapshot.data());
+    if (!parsed.success) {
+      logger.error('Profile compatibility document invalid', parsed.error);
+      return null;
+    }
+
+    return parsed.data;
+  } catch (error) {
+    if (isPermissionError(error)) {
+      throw new ProfileCompatibilityError('PERMISSION_DENIED', 'Profil uyumlulugu okuma yetkisi yok.');
+    }
+    logger.error('Profile compatibility get failed', error);
+    return null;
+  }
+}
+
+export async function listProfileCompatibilitiesBySystem(systemId: string): Promise<ProfileCompatibility[]> {
+  const services = getFirebaseServices();
+  if (!services) {
+    return [];
+  }
+
+  try {
+    const snapshots = await getDocs(
+      query(
+        collection(services.firestore, catalogRoot, 'global', 'profileCompatibilities'),
+        where('systemId', '==', systemId),
+      ),
+    );
+    return parseDocs(snapshots.docs.map((snapshot) => snapshot.data()), profileCompatibilitySchema)
+      .filter((compatibility) => compatibility.status === 'ACTIVE')
+      .sort((first, second) => first.updatedAt.localeCompare(second.updatedAt));
+  } catch (error) {
+    if (isPermissionError(error)) {
+      throw new ProfileCompatibilityError('PERMISSION_DENIED', 'Profil uyumluluklarini listeleme yetkisi yok.');
+    }
+    logger.error('Profile compatibility list failed', error);
+    return [];
+  }
+}
+
+export async function listCompatibleProfiles(input: {
+  systemId: string;
+  sourceProfileId: string;
+  compatibilityType?: ProfileCompatibilityType | undefined;
+}): Promise<CompatibleProfileResult[]> {
+  const [compatibilities, profiles] = await Promise.all([
+    listProfileCompatibilitiesBySystem(input.systemId),
+    listCatalogProfilesBySystem(input.systemId),
+  ]);
+
+  return getCompatibleProfileResults(compatibilities, profiles, input);
+}
+
+export async function findProfilesCompatibleWith(input: {
+  systemId: string;
+  targetProfileId: string;
+  compatibilityType?: ProfileCompatibilityType | undefined;
+}): Promise<CompatibleProfileResult[]> {
+  const [compatibilities, profiles] = await Promise.all([
+    listProfileCompatibilitiesBySystem(input.systemId),
+    listCatalogProfilesBySystem(input.systemId),
+  ]);
+  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+
+  return compatibilities
+    .filter((compatibility) => compatibility.targetProfileId === input.targetProfileId)
+    .filter((compatibility) => !input.compatibilityType || compatibility.compatibilityType === input.compatibilityType)
+    .flatMap((compatibility) => {
+      const profile = profilesById.get(compatibility.sourceProfileId);
+      return profile ? [{ compatibility, profile }] : [];
+    });
+}
+
 export async function createDemoProfileCatalogData(): Promise<boolean> {
   const services = getFirebaseServices();
   if (!services) {
@@ -450,6 +629,43 @@ function parseDocs<T>(values: unknown[], schema: z.ZodType<T>): T[] {
     }
     return [parsed.data];
   });
+}
+
+async function getCatalogProfileById(profileId: string): Promise<ProfileCatalogProfile | null> {
+  const services = getFirebaseServices();
+  if (!services) {
+    return null;
+  }
+
+  const snapshot = await getDoc(doc(services.firestore, catalogRoot, 'global', 'profiles', profileId));
+  if (!snapshot.exists()) {
+    return null;
+  }
+
+  const parsed = profileSchema.safeParse(snapshot.data());
+  if (!parsed.success) {
+    logger.error('Profile catalog profile document invalid', parsed.error);
+    return null;
+  }
+
+  return parsed.data;
+}
+
+async function listCatalogProfilesBySystem(systemId: string): Promise<ProfileCatalogProfile[]> {
+  const services = getFirebaseServices();
+  if (!services) {
+    return [];
+  }
+
+  const snapshots = await getDocs(
+    query(
+      collection(services.firestore, catalogRoot, 'global', 'profiles'),
+      where('systemId', '==', systemId),
+    ),
+  );
+
+  return parseDocs(snapshots.docs.map((snapshot) => snapshot.data()), profileSchema)
+    .filter((profile) => profile.deletedAt === null && profile.isActive && profile.verificationStatus !== 'ARCHIVED');
 }
 
 function isPermissionError(error: unknown): boolean {
