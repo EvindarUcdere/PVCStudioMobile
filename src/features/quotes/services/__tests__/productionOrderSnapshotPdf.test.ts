@@ -51,9 +51,13 @@ describe('production order snapshot PDF', () => {
 
     expect(html).toContain('Is Emri Ozeti');
     expect(html).toContain('Kisa Poz Listesi');
-    expect(html).toContain('POZ 1 / Adet 1');
-    expect(html).toContain('POZ 2 / Adet 1');
-    expect(html).toContain('POZ 3 / Adet 1');
+    expect(html).toContain('Poz Cizimleri');
+    expect(html).toContain('POZ 1');
+    expect(html).toContain('POZ 2');
+    expect(html).toContain('POZ 3');
+    expect(html).toContain('POZ 1 Malzeme Listesi');
+    expect(html).toContain('POZ 2 Malzeme Listesi');
+    expect(html).toContain('POZ 3 Malzeme Listesi');
     expect(html).toContain('PVC Kesim Listesi');
     expect(html).toContain('Cam / Dolgu Listesi');
     expect(html).toContain('Destek Saci / Takviye');
@@ -106,7 +110,8 @@ describe('production order snapshot PDF', () => {
     expect(html).toContain('733 / 734 / 733 mm');
     expect(html).toContain('Toplam yukseklik');
     expect(html).toContain('1585 / 635 mm');
-    expect(html.match(/POZ 1 \/ Adet 1/g)).toHaveLength(1);
+    expect(html.match(/<div class="cover-position-drawing">/g)).toHaveLength(1);
+    expect(html.match(/<div class="po-drawing-grid">/g)).toBeNull();
   });
 
   it('marks legacy positions explicitly', async () => {

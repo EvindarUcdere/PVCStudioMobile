@@ -579,10 +579,10 @@ function buildJobProfileCutListHtml(
 function buildProductionOrderSnapshotHtml(order: ProductionOrder, companyProfile: CompanyProfile): string {
   const positions = order.positions;
   const totalQuantity = positions.reduce((sum, position) => sum + position.quantity, 0);
-  const positionBlocks = positions.map((position) => {
+  const materialBlocks = positions.map((position) => {
     const outputs = position.productionOutputs;
-    const design = buildDesignFromProductionPosition(position);
     const safety = outputs.productionSafety;
+    const design = buildDesignFromProductionPosition(position);
     const technicalSummary = getProductionPositionTechnicalSummary(position);
     const measurementSummary = getDesignMeasuredSplitSummary(design.rootNode);
 
@@ -590,19 +590,14 @@ function buildProductionOrderSnapshotHtml(order: ProductionOrder, companyProfile
       <div class="po-section">
         <div class="po-heading">
           <div>
-            <h2>POZ ${position.positionNo} / Adet ${position.quantity}</h2>
-            <div class="po-name">${escapeHtml(position.designSnapshot.name)}</div>
+            <h2>POZ ${position.positionNo} Malzeme Listesi</h2>
+            <div class="po-name">${escapeHtml(position.designSnapshot.name)} / Adet ${position.quantity}</div>
           </div>
           ${productionSafetyBadge(safety, outputs.workshopPdfData.calculationStatus)}
         </div>
-        <div class="po-drawing-grid">
-          <div class="po-drawing">
-            ${buildDesignPreviewSvg(design)}
-          </div>
-          <div class="po-side">
-            ${smallTechSummary(technicalSummary)}
-            ${measurementSummaryBlock(position, measurementSummary)}
-          </div>
+        <div class="po-material-header">
+          ${smallTechSummary(technicalSummary)}
+          ${measurementSummaryBlock(position, measurementSummary)}
         </div>
         ${productionWarningBlock(safety, outputs.workshopPdfData)}
         ${snapshotPvcCutTable(position)}
@@ -630,8 +625,10 @@ function buildProductionOrderSnapshotHtml(order: ProductionOrder, companyProfile
         ])}
         <h2>Kisa Poz Listesi</h2>
         ${positionSummaryTable(positions)}
+        <h2>Poz Cizimleri</h2>
+        ${positionOverviewGrid(positions)}
       </div>
-      ${positionBlocks}
+      ${materialBlocks}
       <div class="po-section final-summary">
         <h2>Is Emri Toplam Malzeme Ozeti</h2>
         ${productionOrderMaterialTotalsTable(order)}
@@ -691,6 +688,30 @@ function positionSummaryTable(positions: ProductionOrderPosition[]): string {
         </tr>
       `).join('')}</tbody>
     </table>
+  `;
+}
+
+function positionOverviewGrid(positions: ProductionOrderPosition[]): string {
+  return `
+    <div class="cover-position-grid">
+      ${positions.map((position) => {
+        const design = buildDesignFromProductionPosition(position);
+        const safetyLabel = productionSafetyLabel(
+          position.productionOutputs.productionSafety.status,
+          position.productionOutputs.workshopPdfData.calculationStatus,
+        );
+
+        return `
+          <div class="cover-position-card">
+            <div class="cover-position-title">POZ ${position.positionNo}</div>
+            <div class="cover-position-name">${escapeHtml(position.designSnapshot.name)}</div>
+            <div class="cover-position-drawing">${buildDesignPreviewSvg(design)}</div>
+            <div class="cover-position-meta">${position.designSnapshot.width} x ${position.designSnapshot.height} mm / Adet ${position.quantity}</div>
+            <div class="cover-position-safety">${escapeHtml(safetyLabel)}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
   `;
 }
 
@@ -1191,6 +1212,14 @@ function pageTemplate({
           .po-warning { background: #fff7e6; border: 1px solid #f0c36d; border-radius: 8px; color: #7a3d00; font-size: 11px; margin-top: 10px; padding: 8px 10px; }
           .compact-muted { margin-top: 6px; }
           .final-summary { page-break-before: always; }
+          .cover-position-grid { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
+          .cover-position-card { border: 1px solid #d9e2dc; border-radius: 8px; padding: 8px; page-break-inside: avoid; }
+          .cover-position-title { color: #16211d; font-size: 13px; font-weight: 800; }
+          .cover-position-name { color: #60716a; font-size: 10.5px; margin-top: 2px; min-height: 24px; }
+          .cover-position-drawing { background: #eef3f0; border-radius: 6px; margin-top: 6px; padding: 5px; text-align: center; }
+          .cover-position-meta, .cover-position-safety { color: #16211d; font-size: 10px; font-weight: 700; margin-top: 5px; }
+          .cover-position-safety { color: #157A69; }
+          .po-material-header { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-top: 10px; }
           .drawing { background: #f4f7f5; border: 1px solid #d9e2dc; border-radius: 8px; margin-top: 18px; padding: 18px; text-align: center; }
           .design-svg { max-width: 100%; }
           @page { margin: 16px; }
