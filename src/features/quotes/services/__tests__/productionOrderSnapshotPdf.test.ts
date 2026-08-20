@@ -50,11 +50,10 @@ describe('production order snapshot PDF', () => {
     const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
 
     expect(html).toContain('Is Emri Ozeti');
-    expect(html).toContain('Kisa Poz Listesi');
-    expect(html).toContain('Poz Cizimleri');
-    expect(html).toContain('POZ 1');
-    expect(html).toContain('POZ 2');
-    expect(html).toContain('POZ 3');
+    expect(html).toContain('Poz Ozeti ve Cizimler');
+    expect(html).toContain('Poz: 1 / Ad: 1');
+    expect(html).toContain('Poz: 2 / Ad: 1');
+    expect(html).toContain('Poz: 3 / Ad: 1');
     expect(html).toContain('POZ 1 Malzeme Listesi');
     expect(html).toContain('POZ 2 Malzeme Listesi');
     expect(html).toContain('POZ 3 Malzeme Listesi');
@@ -65,6 +64,7 @@ describe('production order snapshot PDF', () => {
     expect(html).toContain('Is Emri Toplam Malzeme Ozeti');
     expect(html).toContain('URETIME HAZIR DEGIL');
     expect(html).not.toContain('Fiyat Snapshot');
+    expect(html).not.toContain('Fiyat Dokumu');
     expect(html).not.toContain('grandTotal');
     expect(html).not.toContain('sash-left');
     expect(html).not.toContain('mullion-1');
