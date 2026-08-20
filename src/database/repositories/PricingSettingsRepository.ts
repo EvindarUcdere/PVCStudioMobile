@@ -5,6 +5,7 @@ import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { productionProfilePricingPolicySchema } from '../../domain/designs/pricing/productionProfilePriceSchema';
 import { getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
 import { logger } from '../../services/logger';
@@ -49,6 +50,7 @@ const priceEstimateRatesSchema: z.ZodType<PriceEstimateRates> = z.object({
       multiplier: z.number().nonnegative(),
     }),
   ),
+  productionProfilePricingPolicy: productionProfilePricingPolicySchema,
 });
 
 type MetadataRow = {
@@ -168,6 +170,8 @@ function mergeWithDefaults(value: unknown): PriceEstimateRates {
     profileSystems: mergeOptionList(defaultPriceEstimateRates.profileSystems, legacyPartial.profileSystems),
     glassTypes: mergeOptionList(defaultPriceEstimateRates.glassTypes, legacyPartial.glassTypes),
     colorMultipliers: mergeOptionList(defaultPriceEstimateRates.colorMultipliers, legacyPartial.colorMultipliers),
+    productionProfilePricingPolicy:
+      legacyPartial.productionProfilePricingPolicy ?? defaultPriceEstimateRates.productionProfilePricingPolicy,
   };
 }
 

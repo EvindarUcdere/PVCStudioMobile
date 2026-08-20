@@ -84,9 +84,9 @@ const options: MoreOption[] = [
     onPress: () => router.push(routes.companyProfile),
   },
   {
-    title: 'Profil Kütüphanesi',
+    title: 'Profil Parçaları',
     icon: 'layers-outline',
-    state: 'Katalog',
+    state: 'Parça',
     onPress: () => router.push(routes.profileCatalog),
   },
   {

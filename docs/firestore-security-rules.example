@@ -1,3 +1,6 @@
+// Example only. Production deploy source is ../firestore.rules.
+// Keep this file as historical documentation; do not deploy it.
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -58,6 +61,38 @@ service cloud.firestore {
       allow read, write: if isCompanyMember(companyId);
 
       match /productionRules/{ruleId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if isCompanyMember(companyId)
+          && request.resource.data.companyId == companyId
+          && request.resource.data.data.companyId == companyId;
+        allow delete: if false;
+      }
+
+      match /productionProfilePrices/{priceId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if isCompanyMember(companyId)
+          && request.resource.data.companyId == companyId
+          && request.resource.data.data.companyId == companyId;
+        allow delete: if false;
+      }
+
+      match /inventoryItems/{inventoryItemId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if isCompanyMember(companyId)
+          && request.resource.data.companyId == companyId
+          && request.resource.data.data.companyId == companyId;
+        allow delete: if false;
+      }
+
+      match /stockMovements/{movementId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId)
+          && request.resource.data.companyId == companyId
+          && request.resource.data.data.companyId == companyId;
+        allow update, delete: if false;
+      }
+
+      match /inventoryRemnants/{remnantId} {
         allow read: if isCompanyMember(companyId);
         allow create, update: if isCompanyMember(companyId)
           && request.resource.data.companyId == companyId

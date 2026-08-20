@@ -30,6 +30,7 @@ import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebas
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
+import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
 import { shareJobProductionPdf, shareProductionPdf } from '../../quotes/services/pdfService';
 
 const workshopStatuses: JobStatus[] = ['approved', 'production', 'installation', 'done'];
@@ -182,12 +183,19 @@ export function WorkshopScreen() {
     setUpdatingId(design.id);
     setError(null);
     try {
+      const preparedPdfData = await preparePdfDataForDesign(design);
+      if (preparedPdfData?.productionSafety.canCreateProductionPdf === false) {
+        setError(preparedPdfData.productionSafety.issues[0]?.message ?? 'Imalat PDF icin dogrulanmis uretim verisi gerekli.');
+        return;
+      }
+
       await shareProductionPdf({
         design,
         estimate: calculateDesignPriceEstimate(design, rates),
         customerName: '',
         customerPhone: '',
         note: design.jobName ?? '',
+        workshopPdfData: preparedPdfData?.workshopPdfData,
       });
     } catch (pdfError) {
       logger.error('Workshop production PDF share failed', pdfError);

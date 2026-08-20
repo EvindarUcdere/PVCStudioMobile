@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 
 import { getCompanyProfile } from '../../database/repositories/CompanyProfileRepository';
 import { logger } from '../logger';
@@ -53,17 +53,24 @@ export async function ensureCompanyWorkspace(): Promise<string | null> {
       return null;
     }
 
-    await setDoc(
-      doc(services.firestore, 'companies', companyId),
-      {
-        companyId,
-        memberUserIds: {
-          [user.uid]: true,
-        },
-        updatedAt: serverTimestamp(),
+    const companyRef = doc(services.firestore, 'companies', companyId);
+    const companySnapshot = await getDoc(companyRef);
+    const companyPatch: Record<string, unknown> = {
+      companyId,
+      memberUserIds: {
+        [user.uid]: true,
       },
-      { merge: true },
-    );
+      updatedAt: serverTimestamp(),
+    };
+
+    if (!companySnapshot.exists()) {
+      companyPatch.ownerUserId = user.uid;
+      companyPatch.memberRoles = {
+        [user.uid]: 'ADMIN',
+      };
+    }
+
+    await setDoc(companyRef, companyPatch, { merge: true });
     await setDoc(
       doc(services.firestore, 'users', user.uid),
       {

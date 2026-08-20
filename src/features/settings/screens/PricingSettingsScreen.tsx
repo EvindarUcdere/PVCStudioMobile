@@ -1,6 +1,16 @@
 import { router } from 'expo-router';
 import { ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppHeader } from '../../../components/ui/AppHeader';
@@ -16,6 +26,7 @@ import {
   PriceEstimateRates,
   ProfileSystemPriceOption,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import type { ProductionProfilePricingMethod } from '../../../domain/designs/pricing/productionProfilePricing';
 import {
   backupPricingSettingsToCloud,
   restorePricingSettingsFromCloud,
@@ -30,6 +41,9 @@ type FormValues = {
   archSurcharge: string;
   serviceLaborRate: string;
   customColorMultiplier: string;
+  profilePricingMethod: ProductionProfilePricingMethod;
+  billKerfLossToCustomer: boolean;
+  profileMarkupPercent: string;
   profileSystems: Record<string, string>;
   glassTypes: Record<string, string>;
   colorMultipliers: Record<string, string>;
@@ -64,7 +78,12 @@ export function PricingSettingsScreen() {
   function updateBaseValue(
     key: keyof Pick<
       FormValues,
-      'openingPanelPrice' | 'fixedPanelPrice' | 'archSurcharge' | 'serviceLaborRate' | 'customColorMultiplier'
+      | 'openingPanelPrice'
+      | 'fixedPanelPrice'
+      | 'archSurcharge'
+      | 'serviceLaborRate'
+      | 'customColorMultiplier'
+      | 'profileMarkupPercent'
     >,
     value: string,
   ) {
@@ -265,6 +284,40 @@ export function PricingSettingsScreen() {
             />
           </Section>
 
+          <Section title="Gercek profil fiyatlandirmasi">
+            <ChoiceRow
+              label="Musteriye hesaplama"
+              options={[
+                { value: 'USED_LENGTH', label: 'Kullanilan metre' },
+                { value: 'REQUIRED_BARS', label: 'Tam cubuk' },
+              ]}
+              value={values.profilePricingMethod}
+              onChange={(value) => {
+                setValues((current) => ({ ...current, profilePricingMethod: value }));
+                clearStatus();
+              }}
+            />
+            <ChoiceRow
+              label="Testere payi"
+              options={[
+                { value: 'no', label: 'Yansitma' },
+                { value: 'yes', label: 'Yansit' },
+              ]}
+              value={values.billKerfLossToCustomer ? 'yes' : 'no'}
+              onChange={(value) => {
+                setValues((current) => ({ ...current, billKerfLossToCustomer: value === 'yes' }));
+                clearStatus();
+              }}
+            />
+            <PriceRow
+              label="Alistan satis ek payi"
+              detail="Satis fiyati yoksa alis fiyatina eklenecek yuzde"
+              suffix="%"
+              value={values.profileMarkupPercent}
+              onChangeText={(value) => updateBaseValue('profileMarkupPercent', value)}
+            />
+          </Section>
+
           {message ? <Text style={styles.success}>{message}</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <AppButton label="Kaydet" loading={isSaving} disabled={isSaving} onPress={() => void save()} />
@@ -335,6 +388,39 @@ function PriceRow({
   );
 }
 
+function ChoiceRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={styles.choiceField}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.choiceOptions}>
+        {options.map((option) => {
+          const selected = option.value === value;
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="button"
+              onPress={() => onChange(option.value)}
+              style={[styles.choiceButton, selected ? styles.choiceButtonSelected : null]}
+            >
+              <Text style={[styles.choiceText, selected ? styles.choiceTextSelected : null]}>{option.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 function toFormValues(settings: PriceEstimateRates): FormValues {
   return {
     openingPanelPrice: String(settings.openingPanelPrice),
@@ -342,6 +428,13 @@ function toFormValues(settings: PriceEstimateRates): FormValues {
     archSurcharge: String(settings.archSurcharge),
     serviceLaborRate: String(settings.serviceLaborRate),
     customColorMultiplier: String(settings.customColorMultiplier),
+    profilePricingMethod: settings.productionProfilePricingPolicy.pricingMethod,
+    billKerfLossToCustomer: settings.productionProfilePricingPolicy.billKerfLossToCustomer,
+    profileMarkupPercent:
+      settings.productionProfilePricingPolicy.markupPercent === null ||
+      settings.productionProfilePricingPolicy.markupPercent === undefined
+        ? ''
+        : String(settings.productionProfilePricingPolicy.markupPercent),
     profileSystems: Object.fromEntries(
       settings.profileSystems.map((option) => [option.id, String(option.meterPrice)]),
     ),
@@ -360,13 +453,16 @@ function parseFormValues(settings: PriceEstimateRates, values: FormValues): Pric
   const archSurcharge = parseNumber(values.archSurcharge);
   const serviceLaborRate = parseNumber(values.serviceLaborRate);
   const customColorMultiplier = parseNumber(values.customColorMultiplier);
+  const profileMarkupPercent =
+    values.profileMarkupPercent.trim() === '' ? undefined : parseNumber(values.profileMarkupPercent);
 
   if (
     openingPanelPrice === null ||
     fixedPanelPrice === null ||
     archSurcharge === null ||
     serviceLaborRate === null ||
-    customColorMultiplier === null
+    customColorMultiplier === null ||
+    profileMarkupPercent === null
   ) {
     return null;
   }
@@ -391,6 +487,11 @@ function parseFormValues(settings: PriceEstimateRates, values: FormValues): Pric
     archSurcharge,
     serviceLaborRate,
     customColorMultiplier,
+    productionProfilePricingPolicy: {
+      pricingMethod: values.profilePricingMethod,
+      billKerfLossToCustomer: values.billKerfLossToCustomer,
+      markupPercent: profileMarkupPercent,
+    },
     profileSystems,
     glassTypes,
     colorMultipliers,
@@ -466,6 +567,39 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     justifyContent: 'space-between',
     padding: spacing.sm,
+  },
+  choiceField: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  choiceOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  choiceButton: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  choiceButtonSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  choiceText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '700',
+  },
+  choiceTextSelected: {
+    color: colors.surface,
   },
   labelColumn: {
     flex: 1,

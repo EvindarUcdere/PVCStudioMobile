@@ -118,6 +118,7 @@ export function CustomerDetailsScreen() {
         ListHeaderComponent={
           <View style={styles.headerContent}>
             <AppCard style={styles.infoCard}>
+              <Info label="Musteri No" value={formatCustomerCode(customer.id)} />
               <Info label="Telefon" value={customer.phone ?? 'Yok'} />
               <Info label="Adres" value={customer.address ?? 'Yok'} />
               <Info label="Not" value={customer.notes ?? 'Yok'} />
@@ -211,6 +212,10 @@ function groupDesignsByJobName(designs: DesignProject[]): DesignJobGroup[] {
   });
 
   return Array.from(groups.values());
+}
+
+function formatCustomerCode(customerId: string): string {
+  return customerId.slice(0, 8).toUpperCase();
 }
 
 function Info({ label, value }: { label: string; value: string }) {

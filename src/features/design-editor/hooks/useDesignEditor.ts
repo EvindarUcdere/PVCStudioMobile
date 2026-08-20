@@ -20,7 +20,10 @@ import {
   adjustArchHeight,
   mergePanelWithAdjacent,
   removePanel,
+  resizePanelInDesign,
+  ResizePanelDimension,
   splitPanel,
+  splitPanelByMeasurements,
   toggleRollerShutter,
   updatePanelInsectScreen,
   updatePanelOpening,
@@ -28,6 +31,7 @@ import {
   updateProfileColor,
   updateProfileSystemSelection,
 } from '../../../domain/designs/utils/editDesignTree';
+import { getPanelRealDimensions } from '../../../domain/designs/utils/getPanelDimensions';
 import { logger } from '../../../services/logger';
 import { backupDesignToCloud } from '../../../services/firebase/fullSyncService';
 import { EditorSelection } from '../types/editorTypes';
@@ -242,6 +246,53 @@ export function useDesignEditor(designId: string | undefined) {
     });
   }, []);
 
+  const splitSelectedPanelByMeasurements = useCallback((direction: SplitDirection, sizesMm: number[]) => {
+    setState((current) => {
+      if (!current.design || !current.selection) {
+        return current;
+      }
+
+      const dimensions = getPanelRealDimensions({
+        rootNode: current.design.rootNode,
+        panelId: current.selection.nodeId,
+        designWidth: current.design.width,
+        designHeight: current.design.height,
+      });
+      const selectedSizeMm = direction === 'vertical' ? dimensions?.width : dimensions?.height;
+      if (!selectedSizeMm) {
+        return {
+          ...current,
+          error: 'Secili alan olcusu bulunamadi.',
+          saveMessage: null,
+        };
+      }
+
+      const normalizedSizes = sizesMm.map((size) => Math.round(size));
+      if (
+        normalizedSizes.length < 2
+        || normalizedSizes.some((size) => !Number.isFinite(size) || size <= 0)
+        || normalizedSizes.reduce((sum, size) => sum + size, 0) !== Math.round(selectedSizeMm)
+      ) {
+        return {
+          ...current,
+          error: `Parca olculeri toplami ${Math.round(selectedSizeMm)} mm olmali.`,
+          saveMessage: null,
+        };
+      }
+
+      return buildValidEditorState(current, {
+        ...current.design,
+        rootNode: splitPanelByMeasurements(
+          current.design.rootNode,
+          current.selection.nodeId,
+          direction,
+          normalizedSizes,
+          selectedSizeMm,
+        ),
+      });
+    });
+  }, []);
+
   const removeSelectedPanel = useCallback(() => {
     setState((current) => {
       if (!current.design || !current.selection) {
@@ -333,6 +384,26 @@ export function useDesignEditor(designId: string | undefined) {
         current,
         addPanelToDesignEdge(current.design, current.selection.nodeId, side, sizeMm, infillType),
       );
+    });
+  }, []);
+
+  const resizeSelectedPanel = useCallback((dimension: ResizePanelDimension, sizeMm: number) => {
+    setState((current) => {
+      if (!current.design || !current.selection) {
+        return current;
+      }
+
+      const nextDesign = resizePanelInDesign(current.design, current.selection.nodeId, dimension, sizeMm);
+
+      if (nextDesign === current.design) {
+        return {
+          ...current,
+          error: 'Bu panel bu yonde olculendirilemiyor. Once uygun yonde bolme veya alan ekleme yapin.',
+          saveMessage: null,
+        };
+      }
+
+      return buildValidEditorState(current, nextDesign);
     });
   }, []);
 
@@ -540,9 +611,9 @@ export function useDesignEditor(designId: string | undefined) {
     });
   }, []);
 
-  const saveDesign = useCallback(async () => {
+  const saveDesign = useCallback(async (): Promise<boolean> => {
     if (!state.design || state.isSaving) {
-      return;
+      return false;
     }
 
     setState((current) => ({ ...current, isSaving: true, error: null, saveMessage: null }));
@@ -562,6 +633,7 @@ export function useDesignEditor(designId: string | undefined) {
         isDirty: false,
         saveMessage: 'Degisiklikler kaydedildi.',
       }));
+      return true;
     } catch (error) {
       logger.error('Design editor save failed', error);
       setState((current) => ({
@@ -569,6 +641,7 @@ export function useDesignEditor(designId: string | undefined) {
         isSaving: false,
         error: 'Degisiklikler kaydedilemedi. Lutfen tekrar deneyin.',
       }));
+      return false;
     }
   }, [designId, state.design, state.isSaving]);
 
@@ -623,11 +696,13 @@ export function useDesignEditor(designId: string | undefined) {
     selectPanelById,
     clearEditorSelection,
     splitSelectedPanel,
+    splitSelectedPanelByMeasurements,
     removeSelectedPanel,
     updateSelectedOpening,
     updateSelectedInsectScreen,
     toggleDesignRollerShutter,
     addPanelAtEdge,
+    resizeSelectedPanel,
     mergeSelectedPanel,
     adjustSelectedArchHeight,
     updateSelectedProfileColor,

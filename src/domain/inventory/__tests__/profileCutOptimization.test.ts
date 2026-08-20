@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   cutsFromCalculationResults,
+  cutsFromFramePieces,
   groupCutsByProfile,
   optimizeGroupedProfileCuts,
   optimizeProfileCuts,
@@ -218,6 +219,26 @@ describe('profileCutOptimization', () => {
     expect(optimizedCuts[0]?.lengthMm).toBe(1442);
     expect(result.status === 'COMPLETE' ? result.bars[0]?.cuts[0]?.lengthMm : null).toBe(1442);
     expect(result.status === 'COMPLETE' ? result.bars[0]?.usedMaterialMm : null).toBe(1447);
+  });
+
+  it('expands frame cut quantity before stock optimization', () => {
+    const optimizedCuts = cutsFromFramePieces([
+      {
+        component: 'OUTER_FRAME',
+        profileCode: 'FRAME-001',
+        reference: 'PRE_WELD_CUT_LENGTH',
+        orientation: 'HORIZONTAL',
+        cutLengthMm: 1442,
+        quantity: 2,
+        angleStartDeg: 45,
+        angleEndDeg: 45,
+        calculationTrace: [],
+        cutResult: successfulCutResult(1442),
+      },
+    ]);
+
+    expect(optimizedCuts).toHaveLength(2);
+    expect(optimizedCuts.map((cut) => cut.lengthMm)).toEqual([1442, 1442]);
   });
 });
 

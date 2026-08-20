@@ -272,9 +272,12 @@ function FormField({ control, name, label, keyboardType, sanitize }: FormFieldPr
           <Text style={styles.label}>{label}</Text>
           <TextInput
             accessibilityLabel={label}
+            inputMode={keyboardType === 'numeric' ? 'numeric' : 'text'}
             keyboardType={keyboardType}
             onBlur={field.onBlur}
             onChangeText={(value) => field.onChange(sanitize ? sanitize(value) : value)}
+            returnKeyType={keyboardType === 'numeric' ? 'done' : 'default'}
+            selectTextOnFocus={keyboardType === 'numeric'}
             style={[styles.input, fieldState.error ? styles.inputError : null]}
             value={field.value}
           />

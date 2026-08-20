@@ -183,6 +183,7 @@ export function CustomersScreen() {
               {customers.length > 0 ? (
                 <View style={styles.tableHeader}>
                   <Text style={[styles.tableHeaderText, styles.customerColumn]}>Musteri</Text>
+                  <Text style={[styles.tableHeaderText, styles.idColumn]}>No</Text>
                   <Text style={[styles.tableHeaderText, styles.phoneColumn]}>Telefon</Text>
                   <Text style={[styles.tableHeaderText, styles.addressColumn]}>Adres</Text>
                   <Text style={[styles.tableHeaderText, styles.dateColumn]}>Tarih</Text>
@@ -231,6 +232,9 @@ function CustomerCard({ customer, onPress }: { customer: Customer; onPress: () =
           </Text>
         ) : null}
       </View>
+      <View style={[styles.tableCell, styles.idColumn]}>
+        <Text style={styles.tableText}>{formatCustomerCode(customer.id)}</Text>
+      </View>
       <View style={[styles.tableCell, styles.phoneColumn]}>
         <Text style={styles.tableText}>{customer.phone ?? '-'}</Text>
       </View>
@@ -245,6 +249,10 @@ function CustomerCard({ customer, onPress }: { customer: Customer; onPress: () =
       </View>
     </Pressable>
   );
+}
+
+function formatCustomerCode(customerId: string): string {
+  return customerId.slice(0, 8).toUpperCase();
 }
 
 const styles = StyleSheet.create({
@@ -335,7 +343,10 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xs,
   },
   customerColumn: {
-    flex: 1.45,
+    flex: 1.35,
+  },
+  idColumn: {
+    flex: 0.72,
   },
   phoneColumn: {
     flex: 1,

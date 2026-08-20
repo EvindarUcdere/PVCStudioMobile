@@ -28,7 +28,22 @@ import {
   stockItemTypeLabels,
   stockUnitLabels,
 } from '../../../domain/inventory/entities/StockItem';
+import {
+  getAvailableQuantity,
+  InventoryItem,
+  InventoryItemType,
+  InventoryTrackingPolicy,
+  InventoryUnit,
+  StockMovement,
+} from '../../../domain/inventory/realInventory';
+import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { backupStockItemToCloud } from '../../../services/firebase/fullSyncService';
+import {
+  applyInventoryMovement,
+  listInventoryItems,
+  listStockMovements,
+  saveInventoryItem,
+} from '../../../services/firebase/inventoryCloudService';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
 import { maxMoneyAmount, maxStockQuantity, sanitizeDecimalInput } from '../../../utils/inputValidation';
@@ -54,6 +69,22 @@ type StockForm = {
 };
 
 type StockTypeFilter = 'all' | StockItemType;
+
+type RealInventoryForm = {
+  itemType: InventoryItemType;
+  referenceId: string;
+  stockCode: string;
+  name: string;
+  unit: InventoryUnit;
+  trackingPolicy: InventoryTrackingPolicy;
+  quantity: string;
+  minimumQuantity: string;
+  location: string;
+  color: string;
+  variant: string;
+  stockLengthMm: string;
+  note: string;
+};
 
 const defaultForm: StockForm = {
   name: '',
@@ -87,6 +118,25 @@ const typeOptions: StockItemType[] = [
 ];
 const unitOptions: StockUnit[] = ['meter', 'square_meter', 'piece', 'set', 'kg', 'box'];
 const rollerShutterMaterialKindOptions = ['Beyaz', 'Lamine (Beyaz Prf.)', 'Lamine (Renkli Prf.)'];
+const realInventoryTypeOptions: InventoryItemType[] = ['PVC_PROFILE', 'REINFORCEMENT', 'ACCESSORY', 'GLASS', 'OTHER'];
+const realInventoryUnitOptions: InventoryUnit[] = ['BAR', 'PIECE', 'METER', 'M2', 'SHEET', 'SET', 'KG', 'BOX'];
+const trackingPolicyOptions: InventoryTrackingPolicy[] = ['TRACKED', 'PURCHASE_TO_ORDER', 'NOT_TRACKED'];
+
+const defaultRealInventoryForm: RealInventoryForm = {
+  itemType: 'PVC_PROFILE',
+  referenceId: '',
+  stockCode: '',
+  name: '',
+  unit: 'BAR',
+  trackingPolicy: 'TRACKED',
+  quantity: '',
+  minimumQuantity: '',
+  location: '',
+  color: '',
+  variant: '',
+  stockLengthMm: '',
+  note: '',
+};
 
 export function StockScreen() {
   const params = useLocalSearchParams<{ type?: string; add?: string }>();
@@ -105,6 +155,14 @@ export function StockScreen() {
   const [isSeeding, setIsSeeding] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [realInventoryItems, setRealInventoryItems] = useState<InventoryItem[]>([]);
+  const [realStockMovements, setRealStockMovements] = useState<StockMovement[]>([]);
+  const [realInventoryForm, setRealInventoryForm] = useState<RealInventoryForm>(defaultRealInventoryForm);
+  const [realInventoryQuery, setRealInventoryQuery] = useState('');
+  const [realInventoryTypeFilter, setRealInventoryTypeFilter] = useState<'all' | InventoryItemType>('all');
+  const [selectedRealInventoryId, setSelectedRealInventoryId] = useState<string | null>(null);
+  const [showRealInventoryForm, setShowRealInventoryForm] = useState(false);
+  const [isRealInventorySaving, setIsRealInventorySaving] = useState(false);
   const saveInFlightRef = useRef(false);
   const toggleInFlightRef = useRef(false);
   const lowStockItems = useMemo(
@@ -142,13 +200,61 @@ export function StockScreen() {
         .includes(normalizedQuery);
     });
   }, [items, query, typeFilter]);
+  const visibleRealInventoryItems = useMemo(() => {
+    const normalizedQuery = realInventoryQuery.trim().toLocaleLowerCase('tr-TR');
+    return realInventoryItems.filter((item) => {
+      if (realInventoryTypeFilter !== 'all' && item.itemType !== realInventoryTypeFilter) {
+        return false;
+      }
+
+      if (!normalizedQuery) {
+        return true;
+      }
+
+      return [
+        item.name,
+        item.stockCode ?? '',
+        item.referenceId,
+        item.color ?? '',
+        item.variant ?? '',
+        item.location ?? '',
+        item.itemType,
+      ]
+        .join(' ')
+        .toLocaleLowerCase('tr-TR')
+        .includes(normalizedQuery);
+    });
+  }, [realInventoryItems, realInventoryQuery, realInventoryTypeFilter]);
+  const realInventoryStats = useMemo(
+    () => ({
+      items: realInventoryItems.length,
+      onHand: realInventoryItems.reduce((sum, item) => sum + item.onHandQuantity, 0),
+      reserved: realInventoryItems.reduce((sum, item) => sum + item.reservedQuantity, 0),
+    }),
+    [realInventoryItems],
+  );
 
   const loadStock = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
       const repository = await createStockRepository();
-      setItems(await repository.list({ includeInactive: showInactive, limit: 300 }));
+      const [legacyItems, companyId] = await Promise.all([
+        repository.list({ includeInactive: showInactive, limit: 300 }),
+        getActiveCompanyId(),
+      ]);
+      setItems(legacyItems);
+      if (companyId) {
+        const [inventoryItems, movements] = await Promise.all([
+          listInventoryItems(companyId),
+          listStockMovements(companyId),
+        ]);
+        setRealInventoryItems(inventoryItems);
+        setRealStockMovements(movements);
+      } else {
+        setRealInventoryItems([]);
+        setRealStockMovements([]);
+      }
     } catch (loadError) {
       logger.error('Stock screen load failed', loadError);
       setError('Stok bilgileri yuklenemedi. Firma kodu veya Firestore izinlerini kontrol edin.');
@@ -177,6 +283,89 @@ export function StockScreen() {
     setForm((current) => ({ ...current, [key]: value }));
     setError(null);
     setMessage(null);
+  }
+
+  function updateRealInventoryForm<Key extends keyof RealInventoryForm>(key: Key, value: RealInventoryForm[Key]) {
+    setRealInventoryForm((current) => ({ ...current, [key]: value }));
+    setError(null);
+    setMessage(null);
+  }
+
+  async function saveRealInventoryEntry() {
+    if (isRealInventorySaving) {
+      return;
+    }
+
+    const quantity = parseRequiredNumber(realInventoryForm.quantity);
+    const minimumQuantity = parseOptionalNumber(realInventoryForm.minimumQuantity);
+    const stockLengthMm = parseOptionalNumber(realInventoryForm.stockLengthMm);
+    const referenceId = realInventoryForm.referenceId.trim();
+    const name = realInventoryForm.name.trim();
+
+    if (!referenceId || !name || quantity === null || quantity <= 0 || minimumQuantity === undefined || stockLengthMm === undefined) {
+      setError('Gercek stok icin referans, ad ve pozitif giris miktari dogru girilmeli.');
+      return;
+    }
+
+    setIsRealInventorySaving(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const companyId = await getActiveCompanyId();
+      if (!companyId) {
+        setError('Gercek stok girisi icin aktif firma bulunamadi.');
+        return;
+      }
+
+      const existing = realInventoryItems.find((item) => matchesRealInventoryForm(item, realInventoryForm));
+      const inventoryItem = existing ?? await saveInventoryItem({
+        companyId,
+        itemType: realInventoryForm.itemType,
+        referenceId,
+        stockCode: nullableTrim(realInventoryForm.stockCode) ?? undefined,
+        name,
+        unit: realInventoryForm.unit,
+        onHandQuantity: 0,
+        reservedQuantity: 0,
+        minimumQuantity: minimumQuantity ?? null,
+        location: nullableTrim(realInventoryForm.location),
+        color: nullableTrim(realInventoryForm.color),
+        variant: nullableTrim(realInventoryForm.variant),
+        stockLengthMm: stockLengthMm ?? null,
+        trackingPolicy: realInventoryForm.trackingPolicy,
+        status: 'ACTIVE',
+      });
+
+      if (!inventoryItem) {
+        setError('Gercek stok karti kaydedilemedi. Firebase izinlerini kontrol edin.');
+        return;
+      }
+
+      const movement = await applyInventoryMovement({
+        companyId,
+        inventoryItemId: inventoryItem.id,
+        quantity,
+        idempotencyKey: `stock-entry:${inventoryItem.id}:${Date.now()}`,
+        movementType: 'IN',
+        reason: 'Stok girisi',
+        note: nullableTrim(realInventoryForm.note),
+      });
+
+      if (!movement || (movement.status !== 'APPLIED' && movement.status !== 'IDEMPOTENT_REPLAY')) {
+        setError(movement?.status === 'INVALID_QUANTITY' ? movement.message : 'Stok girisi hareketi kaydedilemedi.');
+        return;
+      }
+
+      setRealInventoryForm(defaultRealInventoryForm);
+      setShowRealInventoryForm(false);
+      setMessage(existing ? 'Gercek stok girisi hareket olarak eklendi.' : 'Gercek stok karti acildi ve giris hareketi eklendi.');
+      await loadStock();
+    } catch (saveError) {
+      logger.error('Real inventory entry failed', saveError);
+      setError('Gercek stok girisi kaydedilemedi.');
+    } finally {
+      setIsRealInventorySaving(false);
+    }
   }
 
   async function saveItem() {
@@ -343,8 +532,197 @@ export function StockScreen() {
                 <AppCard style={styles.summaryCard}>
                   <View style={styles.summaryHeader}>
                     <View>
-                      <Text style={styles.sectionTitle}>Stok listesi</Text>
-                      <Text style={styles.caption}>Satir-sutun stok takibi</Text>
+                      <Text style={styles.sectionTitle}>Gercek stok</Text>
+                      <Text style={styles.caption}>Inventory kartlari ve hareket gecmisi</Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setShowRealInventoryForm((current) => !current)}
+                      style={({ pressed }) => [styles.addButton, pressed ? styles.pressed : null]}
+                    >
+                      <Ionicons name={showRealInventoryForm ? 'close' : 'add'} size={24} color={colors.surface} />
+                    </Pressable>
+                  </View>
+                  <View style={styles.metricRow}>
+                    <Metric label="Kart" value={`${realInventoryStats.items}`} />
+                    <Metric label="Eldeki" value={formatNumber(realInventoryStats.onHand)} />
+                    <Metric label="Rezerve" value={formatNumber(realInventoryStats.reserved)} />
+                  </View>
+                  <View style={styles.searchRow}>
+                    <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+                    <TextInput
+                      accessibilityLabel="Gercek stok ara"
+                      onChangeText={setRealInventoryQuery}
+                      placeholder="Referans, kod, renk veya stok yeri ara"
+                      placeholderTextColor={colors.textSecondary}
+                      style={styles.searchInput}
+                      value={realInventoryQuery}
+                    />
+                  </View>
+                  <View style={styles.chips}>
+                    <Chip label="Tumu" selected={realInventoryTypeFilter === 'all'} onPress={() => setRealInventoryTypeFilter('all')} />
+                    {realInventoryTypeOptions.map((type) => (
+                      <Chip
+                        key={type}
+                        label={realInventoryTypeLabel(type)}
+                        selected={realInventoryTypeFilter === type}
+                        onPress={() => setRealInventoryTypeFilter(type)}
+                      />
+                    ))}
+                  </View>
+                  {showRealInventoryForm ? (
+                    <View style={styles.realInventoryForm}>
+                      <Text style={styles.formSectionTitle}>Stok girisi</Text>
+                      <View style={styles.chips}>
+                        {realInventoryTypeOptions.map((type) => (
+                          <Chip
+                            key={type}
+                            label={realInventoryTypeLabel(type)}
+                            selected={realInventoryForm.itemType === type}
+                            onPress={() => updateRealInventoryForm('itemType', type)}
+                          />
+                        ))}
+                      </View>
+                      <View style={styles.chips}>
+                        {realInventoryUnitOptions.map((unit) => (
+                          <Chip
+                            key={unit}
+                            label={unit}
+                            selected={realInventoryForm.unit === unit}
+                            onPress={() => updateRealInventoryForm('unit', unit)}
+                          />
+                        ))}
+                      </View>
+                      <View style={styles.chips}>
+                        {trackingPolicyOptions.map((policy) => (
+                          <Chip
+                            key={policy}
+                            label={trackingPolicyLabel(policy)}
+                            selected={realInventoryForm.trackingPolicy === policy}
+                            onPress={() => updateRealInventoryForm('trackingPolicy', policy)}
+                          />
+                        ))}
+                      </View>
+                      <TextInput
+                        accessibilityLabel="Referans id"
+                        onChangeText={(value) => updateRealInventoryForm('referenceId', value)}
+                        placeholder="Profil / aksesuar / sac referans id"
+                        placeholderTextColor={colors.textSecondary}
+                        style={styles.input}
+                        value={realInventoryForm.referenceId}
+                      />
+                      <View style={styles.row}>
+                        <TextInput
+                          accessibilityLabel="Stok kodu"
+                          onChangeText={(value) => updateRealInventoryForm('stockCode', value)}
+                          placeholder="Stok kodu"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={realInventoryForm.stockCode}
+                        />
+                        <TextInput
+                          accessibilityLabel="Giris miktari"
+                          keyboardType="numeric"
+                          onChangeText={(value) => updateRealInventoryForm('quantity', sanitizeDecimalInput(value))}
+                          placeholder="Giris"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={realInventoryForm.quantity}
+                        />
+                      </View>
+                      <TextInput
+                        accessibilityLabel="Stok adi"
+                        onChangeText={(value) => updateRealInventoryForm('name', value)}
+                        placeholder="Stok adi"
+                        placeholderTextColor={colors.textSecondary}
+                        style={styles.input}
+                        value={realInventoryForm.name}
+                      />
+                      <View style={styles.row}>
+                        <TextInput
+                          accessibilityLabel="Renk"
+                          onChangeText={(value) => updateRealInventoryForm('color', value)}
+                          placeholder="Renk"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={realInventoryForm.color}
+                        />
+                        <TextInput
+                          accessibilityLabel="Varyant"
+                          onChangeText={(value) => updateRealInventoryForm('variant', value)}
+                          placeholder="Varyant"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={realInventoryForm.variant}
+                        />
+                      </View>
+                      <View style={styles.row}>
+                        <TextInput
+                          accessibilityLabel="Stok boyu mm"
+                          keyboardType="numeric"
+                          onChangeText={(value) => updateRealInventoryForm('stockLengthMm', sanitizeDecimalInput(value))}
+                          placeholder="Boy mm"
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={realInventoryForm.stockLengthMm}
+                        />
+                        <TextInput
+                          accessibilityLabel="Minimum miktar"
+                          keyboardType="numeric"
+                          onChangeText={(value) => updateRealInventoryForm('minimumQuantity', sanitizeDecimalInput(value))}
+                          placeholder="Min."
+                          placeholderTextColor={colors.textSecondary}
+                          style={[styles.input, styles.flexInput]}
+                          value={realInventoryForm.minimumQuantity}
+                        />
+                      </View>
+                      <TextInput
+                        accessibilityLabel="Stok yeri"
+                        onChangeText={(value) => updateRealInventoryForm('location', value)}
+                        placeholder="Stok yeri"
+                        placeholderTextColor={colors.textSecondary}
+                        style={styles.input}
+                        value={realInventoryForm.location}
+                      />
+                      <TextInput
+                        accessibilityLabel="Stok girisi notu"
+                        onChangeText={(value) => updateRealInventoryForm('note', value)}
+                        placeholder="Hareket notu"
+                        placeholderTextColor={colors.textSecondary}
+                        style={styles.input}
+                        value={realInventoryForm.note}
+                      />
+                      <AppButton
+                        label="Stok Girisi Kaydet"
+                        loading={isRealInventorySaving}
+                        disabled={isRealInventorySaving}
+                        onPress={() => void saveRealInventoryEntry()}
+                      />
+                    </View>
+                  ) : null}
+                  {visibleRealInventoryItems.length === 0 ? (
+                    <Text style={styles.caption}>Gercek stok karti bulunamadi.</Text>
+                  ) : (
+                    visibleRealInventoryItems.slice(0, 8).map((item) => (
+                      <RealInventoryRow
+                        key={item.id}
+                        item={item}
+                        movements={realStockMovements.filter((movement) => movement.inventoryItemId === item.id)}
+                        expanded={selectedRealInventoryId === item.id}
+                        onPress={() => setSelectedRealInventoryId((current) => (current === item.id ? null : item.id))}
+                      />
+                    ))
+                  )}
+                  {visibleRealInventoryItems.length > 8 ? (
+                    <Text style={styles.caption}>Ilk 8 kart gosteriliyor. Arama ile daraltabilirsiniz.</Text>
+                  ) : null}
+                </AppCard>
+
+                <AppCard style={styles.summaryCard}>
+                  <View style={styles.summaryHeader}>
+                    <View>
+                      <Text style={styles.sectionTitle}>Eski stok listesi</Text>
+                      <Text style={styles.caption}>Legacy satir-sutun stok takibi</Text>
                     </View>
                     <Pressable
                       accessibilityRole="button"
@@ -719,6 +1097,73 @@ function StockRow({
   );
 }
 
+function RealInventoryRow({
+  item,
+  movements,
+  expanded,
+  onPress,
+}: {
+  item: InventoryItem;
+  movements: StockMovement[];
+  expanded: boolean;
+  onPress: () => void;
+}) {
+  const available = getAvailableQuantity(item);
+  const isLow = typeof item.minimumQuantity === 'number' && available <= item.minimumQuantity;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.realInventoryRow, pressed ? styles.pressed : null]}
+    >
+      <View style={styles.realInventoryRowHeader}>
+        <View style={styles.productTextColumn}>
+          <Text style={styles.itemTitle}>{item.name}</Text>
+          <Text style={styles.tableSubText} numberOfLines={2}>
+            {realInventoryTypeLabel(item.itemType)} - Ref {item.referenceId}
+            {item.stockCode ? ` - Kod ${item.stockCode}` : ''}
+          </Text>
+          <Text style={styles.tableSubText}>
+            {[item.color, item.variant, item.stockLengthMm ? `${item.stockLengthMm} mm` : null, item.location]
+              .filter(Boolean)
+              .join(' / ') || 'Varyant bilgisi yok'}
+          </Text>
+        </View>
+        <View style={styles.realInventoryNumbers}>
+          <Text style={styles.tableText}>{formatNumber(available)} {item.unit}</Text>
+          <Text style={styles.tableSubText}>Eldeki {formatNumber(item.onHandQuantity)}</Text>
+          <Text style={styles.tableSubText}>Rezerve {formatNumber(item.reservedQuantity)}</Text>
+        </View>
+      </View>
+      <View style={styles.chips}>
+        <View style={[styles.statusPill, isLow ? styles.lowBadge : styles.okBadge]}>
+          <Text style={styles.badgeText}>{isLow ? 'Dusuk' : stockStatusLabel(item.trackingPolicy)}</Text>
+        </View>
+      </View>
+      {expanded ? (
+        <View style={styles.movementHistory}>
+          <Text style={styles.formSectionTitle}>Hareket gecmisi</Text>
+          {movements.length === 0 ? (
+            <Text style={styles.caption}>Bu stok kartinda hareket yok.</Text>
+          ) : (
+            movements.slice(0, 6).map((movement) => (
+              <View key={movement.id} style={styles.movementRow}>
+                <Text style={styles.tableText}>{movementTypeLabel(movement.movementType)}</Text>
+                <Text style={styles.tableSubText}>
+                  {formatNumber(movement.quantity)} {movement.unit} - {formatDateTime(movement.createdAt)}
+                </Text>
+                {movement.reason || movement.note ? (
+                  <Text style={styles.tableSubText}>{[movement.reason, movement.note].filter(Boolean).join(' - ')}</Text>
+                ) : null}
+              </View>
+            ))
+          )}
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 function Metric({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: 'neutral' | 'warning' | 'ok' }) {
   return (
     <View style={styles.metric}>
@@ -767,6 +1212,61 @@ function parseOptionalNumber(value: string): number | null | undefined {
 function nullableTrim(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+}
+
+function matchesRealInventoryForm(item: InventoryItem, form: RealInventoryForm): boolean {
+  return (
+    item.itemType === form.itemType &&
+    item.referenceId === form.referenceId.trim() &&
+    item.unit === form.unit &&
+    item.color === nullableTrim(form.color) &&
+    item.variant === nullableTrim(form.variant) &&
+    item.stockLengthMm === (parseOptionalNumber(form.stockLengthMm) ?? null)
+  );
+}
+
+function realInventoryTypeLabel(type: InventoryItemType): string {
+  const labels: Record<InventoryItemType, string> = {
+    PVC_PROFILE: 'PVC profil',
+    REINFORCEMENT: 'Destek saci',
+    ACCESSORY: 'Aksesuar',
+    GLASS: 'Cam',
+    OTHER: 'Diger',
+  };
+  return labels[type];
+}
+
+function trackingPolicyLabel(policy: InventoryTrackingPolicy): string {
+  const labels: Record<InventoryTrackingPolicy, string> = {
+    TRACKED: 'Stoktan takip',
+    PURCHASE_TO_ORDER: 'Tedarik',
+    NOT_TRACKED: 'Takip yok',
+  };
+  return labels[policy];
+}
+
+function stockStatusLabel(policy: InventoryTrackingPolicy): string {
+  return policy === 'TRACKED' ? 'Yeterli' : trackingPolicyLabel(policy);
+}
+
+function movementTypeLabel(type: StockMovement['movementType']): string {
+  const labels: Record<StockMovement['movementType'], string> = {
+    IN: 'Giris',
+    RESERVE: 'Rezerv',
+    RELEASE: 'Cozum',
+    CONSUME: 'Cikis',
+    ADJUST: 'Duzeltme',
+    RETURN: 'Iade',
+  };
+  return labels[type];
+}
+
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return date.toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 }
 
 function buildStockMetadata(form: StockForm): StockItem['metadata'] {
@@ -953,6 +1453,9 @@ const styles = StyleSheet.create({
   formCard: {
     gap: spacing.sm,
   },
+  realInventoryForm: {
+    gap: spacing.sm,
+  },
   formTitleRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -1122,6 +1625,37 @@ const styles = StyleSheet.create({
     minHeight: 66,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
+  },
+  realInventoryRow: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
+  realInventoryRowHeader: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+  },
+  realInventoryNumbers: {
+    alignItems: 'flex-end',
+    minWidth: 86,
+  },
+  movementHistory: {
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+    paddingTop: spacing.xs,
+  },
+  movementRow: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    padding: spacing.xs,
   },
   inactiveTableRow: {
     opacity: 0.58,

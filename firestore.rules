@@ -1,0 +1,384 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasLicense(companyId) {
+      return exists(/databases/$(database)/documents/licenses/$(companyId));
+    }
+
+    function licenseData(companyId) {
+      return get(/databases/$(database)/documents/licenses/$(companyId)).data;
+    }
+
+    function hasActiveLicense(companyId) {
+      return hasLicense(companyId) && licenseData(companyId).isActive == true;
+    }
+
+    function activeLicenseUser(companyId) {
+      return isAuthenticated()
+        && hasActiveLicense(companyId)
+        && licenseData(companyId).activeUserIds[request.auth.uid] == true;
+    }
+
+    function hasCompany(companyId) {
+      return exists(/databases/$(database)/documents/companies/$(companyId));
+    }
+
+    function companyData(companyId) {
+      return get(/databases/$(database)/documents/companies/$(companyId)).data;
+    }
+
+    function isCompanyMember(companyId) {
+      return activeLicenseUser(companyId)
+        || (
+          isAuthenticated()
+          && hasActiveLicense(companyId)
+          && hasCompany(companyId)
+          && companyData(companyId).memberUserIds[request.auth.uid] == true
+        );
+    }
+
+    function hasExplicitRole(companyId) {
+      return isCompanyMember(companyId)
+        && hasCompany(companyId)
+        && 'memberRoles' in companyData(companyId)
+        && request.auth.uid in companyData(companyId).memberRoles;
+    }
+
+    function hasCompanyRole(companyId, roles) {
+      return hasExplicitRole(companyId)
+        && companyData(companyId).memberRoles[request.auth.uid] in roles;
+    }
+
+    function isCompanyAdmin(companyId) {
+      return (
+          hasCompany(companyId)
+          && isCompanyMember(companyId)
+          && companyData(companyId).ownerUserId == request.auth.uid
+        )
+        || hasCompanyRole(companyId, ['ADMIN']);
+    }
+
+    function canWriteSales(companyId) {
+      return hasCompanyRole(companyId, ['ADMIN', 'SALES']);
+    }
+
+    function canWriteProduction(companyId) {
+      return hasCompanyRole(companyId, ['ADMIN', 'PRODUCTION']);
+    }
+
+    function canWriteWarehouse(companyId) {
+      return hasCompanyRole(companyId, ['ADMIN', 'WAREHOUSE']);
+    }
+
+    function canWritePricing(companyId) {
+      return hasCompanyRole(companyId, ['ADMIN']);
+    }
+
+    function companyDocumentShape(companyId) {
+      return request.resource.data.companyId == companyId
+        && request.resource.data.memberUserIds[request.auth.uid] == true;
+    }
+
+    function companyCreateShape(companyId) {
+      return companyDocumentShape(companyId)
+        && request.resource.data.ownerUserId == request.auth.uid
+        && request.resource.data.memberRoles[request.auth.uid] == 'ADMIN'
+        && request.resource.data.memberUserIds.keys().hasOnly([request.auth.uid])
+        && request.resource.data.memberRoles.keys().hasOnly([request.auth.uid]);
+    }
+
+    function selfJoinOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUserIds', 'updatedAt'])
+        && request.resource.data.memberUserIds.diff(resource.data.memberUserIds).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.memberUserIds[request.auth.uid] == true;
+    }
+
+    function licenseUpdateOnlyOwnSeat() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'activeUserIds',
+          'lastJoinedAt',
+          'updatedAt'
+        ])
+        && request.resource.data.activeUserIds.diff(resource.data.activeUserIds).affectedKeys().hasOnly([request.auth.uid])
+        && (
+          !(request.auth.uid in request.resource.data.activeUserIds)
+          || request.resource.data.activeUserIds[request.auth.uid] in [true, false]
+        )
+        && (
+          !('maxUsers' in resource.data)
+          || resource.data.maxUsers == null
+          || request.resource.data.activeUserIds.keys().size() <= resource.data.maxUsers
+        );
+    }
+
+    function hasCompanyWrappedData(companyId) {
+      return request.resource.data.companyId == companyId
+        && request.resource.data.data.companyId == companyId;
+    }
+
+    function keepsWrappedCompanyId(companyId) {
+      return !('companyId' in resource.data)
+        || (
+          request.resource.data.companyId == companyId
+          && resource.data.companyId == companyId
+          && request.resource.data.data.companyId == resource.data.data.companyId
+        );
+    }
+
+    function productionRuleVerificationIsValid() {
+      return !('verificationStatus' in request.resource.data.data)
+        || request.resource.data.data.verificationStatus in ['DRAFT', 'VERIFIED', 'LEGACY'];
+    }
+
+    function productionRuleVerifiedByIsValid() {
+      return request.resource.data.data.verificationStatus != 'VERIFIED'
+        || !('verifiedByUserId' in request.resource.data.data)
+        || request.resource.data.data.verifiedByUserId == request.auth.uid;
+    }
+
+    function inventoryQuantitiesAreValid() {
+      return request.resource.data.data.onHandQuantity >= 0
+        && request.resource.data.data.reservedQuantity >= 0
+        && request.resource.data.data.reservedQuantity <= request.resource.data.data.onHandQuantity;
+    }
+
+    function validInventoryMovement(companyId, movementId) {
+      return request.resource.data.companyId == companyId
+        && request.resource.data.data.companyId == companyId
+        && request.resource.data.idempotencyKey == movementId
+        && request.resource.data.data.idempotencyKey == movementId
+        && request.resource.data.inventoryItemId == request.resource.data.data.inventoryItemId
+        && exists(/databases/$(database)/documents/companies/$(companyId)/inventoryItems/$(request.resource.data.inventoryItemId))
+        && get(/databases/$(database)/documents/companies/$(companyId)/inventoryItems/$(request.resource.data.inventoryItemId)).data.companyId == companyId
+        && request.resource.data.movementType == request.resource.data.data.movementType
+        && request.resource.data.movementType in ['IN', 'RESERVE', 'RELEASE', 'CONSUME', 'ADJUST', 'RETURN']
+        && request.resource.data.data.quantity > 0
+        && (
+          !('createdBy' in request.resource.data.data)
+          || request.resource.data.data.createdBy == null
+          || request.resource.data.data.createdBy == request.auth.uid
+        );
+    }
+
+    function validProductionOrderCreate(companyId, orderId) {
+      return request.resource.data.companyId == companyId
+        && request.resource.data.data.companyId == companyId
+        && request.resource.data.data.id == orderId
+        && request.resource.data.data.jobSnapshotFingerprint == request.resource.data.jobSnapshotFingerprint
+        && request.resource.data.data.positions.size() > 0
+        && request.resource.data.data.status in [
+          'DRAFT',
+          'READY_FOR_PRODUCTION',
+          'STOCK_RESERVED',
+          'IN_PRODUCTION',
+          'READY',
+          'DELIVERED',
+          'CANCELLED'
+        ];
+    }
+
+    function validProductionOrderStatusUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'status', 'updatedAt'])
+        && request.resource.data.data.diff(resource.data.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.data.jobSnapshotFingerprint == resource.data.data.jobSnapshotFingerprint
+        && request.resource.data.data.positions == resource.data.data.positions
+        && request.resource.data.data.status == request.resource.data.status;
+    }
+
+    match /licenses/{companyId} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create, delete: if false;
+      allow update: if isAuthenticated()
+        && resource.data.isActive == true
+        && licenseUpdateOnlyOwnSeat();
+    }
+
+    match /users/{uid} {
+      allow get, create, update: if isAuthenticated()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      allow list, delete: if false;
+    }
+
+    match /companies/{companyId} {
+      allow get: if isCompanyMember(companyId);
+      allow list: if false;
+      allow create: if activeLicenseUser(companyId)
+        && !hasCompany(companyId)
+        && companyCreateShape(companyId);
+      allow update: if (
+          isCompanyAdmin(companyId)
+          && request.resource.data.companyId == companyId
+          && resource.data.ownerUserId == request.resource.data.ownerUserId
+        )
+        || (
+          activeLicenseUser(companyId)
+          && hasCompany(companyId)
+          && companyDocumentShape(companyId)
+          && selfJoinOnly()
+        );
+      allow delete: if false;
+
+      match /settings/{settingId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if settingId == 'pricing-settings'
+          ? canWritePricing(companyId)
+          : hasCompanyRole(companyId, ['ADMIN']);
+        allow delete: if false;
+      }
+
+      match /sync/{syncId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if hasCompanyRole(companyId, ['ADMIN']);
+        allow delete: if false;
+      }
+
+      match /productionProfileSystems/{systemId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteProduction(companyId)
+          && hasCompanyWrappedData(companyId)
+          && keepsWrappedCompanyId(companyId);
+        allow delete: if false;
+      }
+
+      match /productionRules/{ruleId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteProduction(companyId)
+          && hasCompanyWrappedData(companyId)
+          && keepsWrappedCompanyId(companyId)
+          && productionRuleVerificationIsValid()
+          && productionRuleVerifiedByIsValid();
+        allow delete: if false;
+      }
+
+      match /productionProfilePrices/{priceId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWritePricing(companyId)
+          && hasCompanyWrappedData(companyId)
+          && keepsWrappedCompanyId(companyId);
+        allow delete: if false;
+      }
+
+      match /productionOrders/{productionOrderId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if canWriteProduction(companyId)
+          && validProductionOrderCreate(companyId, productionOrderId);
+        allow update: if canWriteProduction(companyId)
+          && validProductionOrderStatusUpdate();
+        allow delete: if false;
+      }
+
+      match /productionOrderCounters/{counterId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteProduction(companyId)
+          && request.resource.data.companyId == companyId;
+        allow delete: if false;
+      }
+
+      match /inventoryItems/{inventoryItemId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteWarehouse(companyId)
+          && hasCompanyWrappedData(companyId)
+          && keepsWrappedCompanyId(companyId)
+          && inventoryQuantitiesAreValid();
+        allow delete: if false;
+      }
+
+      match /stockMovements/{movementId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if validInventoryMovement(companyId, movementId)
+          && (
+            request.resource.data.movementType == 'ADJUST'
+              ? hasCompanyRole(companyId, ['ADMIN'])
+              : canWriteWarehouse(companyId)
+          );
+        allow update, delete: if false;
+      }
+
+      match /inventoryRemnants/{remnantId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteWarehouse(companyId)
+          && hasCompanyWrappedData(companyId)
+          && keepsWrappedCompanyId(companyId);
+        allow delete: if false;
+      }
+
+      match /customers/{customerId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteSales(companyId);
+        allow delete: if false;
+      }
+
+      match /designs/{designId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteSales(companyId);
+        allow delete: if false;
+      }
+
+      match /jobProjects/{jobId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if hasCompanyRole(companyId, ['ADMIN', 'SALES', 'PRODUCTION']);
+        allow delete: if false;
+      }
+
+      match /quotes/{quoteId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteSales(companyId);
+        allow delete: if false;
+      }
+
+      match /paymentPlans/{planId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update, delete: if canWriteSales(companyId);
+      }
+
+      match /paymentInstallments/{installmentId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update, delete: if canWriteSales(companyId);
+      }
+
+      match /cashTransactions/{transactionId} {
+        allow read: if hasCompanyRole(companyId, ['ADMIN', 'SALES']);
+        allow create, update: if canWriteSales(companyId);
+        allow delete: if false;
+      }
+
+      match /stockItems/{stockItemId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteWarehouse(companyId);
+        allow delete: if false;
+      }
+
+      match /stockConsumptions/{consumptionId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if canWriteWarehouse(companyId);
+        allow delete: if false;
+      }
+
+      match /activityLogs/{activityLogId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if isCompanyMember(companyId);
+        allow delete: if false;
+      }
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /profileCatalog/global/{collectionName}/{documentId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

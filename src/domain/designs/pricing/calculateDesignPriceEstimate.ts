@@ -6,6 +6,7 @@ import {
   calculateDesignMaterialSummary,
   DesignMaterialSummary,
 } from '../measurement/calculateDesignMaterialSummary';
+import type { ProductionProfilePricingPolicy } from './productionProfilePricing';
 
 export type ProfileSystemPriceOption = {
   id: string;
@@ -44,6 +45,7 @@ export type PriceEstimateRates = {
   glassTypes: GlassPriceOption[];
   colorMultipliers: ColorPriceOption[];
   customColorMultiplier: number;
+  productionProfilePricingPolicy: ProductionProfilePricingPolicy;
 };
 
 export type DesignPriceEstimate = {
@@ -73,6 +75,11 @@ export const defaultPriceEstimateRates: PriceEstimateRates = {
   archSurcharge: 850,
   serviceLaborRate: 20,
   customColorMultiplier: 1.22,
+  productionProfilePricingPolicy: {
+    pricingMethod: 'USED_LENGTH',
+    billKerfLossToCustomer: false,
+    markupPercent: null,
+  },
   profileSystems: [
     {
       id: 'economy-60',
@@ -228,6 +235,8 @@ export function normalizePriceEstimateRates(
     glassTypes: inputRates.glassTypes ?? defaultPriceEstimateRates.glassTypes,
     colorMultipliers: inputRates.colorMultipliers ?? defaultPriceEstimateRates.colorMultipliers,
     customColorMultiplier: inputRates.customColorMultiplier ?? defaultPriceEstimateRates.customColorMultiplier,
+    productionProfilePricingPolicy:
+      inputRates.productionProfilePricingPolicy ?? defaultPriceEstimateRates.productionProfilePricingPolicy,
   };
 }
 

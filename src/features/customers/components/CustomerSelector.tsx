@@ -27,7 +27,7 @@ export function CustomerSelector({
           <CustomerOption
             key={customer.id}
             label={customer.fullName}
-            detail={customer.phone ?? undefined}
+            detail={[formatCustomerCode(customer.id), customer.phone].filter(Boolean).join(' | ')}
             selected={selectedCustomerId === customer.id}
             onPress={() => onSelectCustomer(customer.id)}
           />
@@ -68,6 +68,10 @@ function CustomerOption({
       ) : null}
     </Pressable>
   );
+}
+
+function formatCustomerCode(customerId: string): string {
+  return `No ${customerId.slice(0, 8).toUpperCase()}`;
 }
 
 const styles = StyleSheet.create({

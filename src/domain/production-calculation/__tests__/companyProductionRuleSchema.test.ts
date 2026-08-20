@@ -42,6 +42,109 @@ describe('companyProductionRuleSchema', () => {
 
     expect(parsed.success).toBe(true);
   });
+
+  it('accepts glazing payload fields separately from cut values', () => {
+    expect(companyProductionRuleSchema.parse(companyRule({
+      ruleType: 'GLAZING',
+      referenceContext: 'GLASS_OPENING',
+      targetContext: 'FIXED_GLAZING_OPENING',
+      widthOperation: 'SUBTRACT',
+      widthValueMm: 20,
+      heightOperation: 'SUBTRACT',
+      heightValueMm: 30,
+      glazingBeadProfileId: 'bead-1',
+    }))).toMatchObject({
+      ruleType: 'GLAZING',
+      widthValueMm: 20,
+      heightValueMm: 30,
+      glazingBeadProfileId: 'bead-1',
+    });
+  });
+
+  it('rejects glazing rules without required width and height values', () => {
+    expect(companyProductionRuleSchema.safeParse(companyRule({
+      ruleType: 'GLAZING',
+      referenceContext: 'GLASS_OPENING',
+      targetContext: 'FIXED_GLAZING_OPENING',
+      widthOperation: 'SUBTRACT',
+      widthValueMm: undefined,
+      heightOperation: 'SUBTRACT',
+      heightValueMm: undefined,
+    })).success).toBe(false);
+  });
+
+  it('rejects negative glazing values', () => {
+    expect(companyProductionRuleSchema.safeParse(companyRule({
+      ruleType: 'GLAZING',
+      referenceContext: 'GLASS_OPENING',
+      targetContext: 'FIXED_GLAZING_OPENING',
+      widthOperation: 'SUBTRACT',
+      widthValueMm: -20,
+      heightOperation: 'SUBTRACT',
+      heightValueMm: 20,
+    })).success).toBe(false);
+  });
+
+  it('accepts reinforcement payload with explicit profile, reference and quantity rule', () => {
+    expect(companyProductionRuleSchema.parse(companyRule({
+      ruleType: 'REINFORCEMENT',
+      resultProfileType: 'REINFORCEMENT',
+      sourceProfileType: 'CASE',
+      referenceContext: 'PROFILE_LENGTH',
+      reinforcementProfileId: 'steel-1',
+      reinforcementReferenceContext: 'PVC_FINAL_CUT_LENGTH',
+      quantityRule: 'ONE_PER_SOURCE_PIECE',
+      valueMm: 100,
+    }))).toMatchObject({
+      ruleType: 'REINFORCEMENT',
+      reinforcementProfileId: 'steel-1',
+      reinforcementReferenceContext: 'PVC_FINAL_CUT_LENGTH',
+      quantityRule: 'ONE_PER_SOURCE_PIECE',
+    });
+  });
+
+  it('rejects reinforcement rules without quantity policy', () => {
+    expect(companyProductionRuleSchema.safeParse(companyRule({
+      ruleType: 'REINFORCEMENT',
+      resultProfileType: 'REINFORCEMENT',
+      referenceContext: 'PROFILE_LENGTH',
+      reinforcementProfileId: 'steel-1',
+      reinforcementReferenceContext: 'PVC_FINAL_CUT_LENGTH',
+      quantityRule: undefined,
+    })).success).toBe(false);
+  });
+
+  it('accepts accessory payload with explicit target, accessory and quantity rule', () => {
+    expect(companyProductionRuleSchema.parse(companyRule({
+      ruleType: 'ACCESSORY',
+      referenceContext: 'OTHER',
+      accessoryTargetContext: 'TURN_SASH',
+      accessoryOpeningType: 'open-left',
+      accessoryId: 'handle-1',
+      accessoryCategory: 'HANDLE',
+      accessoryUnit: 'PIECE',
+      quantityCalculationType: 'FIXED_PER_TARGET',
+      quantity: 1,
+    }))).toMatchObject({
+      ruleType: 'ACCESSORY',
+      accessoryTargetContext: 'TURN_SASH',
+      accessoryId: 'handle-1',
+      quantity: 1,
+    });
+  });
+
+  it('rejects accessory rules without quantity policy', () => {
+    expect(companyProductionRuleSchema.safeParse(companyRule({
+      ruleType: 'ACCESSORY',
+      referenceContext: 'OTHER',
+      accessoryTargetContext: 'TURN_SASH',
+      accessoryId: 'handle-1',
+      accessoryCategory: 'HANDLE',
+      accessoryUnit: 'PIECE',
+      quantityCalculationType: undefined,
+      quantity: undefined,
+    })).success).toBe(false);
+  });
 });
 
 function companyRule(overrides: Partial<CompanyProductionRule> = {}): CompanyProductionRule {

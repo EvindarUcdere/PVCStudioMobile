@@ -174,8 +174,8 @@ export function ProfileCatalogScreen() {
   return (
     <AppScreen>
       <AppHeader
-        title="PVC Profil Kataloğu"
-        subtitle="Firma profilleri ve global katalog"
+        title="Profil Parçaları"
+        subtitle="Kasa, kanat, orta kayıt, cam çıtası ve destek sacı"
         rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
       />
 
@@ -208,13 +208,17 @@ export function ProfileCatalogScreen() {
       </View>
 
       <AppCard style={styles.infoCard}>
-        <Text style={styles.infoTitle}>Profil kütüphanesi</Text>
+        <Text style={styles.infoTitle}>Parça kataloğu</Text>
         <Text style={styles.caption}>
-          Bu ekran önce firmanın kendi profil sistemlerini, varsa global katalog kayıtlarını gösterir.
-          Doğrulanmamış teknik veri üretim hesabında kullanılmaz; bilinmeyen ölçüler boş tutulur.
+          Burada tek tek profil parçaları tutulur. Profil Sistemi ekranında kasa, kanat, orta kayıt,
+          cam çıtası ve destek sacı seçimleri bu parça havuzundan yapılır.
         </Text>
         <AppButton
-          label="Taslak profil örneklerini yükle"
+          label="Yeni Parça Ekle"
+          onPress={() => router.push(routes.productionProfileSettings)}
+        />
+        <AppButton
+          label="Taslak parça örneklerini yükle"
           variant="secondary"
           loading={isCreatingDemo}
           disabled={isCreatingDemo}
@@ -230,8 +234,8 @@ export function ProfileCatalogScreen() {
       ) : (
         <View style={styles.list}>
           <View style={styles.resultBar}>
-            <Text style={styles.resultCount}>{filteredItems.length} profil</Text>
-            <Text style={styles.resultHint}>Kod, seri, ölçü ve durum satır halinde</Text>
+            <Text style={styles.resultCount}>{filteredItems.length} parça</Text>
+            <Text style={styles.resultHint}>Kod, tip, ölçü ve kaynak satır halinde</Text>
           </View>
           {filteredItems.length > 0 ? (
             <View style={styles.tableHeader}>
@@ -247,9 +251,9 @@ export function ProfileCatalogScreen() {
           ))}
           {filteredItems.length === 0 ? (
             <AppCard>
-              <Text style={styles.emptyTitle}>Profil kaydı yok</Text>
+              <Text style={styles.emptyTitle}>Profil parçası yok</Text>
               <Text style={styles.caption}>
-                Firma profil sistemi veya global katalog kaydı bulunamadı. Profil Sistemi ekranından yeni profil
+                Kasa, kanat, orta kayıt, cam çıtası veya destek sacı gibi parçaları buradan
                 ekleyebilirsin.
               </Text>
             </AppCard>
@@ -283,7 +287,7 @@ function ProfileRow({ item }: { item: ProfileDisplayItem }) {
         <Text style={styles.profileName} numberOfLines={2}>
           {item.name}
         </Text>
-        <Text style={styles.tableSubText}>{item.sourceKind === 'COMPANY' ? 'Firma profili' : 'Global katalog'}</Text>
+        <Text style={styles.tableSubText}>{item.sourceKind === 'COMPANY' ? 'Firma parçası' : 'Global referans'}</Text>
         {item.isTestData ? <Text style={styles.testData}>TEST</Text> : null}
       </View>
       <View style={[styles.tableCell, styles.brandColumn]}>

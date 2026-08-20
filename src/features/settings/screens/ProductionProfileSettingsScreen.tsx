@@ -27,6 +27,10 @@ import { getProductionReadiness } from '../../../domain/production-calculation/p
 import { getTechnicalCompleteness } from '../../../domain/production-calculation/technicalCompleteness';
 import {
   CalculationTraceItem,
+  AccessoryCategory,
+  AccessoryQuantityCalculationType,
+  AccessoryTargetContext,
+  AccessoryUnit,
   CompanyProfileCompatibility,
   CompanyProductionRule,
   CompanyProductionRuleOperation,
@@ -34,6 +38,7 @@ import {
   CutReferenceContext,
   FixedGlassPiece,
   FrameCutPiece,
+  GlazingContext,
   KerfStrategy,
   ProfileCatalogItem,
   ProfileCategory,
@@ -47,6 +52,12 @@ import {
 } from '../../../domain/production-calculation/types';
 import { buildCompanyProductionRuleSummary } from '../../../domain/production-calculation/ruleResolution';
 import {
+  applyRuleVerificationTransition,
+  removeCompanyProductionRuleVerification,
+  verificationStatusLabel,
+  verifyCompanyProductionRule,
+} from '../../../domain/production-calculation/productionRuleVerification';
+import {
   archiveCompanyProductionRule,
   listCompanyProductionRulesBySystem,
   updateCompanyProductionRule,
@@ -56,6 +67,7 @@ import {
   saveProductionProfileSystemToCloud,
 } from '../../../services/firebase/productionProfileSystemCloudService';
 import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
+import { ensureFirebaseUser } from '../../../services/firebase/firebaseAuthService';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
 import {
@@ -488,12 +500,16 @@ export function ProductionProfileSettingsScreen() {
 
   async function saveCompanyCutRule(rule: CompanyProductionRule) {
     const now = new Date().toISOString();
-    const nextRule: CompanyProductionRule = {
+    const previousRule = values.companyProductionRules.find((item) => item.id === rule.id) ?? null;
+    const nextRule = applyRuleVerificationTransition({
+      previous: previousRule,
+      next: {
       ...rule,
       companyId,
       productionProfileSystemId: selectedProfile?.id ?? rule.productionProfileSystemId,
       updatedAt: now,
-    };
+      },
+    });
 
     if (selectedProfile) {
       const savedRule = await updateCompanyProductionRule(nextRule);
@@ -511,6 +527,35 @@ export function ProductionProfileSettingsScreen() {
     setMessage('Kesim kurali taslaga eklendi. Profil kaydedilince buluta yazilacak.');
   }
 
+  function confirmVerifyCompanyCutRule(rule: CompanyProductionRule) {
+    Alert.alert(
+      'Kesim hesabini dogrula',
+      'Bu kesim hesabinin gercek uretimde kullandiginiz deger oldugunu dogruluyor musunuz?',
+      [
+        { text: 'Vazgec', style: 'cancel' },
+        {
+          text: 'Dogrula',
+          onPress: () => {
+            void verifyCompanyCutRule(rule);
+          },
+        },
+      ],
+    );
+  }
+
+  async function verifyCompanyCutRule(rule: CompanyProductionRule) {
+    const user = await ensureFirebaseUser();
+    await saveCompanyCutRule(verifyCompanyProductionRule({
+      next: rule,
+      userId: user?.uid ?? null,
+      verificationNote: rule.verificationNote ?? rule.note ?? null,
+    }));
+  }
+
+  async function unverifyCompanyCutRule(rule: CompanyProductionRule) {
+    await saveCompanyCutRule(removeCompanyProductionRuleVerification(rule));
+  }
+
   async function archiveCompanyCutRule(rule: CompanyProductionRule) {
     if (selectedProfile && !rule.id.startsWith('draft-rule-')) {
       const archived = await archiveCompanyProductionRule(companyId, rule.id);
@@ -521,6 +566,166 @@ export function ProductionProfileSettingsScreen() {
       const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
       updateValue('companyProductionRules', rules);
       setMessage('Kesim kurali kaldirildi.');
+      return;
+    }
+
+    updateValue(
+      'companyProductionRules',
+      values.companyProductionRules.map((item) =>
+        item.id === rule.id ? { ...item, status: 'ARCHIVED', updatedAt: new Date().toISOString() } : item,
+      ),
+    );
+  }
+
+  async function saveCompanyGlazingRule(rule: CompanyProductionRule) {
+    const now = new Date().toISOString();
+    const previousRule = values.companyProductionRules.find((item) => item.id === rule.id) ?? null;
+    const nextRule = applyRuleVerificationTransition({
+      previous: previousRule,
+      next: {
+        ...rule,
+        companyId,
+        productionProfileSystemId: selectedProfile?.id ?? rule.productionProfileSystemId,
+        ruleType: 'GLAZING',
+        updatedAt: now,
+      },
+    });
+
+    if (selectedProfile) {
+      const savedRule = await updateCompanyProductionRule(nextRule);
+      if (!savedRule) {
+        setError('Cam hesabi Firebase uzerine kaydedilemedi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Cam hesabi kaydedildi.');
+      return;
+    }
+
+    updateValue('companyProductionRules', upsertRuleByScope(values.companyProductionRules, nextRule));
+    setMessage('Cam hesabi taslaga eklendi. Profil kaydedilince buluta yazilacak.');
+  }
+
+  function confirmVerifyCompanyGlazingRule(rule: CompanyProductionRule) {
+    Alert.alert(
+      'Cam hesabini dogrula',
+      'Bu cam hesabinin gercek uretimde kullandiginiz olcu kurali oldugunu dogruluyor musunuz?',
+      [
+        { text: 'Vazgec', style: 'cancel' },
+        {
+          text: 'Dogrula',
+          onPress: () => {
+            void verifyCompanyGlazingRule(rule);
+          },
+        },
+      ],
+    );
+  }
+
+  async function verifyCompanyGlazingRule(rule: CompanyProductionRule) {
+    const user = await ensureFirebaseUser();
+    await saveCompanyGlazingRule(verifyCompanyProductionRule({
+      next: rule,
+      userId: user?.uid ?? null,
+      verificationNote: rule.verificationNote ?? rule.note ?? null,
+    }));
+  }
+
+  async function unverifyCompanyGlazingRule(rule: CompanyProductionRule) {
+    await saveCompanyGlazingRule(removeCompanyProductionRuleVerification(rule));
+  }
+
+  async function archiveCompanyGlazingRule(rule: CompanyProductionRule) {
+    if (selectedProfile && !rule.id.startsWith('draft-rule-')) {
+      const archived = await archiveCompanyProductionRule(companyId, rule.id);
+      if (!archived) {
+        setError('Cam hesabi kaldirilamadi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Cam hesabi kaldirildi.');
+      return;
+    }
+
+    updateValue(
+      'companyProductionRules',
+      values.companyProductionRules.map((item) =>
+        item.id === rule.id ? { ...item, status: 'ARCHIVED', updatedAt: new Date().toISOString() } : item,
+      ),
+    );
+  }
+
+  async function saveCompanyAccessoryRule(rule: CompanyProductionRule) {
+    const now = new Date().toISOString();
+    const previousRule = values.companyProductionRules.find((item) => item.id === rule.id) ?? null;
+    const nextRule = applyRuleVerificationTransition({
+      previous: previousRule,
+      next: {
+        ...rule,
+        companyId,
+        productionProfileSystemId: selectedProfile?.id ?? rule.productionProfileSystemId,
+        ruleType: 'ACCESSORY',
+        updatedAt: now,
+      },
+    });
+
+    if (selectedProfile) {
+      const savedRule = await updateCompanyProductionRule(nextRule);
+      if (!savedRule) {
+        setError('Aksesuar kurali Firebase uzerine kaydedilemedi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Aksesuar kurali kaydedildi.');
+      return;
+    }
+
+    updateValue('companyProductionRules', upsertRuleByScope(values.companyProductionRules, nextRule));
+    setMessage('Aksesuar kurali taslaga eklendi. Profil kaydedilince buluta yazilacak.');
+  }
+
+  function confirmVerifyCompanyAccessoryRule(rule: CompanyProductionRule) {
+    Alert.alert(
+      'Aksesuar kuralini dogrula',
+      'Bu aksesuar adedi ve hedef eslesmesinin gercek uretimde kullandiginiz kural oldugunu dogruluyor musunuz?',
+      [
+        { text: 'Vazgec', style: 'cancel' },
+        {
+          text: 'Dogrula',
+          onPress: () => {
+            void verifyCompanyAccessoryRule(rule);
+          },
+        },
+      ],
+    );
+  }
+
+  async function verifyCompanyAccessoryRule(rule: CompanyProductionRule) {
+    const user = await ensureFirebaseUser();
+    await saveCompanyAccessoryRule(verifyCompanyProductionRule({
+      next: rule,
+      userId: user?.uid ?? null,
+      verificationNote: rule.verificationNote ?? rule.note ?? null,
+    }));
+  }
+
+  async function unverifyCompanyAccessoryRule(rule: CompanyProductionRule) {
+    await saveCompanyAccessoryRule(removeCompanyProductionRuleVerification(rule));
+  }
+
+  async function archiveCompanyAccessoryRule(rule: CompanyProductionRule) {
+    if (selectedProfile && !rule.id.startsWith('draft-rule-')) {
+      const archived = await archiveCompanyProductionRule(companyId, rule.id);
+      if (!archived) {
+        setError('Aksesuar kurali kaldirilamadi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Aksesuar kurali kaldirildi.');
       return;
     }
 
@@ -566,6 +771,16 @@ export function ProductionProfileSettingsScreen() {
             onRemoveCompatibility={removeCompatibility}
             onSaveCutRule={(rule) => void saveCompanyCutRule(rule)}
             onArchiveCutRule={(rule) => void archiveCompanyCutRule(rule)}
+            onVerifyCutRule={confirmVerifyCompanyCutRule}
+            onUnverifyCutRule={(rule) => void unverifyCompanyCutRule(rule)}
+            onSaveGlazingRule={(rule) => void saveCompanyGlazingRule(rule)}
+            onArchiveGlazingRule={(rule) => void archiveCompanyGlazingRule(rule)}
+            onVerifyGlazingRule={confirmVerifyCompanyGlazingRule}
+            onUnverifyGlazingRule={(rule) => void unverifyCompanyGlazingRule(rule)}
+            onSaveAccessoryRule={(rule) => void saveCompanyAccessoryRule(rule)}
+            onArchiveAccessoryRule={(rule) => void archiveCompanyAccessoryRule(rule)}
+            onVerifyAccessoryRule={confirmVerifyCompanyAccessoryRule}
+            onUnverifyAccessoryRule={(rule) => void unverifyCompanyAccessoryRule(rule)}
           />
           <AppButton
             label={showExpertFields ? 'Uzman Ayarlar?n? Gizle' : 'Uzman Ayarlar?n? G?ster'}
@@ -1237,6 +1452,71 @@ const cutRuleSourceOptions: { value: CompanyProductionRuleSourceType; label: str
   { value: 'WORKSHOP_VERIFIED', label: 'Atolye dogruladi' },
 ];
 
+const glazingScenarioOptions: { value: GlazingContext; label: string; referenceLabel: string }[] = [
+  { value: 'FIXED_GLAZING_OPENING', label: 'Sabit Cam', referenceLabel: 'Sabit Cam Acikligi' },
+  { value: 'SASH_INNER_OPENING', label: 'Kanat Cami', referenceLabel: 'Kanat Ic Acikligi' },
+  { value: 'DOOR_GLAZING_OPENING', label: 'Kapi Cami', referenceLabel: 'Kapi Cam Acikligi' },
+  { value: 'MULLION_OPENING', label: 'Orta Kayit Bolmesi', referenceLabel: 'Orta Kayit Acikligi' },
+  { value: 'FRAME_OPENING', label: 'Kasa Acikligi', referenceLabel: 'Kasa Acikligi' },
+  { value: 'OTHER', label: 'Diger', referenceLabel: 'Diger' },
+];
+
+const accessoryTargetContextOptions: { value: AccessoryTargetContext; label: string }[] = [
+  { value: 'WINDOW', label: 'Pencere geneli' },
+  { value: 'FIXED_WINDOW', label: 'Sabit pencere' },
+  { value: 'SASH', label: 'Kanat' },
+  { value: 'DOOR', label: 'Kapi' },
+  { value: 'DOOR_SASH', label: 'Kapi kanadi' },
+  { value: 'TILT_SASH', label: 'Vasistas kanat' },
+  { value: 'TURN_SASH', label: 'Tek acilim kanat' },
+  { value: 'TILT_AND_TURN_SASH', label: 'Cift acilim kanat' },
+  { value: 'MULLION', label: 'Orta kayit' },
+  { value: 'OTHER', label: 'Diger' },
+];
+
+const accessoryOpeningTypeOptions: { value: string; label: string }[] = [
+  { value: 'any', label: 'Tum acilimlar' },
+  { value: 'fixed', label: 'Sabit' },
+  { value: 'open-left', label: 'Sol acilim' },
+  { value: 'open-right', label: 'Sag acilim' },
+  { value: 'tilt-top', label: 'Vasistas' },
+  { value: 'tilt-turn-left', label: 'Sol cift acilim' },
+  { value: 'tilt-turn-right', label: 'Sag cift acilim' },
+  { value: 'door-left', label: 'Sol kapi' },
+  { value: 'door-right', label: 'Sag kapi' },
+  { value: 'sliding-left', label: 'Surme sol' },
+  { value: 'sliding-right', label: 'Surme sag' },
+];
+
+const accessoryCategoryOptions: { value: AccessoryCategory; label: string }[] = [
+  { value: 'HANDLE', label: 'Kol' },
+  { value: 'HINGE', label: 'Mentese' },
+  { value: 'ESPAGNOLETTE', label: 'Ispanyolet' },
+  { value: 'LOCK', label: 'Kilit' },
+  { value: 'STRIKER', label: 'Karsilik' },
+  { value: 'SCREW', label: 'Vida' },
+  { value: 'CORNER', label: 'Kose' },
+  { value: 'GASKET', label: 'Conta' },
+  { value: 'SEAL', label: 'Sizdirmazlik' },
+  { value: 'ROLLER', label: 'Rulman' },
+  { value: 'MECHANISM', label: 'Mekanizma' },
+  { value: 'OTHER', label: 'Diger' },
+];
+
+const accessoryUnitOptions: { value: AccessoryUnit; label: string }[] = [
+  { value: 'PIECE', label: 'Adet' },
+  { value: 'METER', label: 'Metre' },
+  { value: 'SET', label: 'Set' },
+];
+
+const accessoryQuantityTypeOptions: { value: AccessoryQuantityCalculationType; label: string }[] = [
+  { value: 'FIXED_PER_TARGET', label: 'Hedef basina sabit' },
+  { value: 'PER_SASH', label: 'Kanat basina' },
+  { value: 'PER_DOOR', label: 'Kapi basina' },
+  { value: 'PER_METER', label: 'Metre basina' },
+  { value: 'CUSTOM', label: 'Ozel / henuz yok' },
+];
+
 const weldingAllowanceScopeOptions: { value: WeldingAllowanceScope; label: string }[] = [
   { value: 'PER_CUT_END', label: 'Her kesim ucu' },
   { value: 'PER_PIECE_TOTAL', label: 'Parca toplam' },
@@ -1297,6 +1577,16 @@ function MobileProfileEditor({
   onRemoveCompatibility,
   onSaveCutRule,
   onArchiveCutRule,
+  onVerifyCutRule,
+  onUnverifyCutRule,
+  onSaveGlazingRule,
+  onArchiveGlazingRule,
+  onVerifyGlazingRule,
+  onUnverifyGlazingRule,
+  onSaveAccessoryRule,
+  onArchiveAccessoryRule,
+  onVerifyAccessoryRule,
+  onUnverifyAccessoryRule,
 }: {
   values: ProductionProfileFormValues;
   profiles: ProductionProfileSystem[];
@@ -1310,11 +1600,24 @@ function MobileProfileEditor({
   onRemoveCompatibility: (id: string) => void;
   onSaveCutRule: (rule: CompanyProductionRule) => void;
   onArchiveCutRule: (rule: CompanyProductionRule) => void;
+  onVerifyCutRule: (rule: CompanyProductionRule) => void;
+  onUnverifyCutRule: (rule: CompanyProductionRule) => void;
+  onSaveGlazingRule: (rule: CompanyProductionRule) => void;
+  onArchiveGlazingRule: (rule: CompanyProductionRule) => void;
+  onVerifyGlazingRule: (rule: CompanyProductionRule) => void;
+  onUnverifyGlazingRule: (rule: CompanyProductionRule) => void;
+  onSaveAccessoryRule: (rule: CompanyProductionRule) => void;
+  onArchiveAccessoryRule: (rule: CompanyProductionRule) => void;
+  onVerifyAccessoryRule: (rule: CompanyProductionRule) => void;
+  onUnverifyAccessoryRule: (rule: CompanyProductionRule) => void;
 }) {
   const [openSections, setOpenSections] = useState({
     profile: true,
     production: true,
     cutRules: false,
+    glazingRules: false,
+    accessoryRules: false,
+    reinforcement: false,
     compatibility: false,
     technical: false,
   });
@@ -1322,6 +1625,10 @@ function MobileProfileEditor({
   const [pickerSearch, setPickerSearch] = useState('');
   const [editingCutRule, setEditingCutRule] = useState<CompanyProductionRule | null>(null);
   const [cutRuleModalVisible, setCutRuleModalVisible] = useState(false);
+  const [editingGlazingRule, setEditingGlazingRule] = useState<CompanyProductionRule | null>(null);
+  const [glazingRuleModalVisible, setGlazingRuleModalVisible] = useState(false);
+  const [editingAccessoryRule, setEditingAccessoryRule] = useState<CompanyProductionRule | null>(null);
+  const [accessoryRuleModalVisible, setAccessoryRuleModalVisible] = useState(false);
   const previewProfile = toProductionProfileSystem(
     values,
     selectedProfile?.companyId ?? 'preview-company',
@@ -1335,10 +1642,21 @@ function MobileProfileEditor({
   const activeCompatibilities = values.companyCompatibilities.filter(
     (compatibility) => compatibility.status !== 'ARCHIVED',
   );
+  const activeReinforcementCompatibilities = activeCompatibilities.filter(
+    (compatibility) => compatibility.compatibilityType === 'REINFORCEMENT',
+  );
+  const visibleCompatibilityGroups = compatibilityGroups.filter((group) => group.targetType !== 'REINFORCEMENT');
   const activeCutRules = values.companyProductionRules.filter(
     (rule) => rule.ruleType === 'CUT' && rule.status !== 'ARCHIVED',
   );
+  const activeGlazingRules = values.companyProductionRules.filter(
+    (rule) => rule.ruleType === 'GLAZING' && rule.status !== 'ARCHIVED',
+  );
+  const activeAccessoryRules = values.companyProductionRules.filter(
+    (rule) => rule.ruleType === 'ACCESSORY' && rule.status !== 'ARCHIVED',
+  );
   const isReinforcement = values.profileType === 'REINFORCEMENT';
+  const canSelectReinforcement = !isReinforcement && values.profileType !== 'GLAZING_BEAD';
   const shouldShowGlassFields = values.profileType === 'GLAZING_BEAD' || values.profileType === 'SASH' || values.profileType === 'DOOR_SASH';
 
   function toggle(section: keyof typeof openSections) {
@@ -1366,6 +1684,47 @@ function MobileProfileEditor({
     onSaveCutRule(rule);
     closeCutRuleModal();
   }
+
+  function openNewGlazingRule() {
+    setEditingGlazingRule(createDraftGlazingRule({
+      companyId: selectedProfile?.companyId ?? 'draft-company',
+      productionProfileSystemId: selectedProfile?.id ?? 'draft-profile',
+    }));
+    setGlazingRuleModalVisible(true);
+  }
+
+  function closeGlazingRuleModal() {
+    setGlazingRuleModalVisible(false);
+    setEditingGlazingRule(null);
+  }
+
+  function saveGlazingRuleFromModal(rule: CompanyProductionRule) {
+    onSaveGlazingRule(rule);
+    closeGlazingRuleModal();
+  }
+
+  function openNewAccessoryRule() {
+    setEditingAccessoryRule(createDraftAccessoryRule({
+      companyId: selectedProfile?.companyId ?? 'draft-company',
+      productionProfileSystemId: selectedProfile?.id ?? 'draft-profile',
+    }));
+    setAccessoryRuleModalVisible(true);
+  }
+
+  function closeAccessoryRuleModal() {
+    setAccessoryRuleModalVisible(false);
+    setEditingAccessoryRule(null);
+  }
+
+  function saveAccessoryRuleFromModal(rule: CompanyProductionRule) {
+    onSaveAccessoryRule(rule);
+    closeAccessoryRuleModal();
+  }
+
+  const glazingBeadProfiles = profiles
+    .filter((profile) => profile.status !== 'ARCHIVED')
+    .filter((profile) => (profile.profileType ?? 'OTHER') === 'GLAZING_BEAD')
+    .sort((first, second) => first.displayName.localeCompare(second.displayName, 'tr'));
 
   const pickerProfiles = profiles
     .filter((profile) => profile.status !== 'ARCHIVED')
@@ -1564,9 +1923,18 @@ function MobileProfileEditor({
                 <View style={styles.ruleInfo}>
                   <Text style={styles.ruleTitle}>{buildCompanyProductionRuleSummary(rule)}</Text>
                   <Text style={styles.profileMetaText}>
-                    {rule.sourceType === 'WORKSHOP_VERIFIED' ? 'Atolye dogruladi' : 'Manuel'} - {rule.verificationStatus}
+                    {rule.sourceType === 'WORKSHOP_VERIFIED' ? 'Atolye dogruladi' : 'Manuel'} - {verificationStatusLabel(rule.verificationStatus)}
                   </Text>
                 </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => (rule.verificationStatus === 'VERIFIED' ? onUnverifyCutRule(rule) : onVerifyCutRule(rule))}
+                  style={styles.ruleActionButton}
+                >
+                  <Text style={styles.ruleActionText}>
+                    {rule.verificationStatus === 'VERIFIED' ? 'Taslak yap' : 'Dogrula'}
+                  </Text>
+                </Pressable>
                 <Pressable accessibilityRole="button" onPress={() => onArchiveCutRule(rule)} style={styles.headerIconButton}>
                   <Ionicons name="trash-outline" size={18} color={colors.error} />
                 </Pressable>
@@ -1581,21 +1949,177 @@ function MobileProfileEditor({
       </AccordionSection>
 
       <AccordionSection
-        title="Uyumlu Parcalar"
-        subtitle={`${activeCompatibilities.length} parca secili`}
+        title="Cam Hesaplari"
+        subtitle={`${activeGlazingRules.length} aktif hesap`}
+        open={openSections.glazingRules}
+        onToggle={() => toggle('glazingRules')}
+        tone={activeGlazingRules.some((rule) => rule.verificationStatus === 'DRAFT') ? 'warning' : undefined}
+      >
+        <Text style={styles.profileHelpText}>
+          Camin hangi aciklik olcusune gore ve kac mm dusulerek hesaplanacagini tanimlayin. Deger yoksa sistem cam olcusu uretmez.
+        </Text>
+        {activeGlazingRules.length === 0 ? (
+          <Text style={styles.emptyListText}>Bu cam tipi icin cam hesabi tanimlanmamis.</Text>
+        ) : (
+          <View style={styles.ruleList}>
+            {activeGlazingRules.map((rule) => (
+              <Pressable
+                key={rule.id}
+                accessibilityRole="button"
+                onPress={() => {
+                  setEditingGlazingRule(rule);
+                  setGlazingRuleModalVisible(true);
+                }}
+                style={styles.ruleRow}
+              >
+                <View style={styles.ruleInfo}>
+                  <Text style={styles.ruleTitle}>{buildGlazingRuleSummary(rule)}</Text>
+                  <Text style={styles.profileMetaText}>{getGlazingBeadProfileLabel(rule.glazingBeadProfileId, profiles)}</Text>
+                  <Text style={styles.profileMetaText}>
+                    {rule.verificationStatus === 'DRAFT'
+                      ? 'Cam hesabi henuz dogrulanmadi.'
+                      : verificationStatusLabel(rule.verificationStatus)}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => (rule.verificationStatus === 'VERIFIED' ? onUnverifyGlazingRule(rule) : onVerifyGlazingRule(rule))}
+                  style={styles.ruleActionButton}
+                >
+                  <Text style={styles.ruleActionText}>
+                    {rule.verificationStatus === 'VERIFIED' ? 'Taslak yap' : 'Dogrula'}
+                  </Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => onArchiveGlazingRule(rule)} style={styles.headerIconButton}>
+                  <Ionicons name="trash-outline" size={18} color={colors.error} />
+                </Pressable>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <Pressable accessibilityRole="button" onPress={openNewGlazingRule} style={styles.addRuleButton}>
+          <Ionicons name="add" size={18} color={colors.surface} />
+          <Text style={styles.addRuleButtonText}>Cam Hesabi Ekle</Text>
+        </Pressable>
+      </AccordionSection>
+
+      <AccordionSection
+        title="Aksesuar BOM Kurallari"
+        subtitle={`${activeAccessoryRules.length} aktif kural`}
+        open={openSections.accessoryRules}
+        onToggle={() => toggle('accessoryRules')}
+        tone={activeAccessoryRules.some((rule) => rule.verificationStatus === 'DRAFT') ? 'warning' : undefined}
+      >
+        <Text style={styles.profileHelpText}>
+          Hangi acilim, kapi veya kanat icin hangi aksesuarin kac adet kullanilacagini tanimlayin. Kural yoksa PDF aksesuar adedi uretmez.
+        </Text>
+        {activeAccessoryRules.length === 0 ? (
+          <Text style={styles.emptyListText}>Bu profil sistemi icin aksesuar BOM kurali yok.</Text>
+        ) : (
+          <View style={styles.ruleList}>
+            {activeAccessoryRules.map((rule) => (
+              <Pressable
+                key={rule.id}
+                accessibilityRole="button"
+                onPress={() => {
+                  setEditingAccessoryRule(rule);
+                  setAccessoryRuleModalVisible(true);
+                }}
+                style={styles.ruleRow}
+              >
+                <View style={styles.ruleInfo}>
+                  <Text style={styles.ruleTitle}>{buildAccessoryRuleSummary(rule)}</Text>
+                  <Text style={styles.profileMetaText}>
+                    {rule.accessoryId ?? 'Aksesuar kodu yok'} - {verificationStatusLabel(rule.verificationStatus)}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => (rule.verificationStatus === 'VERIFIED' ? onUnverifyAccessoryRule(rule) : onVerifyAccessoryRule(rule))}
+                  style={styles.ruleActionButton}
+                >
+                  <Text style={styles.ruleActionText}>
+                    {rule.verificationStatus === 'VERIFIED' ? 'Taslak yap' : 'Dogrula'}
+                  </Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => onArchiveAccessoryRule(rule)} style={styles.headerIconButton}>
+                  <Ionicons name="trash-outline" size={18} color={colors.error} />
+                </Pressable>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <Pressable accessibilityRole="button" onPress={openNewAccessoryRule} style={styles.addRuleButton}>
+          <Ionicons name="add" size={18} color={colors.surface} />
+          <Text style={styles.addRuleButtonText}>Aksesuar Kurali Ekle</Text>
+        </Pressable>
+      </AccordionSection>
+
+      <AccordionSection
+        title="Destek Saci / Takviye"
+        subtitle={
+          isReinforcement
+            ? 'Bu kayit destek saci profilidir'
+            : activeReinforcementCompatibilities.length > 0
+              ? `${activeReinforcementCompatibilities.length} destek saci secili`
+              : 'Destek saci secilmedi'
+        }
+        open={openSections.reinforcement}
+        onToggle={() => toggle('reinforcement')}
+        tone={!isReinforcement && activeReinforcementCompatibilities.length === 0 ? 'warning' : undefined}
+      >
+        {isReinforcement ? (
+          <View style={styles.readOnlyPreviewBox}>
+            <Text style={styles.compactLabel}>Destek Saci Profili</Text>
+            <Text style={styles.profileHelpText}>
+              Bu kayit PVC ic kanalina takilan sac profilidir. Kasa, kanat veya orta kayit profillerinden bu kaydi destek saci olarak secebilirsiniz.
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.profileHelpText}>
+              Her PVC profilin ic kanali farkli oldugu icin kasa, kanat veya orta kayit icin hangi destek sacinin kullanildigini burada secin.
+            </Text>
+            <View style={styles.reinforcementStatusBox}>
+              <Text style={styles.compactLabel}>
+                {activeReinforcementCompatibilities.length > 0 ? 'Destek saci gerekli' : 'Henuz belirlenmedi'}
+              </Text>
+              <Text style={styles.profileHelpText}>
+                Gerekli degilse destek saci secmeyin. Gerekliyse yalnizca REINFORCEMENT tipindeki sac profilini secin.
+              </Text>
+            </View>
+            <SelectedCompatibilityChips
+              compatibilities={activeReinforcementCompatibilities}
+              profiles={profiles}
+              onRemove={onRemoveCompatibility}
+            />
+            {canSelectReinforcement ? (
+              <Pressable accessibilityRole="button" onPress={() => setPickerType('REINFORCEMENT')} style={styles.addRuleButton}>
+                <Ionicons name="add" size={18} color={colors.surface} />
+                <Text style={styles.addRuleButtonText}>Destek Saci Sec</Text>
+              </Pressable>
+            ) : null}
+          </>
+        )}
+      </AccordionSection>
+
+      <AccordionSection
+        title="Sistemde Kullanılan Parçalar"
+        subtitle={`${activeCompatibilities.length - activeReinforcementCompatibilities.length} parça seçili`}
         open={openSections.compatibility}
         onToggle={() => toggle('compatibility')}
       >
-        {compatibilityGroups.length === 0 ? (
+        <Text style={styles.profileHelpText}>Profil Parçaları ekranındaki kayıtlar burada tipine göre seçilir. Kasa için kanat, orta kayıt, cam çıtası ve destek sacı gibi parçaları bağlayabilirsin.</Text>
+        {visibleCompatibilityGroups.length === 0 ? (
           <Text style={styles.profileHelpText}>Bu profil tipi i?in ?imdilik Özel uyumluluk alan? yok.</Text>
         ) : (
-          compatibilityGroups.map((group) => (
+          visibleCompatibilityGroups.map((group) => (
             <View key={`${group.title}-${group.targetType}`} style={styles.compatibilityBlock}>
               <View style={styles.compatibilityBlockHeader}>
                 <Text style={styles.compactLabel}>{group.title}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setPickerType(group.targetType)} style={styles.addSmallButton}>
                   <Ionicons name="add" size={18} color={colors.primary} />
-                  <Text style={styles.addSmallButtonText}>Profil Se?</Text>
+                  <Text style={styles.addSmallButtonText}>Par?a Se?</Text>
                 </Pressable>
               </View>
               <SelectedCompatibilityChips
@@ -1686,6 +2210,19 @@ function MobileProfileEditor({
         onClose={closeCutRuleModal}
         onSave={saveCutRuleFromModal}
       />
+      <GlazingRuleEditorModal
+        visible={glazingRuleModalVisible}
+        rule={editingGlazingRule}
+        glazingBeadProfiles={glazingBeadProfiles}
+        onClose={closeGlazingRuleModal}
+        onSave={saveGlazingRuleFromModal}
+      />
+      <AccessoryRuleEditorModal
+        visible={accessoryRuleModalVisible}
+        rule={editingAccessoryRule}
+        onClose={closeAccessoryRuleModal}
+        onSave={saveAccessoryRuleFromModal}
+      />
     </View>
   );
 }
@@ -1701,7 +2238,7 @@ function AccordionSection({
   title: string;
   subtitle?: string;
   open: boolean;
-  tone?: 'success' | 'warning';
+  tone?: 'success' | 'warning' | undefined;
   children: ReactNode;
   onToggle: () => void;
 }) {
@@ -1875,7 +2412,7 @@ function ProfilePickerModal({
       <View style={styles.modalBackdrop}>
         <View style={styles.profilePickerSheet}>
           <View style={styles.profilePickerHeader}>
-            <Text style={styles.sectionTitle}>Profil Se?</Text>
+            <Text style={styles.sectionTitle}>Par?a Se?</Text>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerIconButton}>
               <Ionicons name="close" size={20} color={colors.textPrimary} />
             </Pressable>
@@ -1893,7 +2430,7 @@ function ProfilePickerModal({
           </View>
           <ScrollView style={styles.profilePickerList} keyboardShouldPersistTaps="handled">
             {profiles.length === 0 ? (
-              <Text style={styles.emptyListText}>Bu tipte aktif profil bulunamad?.</Text>
+              <Text style={styles.emptyListText}>Bu tipte aktif profil parçası bulunamadı.</Text>
             ) : (
               profiles.map((profile) => (
                 <Pressable
@@ -2160,6 +2697,381 @@ function CutRuleEditorModal({
   );
 }
 
+function GlazingRuleEditorModal({
+  visible,
+  rule,
+  glazingBeadProfiles,
+  onClose,
+  onSave,
+}: {
+  visible: boolean;
+  rule: CompanyProductionRule | null;
+  glazingBeadProfiles: ProductionProfileSystem[];
+  onClose: () => void;
+  onSave: (rule: CompanyProductionRule) => void;
+}) {
+  const [draft, setDraft] = useState<CompanyProductionRule | null>(rule);
+  const [widthValueText, setWidthValueText] = useState(rule?.widthValueMm === null || rule?.widthValueMm === undefined ? '' : String(rule.widthValueMm));
+  const [heightValueText, setHeightValueText] = useState(rule?.heightValueMm === null || rule?.heightValueMm === undefined ? '' : String(rule.heightValueMm));
+  const [error, setError] = useState<string | null>(null);
+
+  if (visible && rule && draft?.id !== rule.id) {
+    setDraft(rule);
+    setWidthValueText(rule.widthValueMm === null || rule.widthValueMm === undefined ? '' : String(rule.widthValueMm));
+    setHeightValueText(rule.heightValueMm === null || rule.heightValueMm === undefined ? '' : String(rule.heightValueMm));
+    setError(null);
+  }
+
+  if (!draft) {
+    return null;
+  }
+
+  const targetContext = draft.targetContext ?? 'FIXED_GLAZING_OPENING';
+  const referenceLabel = getGlazingReferenceLabel(targetContext);
+  const glazingBeadOptions = [
+    { value: 'none', label: 'Cam citasi secilmedi' },
+    ...glazingBeadProfiles.map((profile) => ({
+      value: profile.id,
+      label: [profile.stockCode ?? profile.frameProfileCode, profile.displayName, profile.color, profile.seriesName]
+        .filter(Boolean)
+        .join(' - '),
+    })),
+  ];
+
+  function update<K extends keyof CompanyProductionRule>(key: K, value: CompanyProductionRule[K]) {
+    setDraft((current) => (current ? { ...current, [key]: value } : current));
+    setError(null);
+  }
+
+  function submit() {
+    if (!draft) {
+      return;
+    }
+
+    const widthValueMm = parseDecimal(widthValueText);
+    const heightValueMm = parseDecimal(heightValueText);
+    if (
+      widthValueMm === null ||
+      heightValueMm === null ||
+      widthValueMm < 0 ||
+      heightValueMm < 0 ||
+      !Number.isFinite(widthValueMm) ||
+      !Number.isFinite(heightValueMm)
+    ) {
+      setError('En ve boy icin 0 veya daha buyuk gecerli mm degeri girin. Negatif deger kullanmayin.');
+      return;
+    }
+
+    onSave({
+      ...draft,
+      ruleType: 'GLAZING',
+      resultProfileType: 'GLAZING_BEAD',
+      referenceContext: 'GLASS_OPENING',
+      operation: draft.widthOperation ?? 'SUBTRACT',
+      valueMm: widthValueMm,
+      targetContext,
+      widthOperation: draft.widthOperation ?? 'SUBTRACT',
+      widthValueMm,
+      heightOperation: draft.heightOperation ?? 'SUBTRACT',
+      heightValueMm,
+      glazingBeadProfileId: draft.glazingBeadProfileId ?? null,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  return (
+    <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
+        <View style={styles.profilePickerSheet}>
+          <View style={styles.profilePickerHeader}>
+            <Text style={styles.sectionTitle}>Cam Hesabi</Text>
+            <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerIconButton}>
+              <Ionicons name="close" size={20} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            style={styles.modalFormScroll}
+            contentContainerStyle={styles.modalFormContent}
+          >
+            <Text style={styles.profileHelpText}>
+              Camin hangi aciklik olcusune gore ve kac mm dusulerek hesaplanacagini tanimlayin.
+            </Text>
+            <ChoiceGrid
+              label="Camin Kullanildigi Yer"
+              options={glazingScenarioOptions.map((option) => ({ label: option.label, value: option.value }))}
+              value={targetContext}
+              onSelect={(value) => update('targetContext', value)}
+            />
+            <View style={styles.readOnlyPreviewBox}>
+              <Text style={styles.compactLabel}>Referans Olcu</Text>
+              <Text style={styles.profileHelpText}>{referenceLabel}</Text>
+            </View>
+            <Text style={styles.subsectionTitle}>En Hesabi</Text>
+            <ChoiceGrid
+              label="Islem"
+              options={cutRuleOperationOptions}
+              value={draft.widthOperation ?? 'SUBTRACT'}
+              onSelect={(value) => update('widthOperation', value)}
+            />
+            <MiniField
+              label="Deger"
+              placeholder="mm"
+              suffix="mm"
+              value={widthValueText}
+              onChangeText={(value) => {
+                setWidthValueText(value);
+                setError(null);
+              }}
+            />
+            <Text style={styles.subsectionTitle}>Boy Hesabi</Text>
+            <ChoiceGrid
+              label="Islem"
+              options={cutRuleOperationOptions}
+              value={draft.heightOperation ?? 'SUBTRACT'}
+              onSelect={(value) => update('heightOperation', value)}
+            />
+            <MiniField
+              label="Deger"
+              placeholder="mm"
+              suffix="mm"
+              value={heightValueText}
+              onChangeText={(value) => {
+                setHeightValueText(value);
+                setError(null);
+              }}
+            />
+            <ChoiceGrid
+              label="Cam Citasi"
+              options={glazingBeadOptions}
+              value={draft.glazingBeadProfileId ?? 'none'}
+              onSelect={(value) => update('glazingBeadProfileId', value === 'none' ? null : value)}
+            />
+            <MiniField
+              label="Not"
+              placeholder="Opsiyonel"
+              value={draft.note ?? ''}
+              onChangeText={(value) => update('note', value)}
+            />
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <View style={styles.readOnlyPreviewBox}>
+              <Text style={styles.compactLabel}>Ornek Hesap</Text>
+              <Text style={styles.profileHelpText}>Uretim dogrulamasi yerine gecmez; sadece girdiginiz kuralin nasil okunacagini gosterir.</Text>
+            </View>
+          </ScrollView>
+          <AppButton label="Kaydet" onPress={submit} />
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function AccessoryRuleEditorModal({
+  visible,
+  rule,
+  onClose,
+  onSave,
+}: {
+  visible: boolean;
+  rule: CompanyProductionRule | null;
+  onClose: () => void;
+  onSave: (rule: CompanyProductionRule) => void;
+}) {
+  const [draft, setDraft] = useState<CompanyProductionRule | null>(rule);
+  const [quantityText, setQuantityText] = useState(rule?.quantity === null || rule?.quantity === undefined ? '' : String(rule.quantity));
+  const [minWidthText, setMinWidthText] = useState(rule?.minWidthMm === null || rule?.minWidthMm === undefined ? '' : String(rule.minWidthMm));
+  const [maxWidthText, setMaxWidthText] = useState(rule?.maxWidthMm === null || rule?.maxWidthMm === undefined ? '' : String(rule.maxWidthMm));
+  const [minHeightText, setMinHeightText] = useState(rule?.minHeightMm === null || rule?.minHeightMm === undefined ? '' : String(rule.minHeightMm));
+  const [maxHeightText, setMaxHeightText] = useState(rule?.maxHeightMm === null || rule?.maxHeightMm === undefined ? '' : String(rule.maxHeightMm));
+  const [error, setError] = useState<string | null>(null);
+
+  if (visible && rule && draft?.id !== rule.id) {
+    setDraft(rule);
+    setQuantityText(rule.quantity === null || rule.quantity === undefined ? '' : String(rule.quantity));
+    setMinWidthText(rule.minWidthMm === null || rule.minWidthMm === undefined ? '' : String(rule.minWidthMm));
+    setMaxWidthText(rule.maxWidthMm === null || rule.maxWidthMm === undefined ? '' : String(rule.maxWidthMm));
+    setMinHeightText(rule.minHeightMm === null || rule.minHeightMm === undefined ? '' : String(rule.minHeightMm));
+    setMaxHeightText(rule.maxHeightMm === null || rule.maxHeightMm === undefined ? '' : String(rule.maxHeightMm));
+    setError(null);
+  }
+
+  if (!draft) {
+    return null;
+  }
+
+  function update<K extends keyof CompanyProductionRule>(key: K, value: CompanyProductionRule[K]) {
+    setDraft((current) => (current ? { ...current, [key]: value } : current));
+    setError(null);
+  }
+
+  function parseOptionalMm(value: string): number | null {
+    if (!value.trim()) {
+      return null;
+    }
+
+    return parseDecimal(value);
+  }
+
+  function submit() {
+    if (!draft) {
+      return;
+    }
+
+    const quantity = draft.quantityCalculationType === 'CUSTOM' ? null : parseDecimal(quantityText);
+    const minWidthMm = parseOptionalMm(minWidthText);
+    const maxWidthMm = parseOptionalMm(maxWidthText);
+    const minHeightMm = parseOptionalMm(minHeightText);
+    const maxHeightMm = parseOptionalMm(maxHeightText);
+    const accessoryId = draft.accessoryId?.trim();
+
+    if (!accessoryId) {
+      setError('Aksesuar stok/katalog kodunu girin.');
+      return;
+    }
+
+    if (
+      draft.quantityCalculationType !== 'CUSTOM' &&
+      (quantity === null || quantity < 0 || !Number.isFinite(quantity))
+    ) {
+      setError('Miktar icin 0 veya daha buyuk gecerli bir deger girin.');
+      return;
+    }
+
+    if (
+      [minWidthMm, maxWidthMm, minHeightMm, maxHeightMm].some((value) => value !== null && (!Number.isFinite(value) || value < 0))
+    ) {
+      setError('Olcu kosullari 0 veya daha buyuk mm degeri olmali.');
+      return;
+    }
+
+    if (minWidthMm !== null && maxWidthMm !== null && maxWidthMm < minWidthMm) {
+      setError('Maksimum genislik minimum genislikten kucuk olamaz.');
+      return;
+    }
+
+    if (minHeightMm !== null && maxHeightMm !== null && maxHeightMm < minHeightMm) {
+      setError('Maksimum yukseklik minimum yukseklikten kucuk olamaz.');
+      return;
+    }
+
+    onSave({
+      ...draft,
+      ruleType: 'ACCESSORY',
+      resultProfileType: null,
+      referenceContext: 'OTHER',
+      operation: 'SUBTRACT',
+      valueMm: 0,
+      accessoryTargetContext: draft.accessoryTargetContext ?? 'TURN_SASH',
+      accessoryOpeningType: draft.accessoryOpeningType ?? null,
+      accessoryId,
+      accessoryCategory: draft.accessoryCategory ?? 'HANDLE',
+      accessoryUnit: draft.accessoryUnit ?? 'PIECE',
+      quantityCalculationType: draft.quantityCalculationType ?? 'FIXED_PER_TARGET',
+      quantity,
+      minWidthMm,
+      maxWidthMm,
+      minHeightMm,
+      maxHeightMm,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  return (
+    <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
+        <View style={styles.profilePickerSheet}>
+          <View style={styles.profilePickerHeader}>
+            <Text style={styles.sectionTitle}>Aksesuar BOM Kurali</Text>
+            <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerIconButton}>
+              <Ionicons name="close" size={20} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            style={styles.modalFormScroll}
+            contentContainerStyle={styles.modalFormContent}
+          >
+            <Text style={styles.profileHelpText}>
+              Secilen profil sisteminde hangi acilim veya kapi icin hangi aksesuarin kac adet kullanilacagini tanimlayin.
+            </Text>
+            <ChoiceGrid
+              label="Hedef"
+              options={accessoryTargetContextOptions}
+              value={draft.accessoryTargetContext ?? 'TURN_SASH'}
+              onSelect={(value) => update('accessoryTargetContext', value)}
+            />
+            <ChoiceGrid
+              label="Acilim Tipi"
+              options={accessoryOpeningTypeOptions}
+              value={draft.accessoryOpeningType ?? 'any'}
+              onSelect={(value) => update('accessoryOpeningType', value === 'any' ? null : value)}
+            />
+            <MiniField
+              label="Aksesuar / Stok Kodu"
+              placeholder="HND-001"
+              value={draft.accessoryId ?? ''}
+              onChangeText={(value) => update('accessoryId', value)}
+            />
+            <ChoiceGrid
+              label="Kategori"
+              options={accessoryCategoryOptions}
+              value={draft.accessoryCategory ?? 'HANDLE'}
+              onSelect={(value) => update('accessoryCategory', value)}
+            />
+            <ChoiceGrid
+              label="Birim"
+              options={accessoryUnitOptions}
+              value={draft.accessoryUnit ?? 'PIECE'}
+              onSelect={(value) => update('accessoryUnit', value)}
+            />
+            <ChoiceGrid
+              label="Miktar Hesabi"
+              options={accessoryQuantityTypeOptions}
+              value={draft.quantityCalculationType ?? 'FIXED_PER_TARGET'}
+              onSelect={(value) => update('quantityCalculationType', value)}
+            />
+            {draft.quantityCalculationType !== 'CUSTOM' ? (
+              <MiniField
+                label="Miktar"
+                placeholder="1"
+                value={quantityText}
+                onChangeText={(value) => {
+                  setQuantityText(value);
+                  setError(null);
+                }}
+              />
+            ) : (
+              <Text style={styles.blockedText}>CUSTOM seciliyse sistem otomatik miktar uretmez; bu kural uretim PDF'i icin tamamlanmis sayilmaz.</Text>
+            )}
+            <Text style={styles.subsectionTitle}>Olcu Kosullari</Text>
+            <Text style={styles.profileHelpText}>Bos birakilan kosul uygulanmaz. Ornek: 1000-1900 arasi ispanyolet secimi.</Text>
+            <View style={styles.twoColumnGrid}>
+              <MiniField label="Min Genislik" placeholder="mm" value={minWidthText} onChangeText={setMinWidthText} suffix="mm" />
+              <MiniField label="Max Genislik" placeholder="mm" value={maxWidthText} onChangeText={setMaxWidthText} suffix="mm" />
+            </View>
+            <View style={styles.twoColumnGrid}>
+              <MiniField label="Min Yukseklik" placeholder="mm" value={minHeightText} onChangeText={setMinHeightText} suffix="mm" />
+              <MiniField label="Max Yukseklik" placeholder="mm" value={maxHeightText} onChangeText={setMaxHeightText} suffix="mm" />
+            </View>
+            <MiniField
+              label="Not"
+              placeholder="Opsiyonel"
+              value={draft.note ?? ''}
+              onChangeText={(value) => update('note', value)}
+            />
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+          </ScrollView>
+          <AppButton label="Kaydet" onPress={submit} />
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 function createDraftCutRule(input: { companyId: string; productionProfileSystemId: string }): CompanyProductionRule {
   const now = new Date().toISOString();
   return {
@@ -2183,16 +3095,75 @@ function createDraftCutRule(input: { companyId: string; productionProfileSystemI
   };
 }
 
+function createDraftGlazingRule(input: { companyId: string; productionProfileSystemId: string }): CompanyProductionRule {
+  const now = new Date().toISOString();
+  return {
+    id: `draft-rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    companyId: input.companyId,
+    productionProfileSystemId: input.productionProfileSystemId,
+    ruleType: 'GLAZING',
+    resultProfileType: 'GLAZING_BEAD',
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'GLASS_OPENING',
+    operation: 'SUBTRACT',
+    valueMm: 0,
+    targetContext: 'FIXED_GLAZING_OPENING',
+    widthOperation: 'SUBTRACT',
+    widthValueMm: null,
+    heightOperation: 'SUBTRACT',
+    heightValueMm: null,
+    glazingBeadProfileId: null,
+    sourceType: 'MANUAL',
+    verificationStatus: 'DRAFT',
+    status: 'ACTIVE',
+    note: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function createDraftAccessoryRule(input: { companyId: string; productionProfileSystemId: string }): CompanyProductionRule {
+  const now = new Date().toISOString();
+  return {
+    id: `draft-rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    companyId: input.companyId,
+    productionProfileSystemId: input.productionProfileSystemId,
+    ruleType: 'ACCESSORY',
+    resultProfileType: null,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'OTHER',
+    operation: 'SUBTRACT',
+    valueMm: 0,
+    accessoryTargetContext: 'TURN_SASH',
+    accessoryOpeningType: null,
+    accessoryId: '',
+    accessoryCategory: 'HANDLE',
+    accessoryUnit: 'PIECE',
+    quantityCalculationType: 'FIXED_PER_TARGET',
+    quantity: 1,
+    minWidthMm: null,
+    maxWidthMm: null,
+    minHeightMm: null,
+    maxHeightMm: null,
+    sourceType: 'MANUAL',
+    verificationStatus: 'DRAFT',
+    status: 'ACTIVE',
+    note: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 function upsertRuleByScope(rules: CompanyProductionRule[], nextRule: CompanyProductionRule): CompanyProductionRule[] {
   const activeDuplicate = rules.find(
     (rule) =>
       rule.status === 'ACTIVE' &&
       rule.ruleType === nextRule.ruleType &&
-      rule.resultProfileType === nextRule.resultProfileType &&
-      (rule.resultProfileId ?? null) === (nextRule.resultProfileId ?? null) &&
-      rule.referenceContext === nextRule.referenceContext &&
-      (rule.sourceProfileId ?? null) === (nextRule.sourceProfileId ?? null) &&
-      (rule.targetProfileId ?? null) === (nextRule.targetProfileId ?? null),
+      getLocalCompanyProductionRuleScope(rule) === getLocalCompanyProductionRuleScope(nextRule),
   );
 
   if (!activeDuplicate) {
@@ -2210,6 +3181,113 @@ function upsertRuleByScope(rules: CompanyProductionRule[], nextRule: CompanyProd
   );
 }
 
+function getLocalCompanyProductionRuleScope(rule: CompanyProductionRule): string {
+  if (rule.ruleType === 'GLAZING') {
+    return [
+      rule.companyId,
+      rule.productionProfileSystemId,
+      rule.ruleType,
+      rule.targetContext ?? '',
+      rule.resultProfileId ?? '',
+      rule.glazingBeadProfileId ?? '',
+    ].join('|');
+  }
+
+  if (rule.ruleType === 'ACCESSORY') {
+    return [
+      rule.companyId,
+      rule.productionProfileSystemId,
+      rule.ruleType,
+      rule.accessoryTargetContext ?? '',
+      rule.accessoryOpeningType ?? '',
+      rule.accessoryId ?? '',
+      rule.minWidthMm ?? '',
+      rule.maxWidthMm ?? '',
+      rule.minHeightMm ?? '',
+      rule.maxHeightMm ?? '',
+    ].join('|');
+  }
+
+  return [
+    rule.companyId,
+    rule.productionProfileSystemId,
+    rule.ruleType,
+    rule.resultProfileType ?? '',
+    rule.resultProfileId ?? '',
+    rule.referenceContext,
+    rule.sourceProfileId ?? '',
+    rule.targetProfileId ?? '',
+  ].join('|');
+}
+
+function buildAccessoryRuleSummary(rule: CompanyProductionRule): string {
+  const target = getAccessoryTargetContextLabel(rule.accessoryTargetContext ?? 'OTHER');
+  const opening = rule.accessoryOpeningType ? getAccessoryOpeningTypeLabel(rule.accessoryOpeningType) : 'Tum acilimlar';
+  const category = getAccessoryCategoryLabel(rule.accessoryCategory ?? 'OTHER');
+  const quantityType = getAccessoryQuantityTypeLabel(rule.quantityCalculationType ?? 'CUSTOM');
+  const quantity = rule.quantityCalculationType === 'CUSTOM' ? 'ozel' : `${rule.quantity ?? 0} ${getAccessoryUnitLabel(rule.accessoryUnit ?? 'PIECE')}`;
+  return `${target} / ${opening} - ${category}: ${quantity} (${quantityType})`;
+}
+
+function getAccessoryTargetContextLabel(context: AccessoryTargetContext): string {
+  return accessoryTargetContextOptions.find((option) => option.value === context)?.label ?? 'Diger';
+}
+
+function getAccessoryOpeningTypeLabel(openingType: string): string {
+  return accessoryOpeningTypeOptions.find((option) => option.value === openingType)?.label ?? openingType;
+}
+
+function getAccessoryCategoryLabel(category: AccessoryCategory): string {
+  return accessoryCategoryOptions.find((option) => option.value === category)?.label ?? 'Diger';
+}
+
+function getAccessoryUnitLabel(unit: AccessoryUnit): string {
+  return accessoryUnitOptions.find((option) => option.value === unit)?.label.toLocaleLowerCase('tr-TR') ?? unit;
+}
+
+function getAccessoryQuantityTypeLabel(type: AccessoryQuantityCalculationType): string {
+  return accessoryQuantityTypeOptions.find((option) => option.value === type)?.label ?? 'Ozel';
+}
+
+function buildGlazingRuleSummary(rule: CompanyProductionRule): string {
+  const context = getGlazingScenarioLabel(rule.targetContext ?? 'OTHER');
+  const reference = getGlazingReferenceLabel(rule.targetContext ?? 'OTHER');
+  const widthOperation = getOperationVerb(rule.widthOperation ?? 'SUBTRACT');
+  const heightOperation = getOperationVerb(rule.heightOperation ?? 'SUBTRACT');
+  const widthValue = rule.widthValueMm ?? 0;
+  const heightValue = rule.heightValueMm ?? 0;
+
+  return `${context} - ${reference} eninden ${widthValue} mm ${widthOperation}, boyundan ${heightValue} mm ${heightOperation}`;
+}
+
+function getGlazingScenarioLabel(context: GlazingContext): string {
+  return glazingScenarioOptions.find((option) => option.value === context)?.label ?? 'Diger';
+}
+
+function getGlazingReferenceLabel(context: GlazingContext): string {
+  return glazingScenarioOptions.find((option) => option.value === context)?.referenceLabel ?? 'Diger';
+}
+
+function getOperationVerb(operation: CompanyProductionRuleOperation): string {
+  return operation === 'ADD' ? 'ekle' : 'cikar';
+}
+
+function getGlazingBeadProfileLabel(
+  glazingBeadProfileId: string | null | undefined,
+  profiles: ProductionProfileSystem[],
+): string {
+  if (!glazingBeadProfileId) {
+    return 'Cam citasi secilmedi';
+  }
+
+  const profile = profiles.find((item) => item.id === glazingBeadProfileId);
+  if (!profile) {
+    return 'Cam citasi: kayit bulunamadi';
+  }
+
+  return `Cam citasi: ${[profile.stockCode ?? profile.frameProfileCode, profile.displayName].filter(Boolean).join(' - ')}`;
+}
+
 function ProfileAddFormCardV2({
   values,
   profiles,
@@ -2223,6 +3301,16 @@ function ProfileAddFormCardV2({
   onRemoveCompatibility,
   onSaveCutRule,
   onArchiveCutRule,
+  onVerifyCutRule,
+  onUnverifyCutRule,
+  onSaveGlazingRule,
+  onArchiveGlazingRule,
+  onVerifyGlazingRule,
+  onUnverifyGlazingRule,
+  onSaveAccessoryRule,
+  onArchiveAccessoryRule,
+  onVerifyAccessoryRule,
+  onUnverifyAccessoryRule,
 }: {
   values: ProductionProfileFormValues;
   profiles: ProductionProfileSystem[];
@@ -2236,6 +3324,16 @@ function ProfileAddFormCardV2({
   onRemoveCompatibility: (id: string) => void;
   onSaveCutRule: (rule: CompanyProductionRule) => void;
   onArchiveCutRule: (rule: CompanyProductionRule) => void;
+  onVerifyCutRule: (rule: CompanyProductionRule) => void;
+  onUnverifyCutRule: (rule: CompanyProductionRule) => void;
+  onSaveGlazingRule: (rule: CompanyProductionRule) => void;
+  onArchiveGlazingRule: (rule: CompanyProductionRule) => void;
+  onVerifyGlazingRule: (rule: CompanyProductionRule) => void;
+  onUnverifyGlazingRule: (rule: CompanyProductionRule) => void;
+  onSaveAccessoryRule: (rule: CompanyProductionRule) => void;
+  onArchiveAccessoryRule: (rule: CompanyProductionRule) => void;
+  onVerifyAccessoryRule: (rule: CompanyProductionRule) => void;
+  onUnverifyAccessoryRule: (rule: CompanyProductionRule) => void;
 }) {
   return (
     <MobileProfileEditor
@@ -2251,6 +3349,16 @@ function ProfileAddFormCardV2({
       onRemoveCompatibility={onRemoveCompatibility}
       onSaveCutRule={onSaveCutRule}
       onArchiveCutRule={onArchiveCutRule}
+      onVerifyCutRule={onVerifyCutRule}
+      onUnverifyCutRule={onUnverifyCutRule}
+      onSaveGlazingRule={onSaveGlazingRule}
+      onArchiveGlazingRule={onArchiveGlazingRule}
+      onVerifyGlazingRule={onVerifyGlazingRule}
+      onUnverifyGlazingRule={onUnverifyGlazingRule}
+      onSaveAccessoryRule={onSaveAccessoryRule}
+      onArchiveAccessoryRule={onArchiveAccessoryRule}
+      onVerifyAccessoryRule={onVerifyAccessoryRule}
+      onUnverifyAccessoryRule={onUnverifyAccessoryRule}
     />
   );
 
@@ -4172,6 +5280,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     padding: spacing.sm,
   },
+  reinforcementStatusBox: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
   ruleList: {
     gap: spacing.xs,
   },
@@ -4188,6 +5304,20 @@ const styles = StyleSheet.create({
   ruleInfo: {
     flex: 1,
     gap: 2,
+  },
+  ruleActionButton: {
+    alignItems: 'center',
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 34,
+    paddingHorizontal: spacing.sm,
+  },
+  ruleActionText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '900',
   },
   ruleTitle: {
     ...typography.body,
@@ -4219,8 +5349,15 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     gap: spacing.sm,
-    maxHeight: '82%',
+    maxHeight: '90%',
     padding: spacing.md,
+  },
+  modalFormScroll: {
+    flexShrink: 1,
+  },
+  modalFormContent: {
+    gap: spacing.sm,
+    paddingBottom: spacing.md,
   },
   profilePickerHeader: {
     alignItems: 'center',

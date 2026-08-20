@@ -1,9 +1,10 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ReactNode, useCallback, useRef, useState } from 'react';
+import { ComponentProps, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -24,6 +25,7 @@ import {
 } from '../../../database/repositories/createRepositories';
 import { getPricingSettings } from '../../../database/repositories/PricingSettingsRepository';
 import { Customer } from '../../../domain/customers/entities/Customer';
+import { DesignProject } from '../../../domain/designs/entities/DesignProject';
 import { InsectScreenType } from '../../../domain/designs/entities/PanelNode';
 import {
   createCustomColorId,
@@ -33,13 +35,15 @@ import {
 } from '../../../domain/designs/colors/profileColorOptions';
 import { OpeningType } from '../../../domain/designs/enums/OpeningType';
 import { JobStatus } from '../../../domain/designs/enums/JobStatus';
+import { SplitDirection } from '../../../domain/designs/enums/SplitDirection';
 import { AddPanelInfillType } from '../../../domain/designs/utils/editDesignTree';
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
 import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
-import { findNodeById } from '../../../domain/designs/utils/findNodeById';
+import { collectPanels, findNodeById } from '../../../domain/designs/utils/findNodeById';
+import { getPanelRealDimensions } from '../../../domain/designs/utils/getPanelDimensions';
 import { isArchTopFrame } from '../../../domain/designs/utils/frameShape';
 import { consumeDesignStock } from '../../../domain/inventory/consumeDesignStock';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
@@ -75,7 +79,7 @@ export function DesignEditorScreen() {
     reload,
     selectPanelById,
     clearEditorSelection,
-    splitSelectedPanel,
+    splitSelectedPanelByMeasurements,
     removeSelectedPanel,
     updateSelectedOpening,
     updateSelectedInsectScreen,
@@ -101,6 +105,11 @@ export function DesignEditorScreen() {
   const [pricingRates, setPricingRates] = useState<PriceEstimateRates>(defaultPriceEstimateRates);
   const [addPanelSize, setAddPanelSize] = useState('');
   const [addPanelInfillType, setAddPanelInfillType] = useState<AddPanelInfillType>('glass');
+  const [splitDirection, setSplitDirection] = useState<SplitDirection>('vertical');
+  const [splitPieceCount, setSplitPieceCount] = useState('2');
+  const [splitSizesText, setSplitSizesText] = useState('');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
   const sidePanelRef = useRef<ScrollView>(null);
   const canAdjustArch = design?.rootNode.type === 'frame' && isArchTopFrame(design.rootNode);
   const parsedAddPanelSize = parseOptionalPositiveNumber(addPanelSize);
@@ -134,25 +143,59 @@ export function DesignEditorScreen() {
     }, []),
   );
 
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
   async function openQuote() {
     if (!design || isSaving) {
       return;
     }
 
     if (isDirty) {
-      await saveDesign();
+      const saved = await saveDesign();
+      if (!saved) {
+        return;
+      }
     }
 
     router.push(routes.designQuote(design.id));
   }
 
-  async function saveAndGoHome() {
+  async function saveAndLeaveEditor() {
     if (!design || isSaving) {
       return;
     }
 
-    await saveDesign();
-    router.replace(routes.home);
+    const jobId = design.jobId;
+    const saved = await saveDesign();
+    if (!saved) {
+      return;
+    }
+
+    router.replace(jobId ? routes.jobDetails(jobId) : routes.home);
+  }
+
+  function enterEditorInputMode(scrollY = 0) {
+    setInputFocused(true);
+    setTimeout(() => sidePanelRef.current?.scrollTo({ y: scrollY, animated: true }), 80);
+  }
+
+  function leaveEditorInputMode() {
+    setTimeout(() => setInputFocused(false), 120);
+  }
+
+  function exitEditorInputMode() {
+    Keyboard.dismiss();
+    setKeyboardVisible(false);
+    setInputFocused(false);
+    setTimeout(() => sidePanelRef.current?.scrollTo({ y: 0, animated: true }), 80);
   }
 
   function handleBack() {
@@ -241,11 +284,48 @@ export function DesignEditorScreen() {
   const selectedNode = selectedNodeId ? findNodeById(design.rootNode, selectedNodeId) : null;
   const selectedOpeningType = selectedNode?.type === 'panel' ? selectedNode.openingType : null;
   const selectedInsectScreen = selectedNode?.type === 'panel' ? (selectedNode.insectScreen ?? null) : null;
+  const selectedIsPvcPanel = selectedNode?.type === 'panel' && selectedNode.glass?.glassTypeId === 'pvc-panel';
+  const selectedDimensions = selectedNodeId
+    ? getPanelRealDimensions({
+        rootNode: design.rootNode,
+        panelId: selectedNodeId,
+        designWidth: design.width,
+        designHeight: design.height,
+      })
+    : null;
+  const selectedSplitSize = splitDirection === 'vertical' ? selectedDimensions?.width : selectedDimensions?.height;
+  const keyboardMode = keyboardVisible || inputFocused;
+  const visibleOpeningOptions = getOpeningOptionsForDesign(design);
   const hasRollerShutter = design.rootNode.type === 'frame' && Boolean(design.rootNode.rollerShutter?.enabled);
   const profileInfo = getEditorProfileInfo(design);
+  const parsedSplitPieceCount = Number(sanitizeIntegerInput(splitPieceCount));
+  const canApplySplit = Boolean(selectedNodeId && selectedSplitSize && parsedSplitPieceCount >= 2);
+
+  function applyEqualMeasuredSplit() {
+    if (!selectedSplitSize || !Number.isInteger(parsedSplitPieceCount) || parsedSplitPieceCount < 2) {
+      return;
+    }
+
+    exitEditorInputMode();
+    splitSelectedPanelByMeasurements(
+      splitDirection,
+      buildEqualMeasuredSplitSizes(Math.round(selectedSplitSize), parsedSplitPieceCount),
+    );
+  }
+
+  function applyCustomMeasuredSplit() {
+    const sizes = parseSplitSizes(splitSizesText);
+    if (sizes.length < 2) {
+      Alert.alert('Olcu eksik', 'En az iki parca olcusu girin. Ornek: 1585,635 veya 733,734,733.');
+      return;
+    }
+
+    exitEditorInputMode();
+    splitSelectedPanelByMeasurements(splitDirection, sizes);
+  }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboard}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboard}>
     <AppScreen scroll={false} contentStyle={styles.content}>
       <AppHeader
         title={design.name}
@@ -256,7 +336,7 @@ export function DesignEditorScreen() {
               label="Kaydet"
               disabled={!isDirty}
               loading={isSaving}
-              onPress={() => void saveAndGoHome()}
+              onPress={() => void saveAndLeaveEditor()}
               style={styles.headerSaveButton}
             />
             <AppButton label="Geri" variant="ghost" onPress={handleBack} style={styles.headerBackButton} />
@@ -264,19 +344,30 @@ export function DesignEditorScreen() {
         }
       />
       <View style={styles.editorBody}>
-        <View style={styles.canvasWrap}>
-          <DesignCanvas
-            design={design}
-            selectedNodeId={selectedNodeId}
-            onPanelPress={selectPanelById}
-            onClearSelection={clearEditorSelection}
+        {keyboardMode ? (
+          <AppButton
+            label="Cizime Don"
+            variant="secondary"
+            onPress={exitEditorInputMode}
           />
-        </View>
+        ) : null}
+        {!keyboardMode ? (
+          <View style={styles.canvasWrap}>
+            <DesignCanvas
+              design={design}
+              selectedNodeId={selectedNodeId}
+              onPanelPress={selectPanelById}
+              onClearSelection={clearEditorSelection}
+            />
+          </View>
+        ) : null}
         <ScrollView
           ref={sidePanelRef}
-          style={styles.sidePanel}
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+          style={[styles.sidePanel, keyboardMode ? styles.sidePanelKeyboard : null]}
           contentContainerStyle={styles.sidePanelContent}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="always"
           showsVerticalScrollIndicator={false}
         >
           <Text style={styles.meta}>
@@ -305,16 +396,26 @@ export function DesignEditorScreen() {
               />
               <TextInput
                 accessibilityLabel="Is adi"
+                onFocus={() => enterEditorInputMode(0)}
+                onBlur={leaveEditorInputMode}
                 onChangeText={(value) => updateJobName(nullableTrim(value))}
                 placeholder="Is adi"
                 placeholderTextColor={colors.textSecondary}
                 style={styles.jobNameInput}
                 value={design.jobName ?? ''}
               />
-              <JobSelector jobs={jobs} selectedJobId={design.jobId} onSelectJob={updateJobId} />
+              <JobSelector
+                jobs={jobs}
+                selectedJobId={design.jobId}
+                onInputBlur={leaveEditorInputMode}
+                onInputFocus={() => enterEditorInputMode(0)}
+                onSelectJob={updateJobId}
+              />
               <TextInput
                 accessibilityLabel="Adet"
                 keyboardType="numeric"
+                onFocus={() => enterEditorInputMode(0)}
+                onBlur={leaveEditorInputMode}
                 onChangeText={(value) => {
                   const parsed = Number(sanitizeIntegerInput(value));
                   if (Number.isInteger(parsed) && parsed > 0 && parsed <= maxDesignQuantity) {
@@ -361,20 +462,59 @@ export function DesignEditorScreen() {
             <ToolSection title="Bol ve kaldir">
               <View style={styles.row}>
                 <AppButton
-                  label="Dikey bol"
-                  variant="secondary"
+                  label="Dikey"
+                  variant={splitDirection === 'vertical' ? 'primary' : 'secondary'}
                   disabled={!selectedNodeId}
-                  onPress={() => splitSelectedPanel('vertical')}
+                  onPress={() => setSplitDirection('vertical')}
                   style={styles.flexButton}
                 />
                 <AppButton
-                  label="Yatay bol"
-                  variant="secondary"
+                  label="Yatay"
+                  variant={splitDirection === 'horizontal' ? 'primary' : 'secondary'}
                   disabled={!selectedNodeId}
-                  onPress={() => splitSelectedPanel('horizontal')}
+                  onPress={() => setSplitDirection('horizontal')}
                   style={styles.flexButton}
                 />
               </View>
+              <Text style={styles.caption}>
+                Secili alan: {selectedDimensions ? `${Math.round(selectedDimensions.width)} x ${Math.round(selectedDimensions.height)} mm` : 'Yok'}
+              </Text>
+              <View style={styles.addSizeRow}>
+                <TextInput
+                  accessibilityLabel="Esit bol parca sayisi"
+                  keyboardType="numeric"
+                  onFocus={() => enterEditorInputMode(40)}
+                  onBlur={leaveEditorInputMode}
+                  onChangeText={(value) => setSplitPieceCount(sanitizeIntegerInput(value))}
+                  placeholder="2"
+                  placeholderTextColor={colors.textSecondary}
+                  style={styles.addSizeInput}
+                  value={splitPieceCount}
+                />
+                <Text style={styles.addSizeSuffix}>parca</Text>
+              </View>
+              <AppButton
+                label="Esit Bol"
+                variant="secondary"
+                disabled={!canApplySplit}
+                onPress={applyEqualMeasuredSplit}
+              />
+              <TextInput
+                accessibilityLabel="Bolme olculeri"
+                keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
+                onFocus={() => enterEditorInputMode(80)}
+                onBlur={leaveEditorInputMode}
+                onChangeText={setSplitSizesText}
+                placeholder={splitDirection === 'horizontal' ? '1585,635' : '733,734,733'}
+                placeholderTextColor={colors.textSecondary}
+                style={styles.jobNameInput}
+                value={splitSizesText}
+              />
+              <AppButton
+                label="Olcu Girerek Bol"
+                disabled={!selectedNodeId || splitSizesText.trim().length === 0}
+                onPress={applyCustomMeasuredSplit}
+              />
               <AppButton
                 label="Secili alani kaldir"
                 variant="ghost"
@@ -421,6 +561,8 @@ export function DesignEditorScreen() {
                 <TextInput
                   accessibilityLabel="Eklenecek alan olcusu"
                   keyboardType="numeric"
+                  onFocus={() => enterEditorInputMode(160)}
+                  onBlur={leaveEditorInputMode}
                   onChangeText={(value) => setAddPanelSize(sanitizeIntegerInput(value))}
                   placeholder="Secili alan kadar"
                   placeholderTextColor={colors.textSecondary}
@@ -499,7 +641,7 @@ export function DesignEditorScreen() {
             ) : null}
             <ToolSection title="Acilim tipi">
               <View style={styles.optionGrid}>
-                {openingOptions.map((option) => (
+                {visibleOpeningOptions.map((option) => (
                   <AppButton
                     key={option.value}
                     label={option.label}
@@ -513,7 +655,9 @@ export function DesignEditorScreen() {
             </ToolSection>
             <ToolSection title="Sineklik">
               <Text style={styles.caption}>
-                Once cizimden bir panel secin. Sineklik tipi panel uzerinde secilir ve acilim degisse de korunur.
+                {selectedIsPvcPanel
+                  ? 'PVC dolgu alanina sineklik takilmaz. Sineklik icin camli/acilir panel secin.'
+                  : 'Once cizimden bir panel secin. Sineklik tipi panel uzerinde secilir ve acilim degisse de korunur.'}
               </Text>
               <View style={styles.optionGrid}>
                 {insectScreenOptions.map((option) => (
@@ -521,7 +665,7 @@ export function DesignEditorScreen() {
                     key={option.value ?? 'none'}
                     label={option.label}
                     variant={selectedInsectScreen === option.value ? 'primary' : 'secondary'}
-                    disabled={!selectedOpeningType || !canUseInsectScreenOption(option.value)}
+                    disabled={!selectedOpeningType || !canUseInsectScreenOption(option.value, selectedIsPvcPanel)}
                     onPress={() => updateSelectedInsectScreen(option.value)}
                     style={styles.optionButton}
                   />
@@ -541,7 +685,9 @@ export function DesignEditorScreen() {
             customColor={customColor}
             selectedColorId={getDesignProfileColor(design.profileSystem).id}
             onChangeCustomColor={setCustomColor}
+            onCustomColorBlur={leaveEditorInputMode}
             onCustomColorFocus={() => {
+              setInputFocused(true);
               setTimeout(() => sidePanelRef.current?.scrollToEnd({ animated: true }), 120);
             }}
             onSelectColor={updateSelectedProfileColor}
@@ -557,9 +703,17 @@ export function DesignEditorScreen() {
   );
 }
 
-function ToolSection({ title, children }: { title: string; children: ReactNode }) {
+function ToolSection({
+  title,
+  children,
+  onLayout,
+}: {
+  title: string;
+  children: ReactNode;
+  onLayout?: ComponentProps<typeof View>['onLayout'];
+}) {
   return (
-    <View style={styles.toolSection}>
+    <View onLayout={onLayout} style={styles.toolSection}>
       <Text style={styles.toolTitle}>{title}</Text>
       {children}
     </View>
@@ -569,10 +723,14 @@ function ToolSection({ title, children }: { title: string; children: ReactNode }
 function JobSelector({
   jobs,
   selectedJobId,
+  onInputBlur,
+  onInputFocus,
   onSelectJob,
 }: {
   jobs: JobProject[];
   selectedJobId: string | null;
+  onInputBlur: () => void;
+  onInputFocus: () => void;
   onSelectJob: (jobId: string | null) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -598,7 +756,9 @@ function JobSelector({
       <Text style={styles.toolTitle}>Bagli is</Text>
       <TextInput
         accessibilityLabel="Bagli is ara"
+        onBlur={onInputBlur}
         onChangeText={setSearch}
+        onFocus={onInputFocus}
         placeholder={selectedJob ? selectedJob.name : 'Is ara ve bagla'}
         placeholderTextColor={colors.textSecondary}
         style={styles.jobNameInput}
@@ -642,12 +802,14 @@ function ProfileColorPicker({
   selectedColorId,
   customColor,
   onChangeCustomColor,
+  onCustomColorBlur,
   onCustomColorFocus,
   onSelectColor,
 }: {
   selectedColorId: string;
   customColor: string;
   onChangeCustomColor: (value: string) => void;
+  onCustomColorBlur: () => void;
   onCustomColorFocus: () => void;
   onSelectColor: (colorId: string) => void;
 }) {
@@ -688,6 +850,7 @@ function ProfileColorPicker({
           accessibilityLabel="Ozel cerceve rengi"
           autoCapitalize="characters"
           maxLength={7}
+          onBlur={onCustomColorBlur}
           onFocus={onCustomColorFocus}
           onChangeText={onChangeCustomColor}
           placeholder="#87552F"
@@ -711,10 +874,19 @@ const openingOptions: { label: string; value: OpeningType }[] = [
   { label: 'Sabit', value: 'fixed' },
   { label: 'Sol', value: 'open-left' },
   { label: 'Sag', value: 'open-right' },
+  { label: 'Kapi sol', value: 'door-left' },
+  { label: 'Kapi sag', value: 'door-right' },
   { label: 'Vasistas alt', value: 'tilt-top' },
   { label: 'Vasistas ust', value: 'tilt-bottom' },
   { label: 'Sol cift', value: 'tilt-turn-left' },
   { label: 'Sag cift', value: 'tilt-turn-right' },
+  { label: 'Surme sol', value: 'sliding-left' },
+  { label: 'Surme sag', value: 'sliding-right' },
+];
+
+const doorOpeningOptions: { label: string; value: OpeningType }[] = [
+  { label: 'Kapi sol', value: 'door-left' },
+  { label: 'Kapi sag', value: 'door-right' },
   { label: 'Surme sol', value: 'sliding-left' },
   { label: 'Surme sag', value: 'sliding-right' },
 ];
@@ -726,8 +898,32 @@ const insectScreenOptions: { label: string; value: InsectScreenType | null }[] =
   { label: 'Surme yukari', value: 'sliding-vertical' },
 ];
 
-function canUseInsectScreenOption(_insectScreen: InsectScreenType | null): boolean {
-  return true;
+function canUseInsectScreenOption(insectScreen: InsectScreenType | null, isPvcPanel: boolean): boolean {
+  return !isPvcPanel || insectScreen === null;
+}
+
+function getOpeningOptionsForDesign(design: DesignProject) {
+  if (isDoorDesign(design)) {
+    return doorOpeningOptions;
+  }
+
+  return openingOptions.filter(
+    (option) =>
+      option.value !== 'door-left' &&
+      option.value !== 'door-right' &&
+      option.value !== 'sliding-left' &&
+      option.value !== 'sliding-right',
+  );
+}
+
+function isDoorDesign(design: DesignProject): boolean {
+  const normalizedName = design.name.toLocaleLowerCase('tr-TR');
+  const nameLooksLikeDoor = normalizedName.includes('kapi') || normalizedName.includes('kapı');
+  const hasDoorOpening = collectPanels(design.rootNode).some(
+    (panel) => panel.openingType === 'door-left' || panel.openingType === 'door-right',
+  );
+
+  return nameLooksLikeDoor || normalizedName.includes('door') || normalizedName.includes('kapı') || hasDoorOpening;
 }
 
 function parseOptionalPositiveNumber(value: string): number | undefined {
@@ -739,6 +935,32 @@ function parseOptionalPositiveNumber(value: string): number | undefined {
 
   const parsed = Number(normalized);
   return Number.isFinite(parsed) && parsed > 0 && parsed <= maxDesignMeasurementMm ? parsed : undefined;
+}
+
+function parseSplitSizes(value: string): number[] {
+  return value
+    .split(/[^0-9]+/)
+    .map((entry) => Number(sanitizeIntegerInput(entry)))
+    .filter((entry) => Number.isFinite(entry) && entry > 0 && entry <= maxDesignMeasurementMm);
+}
+
+function buildEqualMeasuredSplitSizes(totalSizeMm: number, pieceCount: number): number[] {
+  if (!Number.isInteger(totalSizeMm) || totalSizeMm <= 0 || !Number.isInteger(pieceCount) || pieceCount < 2) {
+    return [];
+  }
+
+  const base = Math.floor(totalSizeMm / pieceCount);
+  const sizes = Array.from({ length: pieceCount }, () => base);
+  let remainder = totalSizeMm - base * pieceCount;
+  let cursor = Math.floor(pieceCount / 2);
+
+  while (remainder > 0) {
+    sizes[cursor] = (sizes[cursor] ?? base) + 1;
+    remainder -= 1;
+    cursor = (cursor + 1) % pieceCount;
+  }
+
+  return sizes;
 }
 
 function nullableTrim(value: string): string | null {
@@ -798,11 +1020,16 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   sidePanel: {
-    maxHeight: 360,
+    flexGrow: 1,
+    maxHeight: 420,
+  },
+  sidePanelKeyboard: {
+    flex: 1,
+    maxHeight: undefined,
   },
   sidePanelContent: {
     gap: spacing.sm,
-    paddingBottom: 180,
+    paddingBottom: 260,
   },
   tools: {
     gap: spacing.md,

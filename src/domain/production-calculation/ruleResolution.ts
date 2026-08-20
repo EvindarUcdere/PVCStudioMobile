@@ -61,6 +61,44 @@ export function resolveCompanyCutRule(input: ResolveCompanyCutRuleInput): Resolv
 }
 
 export function getCompanyProductionRuleScope(rule: CompanyProductionRule): string {
+  if (rule.ruleType === 'GLAZING') {
+    return [
+      rule.companyId,
+      rule.productionProfileSystemId,
+      rule.ruleType,
+      rule.targetContext ?? '',
+      rule.resultProfileId ?? '',
+      rule.glazingBeadProfileId ?? '',
+    ].join('|');
+  }
+
+  if (rule.ruleType === 'REINFORCEMENT') {
+    return [
+      rule.companyId,
+      rule.productionProfileSystemId,
+      rule.ruleType,
+      rule.sourceProfileType ?? rule.resultProfileType ?? '',
+      rule.sourceProfileId ?? '',
+      rule.reinforcementProfileId ?? '',
+      rule.reinforcementReferenceContext ?? '',
+    ].join('|');
+  }
+
+  if (rule.ruleType === 'ACCESSORY') {
+    return [
+      rule.companyId,
+      rule.productionProfileSystemId,
+      rule.ruleType,
+      rule.accessoryTargetContext ?? '',
+      rule.accessoryOpeningType ?? '',
+      rule.accessoryId ?? '',
+      rule.minWidthMm ?? '',
+      rule.maxWidthMm ?? '',
+      rule.minHeightMm ?? '',
+      rule.maxHeightMm ?? '',
+    ].join('|');
+  }
+
   return [
     rule.companyId,
     rule.productionProfileSystemId,
@@ -78,6 +116,10 @@ export function isSameCompanyProductionRuleScope(first: CompanyProductionRule, s
 }
 
 export function buildCompanyProductionRuleSummary(rule: CompanyProductionRule): string {
+  if (rule.ruleType === 'ACCESSORY') {
+    return `${rule.accessoryTargetContext ?? 'Aksesuar'} - ${rule.accessoryCategory ?? 'OTHER'} x ${rule.quantity ?? 0} ${rule.accessoryUnit ?? ''}`.trim();
+  }
+
   const piece = getProfileTypeLabel(rule.resultProfileType ?? 'OTHER');
   const reference = getReferenceContextLabel(rule.referenceContext);
   const operation = rule.operation === 'ADD' ? 'ekle' : 'cikar';

@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
@@ -23,14 +23,33 @@ import { JobStatus, jobStatusLabels } from '../../../domain/designs/enums/JobSta
 import { calculateDesignPriceEstimate, PriceEstimateRates } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
 import { StockItem, stockUnitLabels } from '../../../domain/inventory/entities/StockItem';
+import { StockAvailabilityResult, StockMovement } from '../../../domain/inventory/realInventory';
+import {
+  canReserveProductionStock,
+  getReservableStockRows,
+  getStockAvailabilityLabel,
+} from '../../../domain/inventory/productionStockWorkflow';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
 import { PaymentInstallment, PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
+import { needsNewJobProductionRevision } from '../../../domain/production-orders/buildProductionSnapshot';
+import { ProductionOrder } from '../../../domain/production-orders/entities/ProductionOrder';
 import { Quote } from '../../../domain/quotes/entities/Quote';
 import { recordActivity } from '../../../services/activityLogService';
+import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebase/fullSyncService';
+import { applyInventoryMovement, listStockMovements } from '../../../services/firebase/inventoryCloudService';
+import {
+  createProductionOrderFromJob,
+  listProductionOrdersForJob,
+} from '../../../services/firebase/productionOrderCloudService';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
-import { shareJobProductionPdf } from '../../quotes/services/pdfService';
+import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
+import {
+  shareJobProductionPdf,
+  shareJobProfileCutListPdf,
+  shareProductionOrderSnapshotPdf,
+} from '../../quotes/services/pdfService';
 
 type MaterialTotal = {
   key: string;
@@ -53,6 +72,16 @@ export function JobDetailsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSharingPdf, setIsSharingPdf] = useState(false);
   const [isSendingWorkshop, setIsSendingWorkshop] = useState(false);
+  const [isCheckingProductionStock, setIsCheckingProductionStock] = useState(false);
+  const [isReservingStock, setIsReservingStock] = useState(false);
+  const [isConsumingStock, setIsConsumingStock] = useState(false);
+  const [isReleasingStock, setIsReleasingStock] = useState(false);
+  const [productionStockRows, setProductionStockRows] = useState<StockAvailabilityResult[]>([]);
+  const [productionStockMessage, setProductionStockMessage] = useState<string | null>(null);
+  const [productionSafetyBlocked, setProductionSafetyBlocked] = useState(false);
+  const [productionOrders, setProductionOrders] = useState<ProductionOrder[]>([]);
+  const [isCreatingProductionOrder, setIsCreatingProductionOrder] = useState(false);
+  const [realStockMovements, setRealStockMovements] = useState<StockMovement[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -84,13 +113,17 @@ export function JobDetailsScreen() {
             return;
           }
 
-          const [loadedDesigns, loadedQuotes, loadedStockItems, loadedRates, loadedCustomer] = await Promise.all([
+          const [loadedDesigns, loadedQuotes, loadedStockItems, loadedRates, loadedCustomer, companyId] = await Promise.all([
             designRepository.list({ jobId, limit: 500 }),
             quoteRepository.list({ jobId, limit: 1 }),
             stockRepository.list({ includeInactive: false, limit: 500 }),
             getPricingSettings(),
             loadedJob.customerId ? customerRepository.getById(loadedJob.customerId) : Promise.resolve(null),
+            getActiveCompanyId(),
           ]);
+          const [movements, orders] = companyId
+            ? await Promise.all([listStockMovements(companyId), listProductionOrdersForJob(companyId, loadedJob.id)])
+            : [[], []];
           const loadedQuote = loadedQuotes[0] ?? null;
           const loadedPaymentPlan = loadedQuote ? await paymentRepository.getPlanByQuoteId(loadedQuote.id) : null;
           const loadedInstallments = loadedPaymentPlan
@@ -106,6 +139,8 @@ export function JobDetailsScreen() {
             setStockItems(loadedStockItems);
             setRates(loadedRates);
             setCustomer(loadedCustomer);
+            setProductionOrders(orders);
+            setRealStockMovements(movements.filter((movement) => isJobMovement(movement, jobId, orders)));
           }
         } catch (loadError) {
           logger.error('Job details load failed', loadError);
@@ -144,6 +179,16 @@ export function JobDetailsScreen() {
   const nextDueInstallment = paymentInstallments
     .filter((installment) => installment.status === 'pending')
     .sort((first, second) => first.dueDate.localeCompare(second.dueDate))[0];
+  const canReserveCurrentProductionStock = useMemo(
+    () => canReserveProductionStock(productionStockRows, { canCreateProductionPdf: !productionSafetyBlocked }),
+    [productionSafetyBlocked, productionStockRows],
+  );
+  const reservableRows = useMemo(() => getReservableStockRows(productionStockRows), [productionStockRows]);
+  const trackedProductionRows = useMemo(
+    () => productionStockRows.filter((row) => row.inventoryItem && row.requirement.trackingPolicy === 'TRACKED'),
+    [productionStockRows],
+  );
+  const currentProductionOrderId = productionOrders[0]?.id ?? null;
 
   async function shareJobPdf() {
     if (!job || !rates || designs.length === 0 || isSharingPdf) {
@@ -154,6 +199,17 @@ export function JobDetailsScreen() {
     setIsSharingPdf(true);
     setError(null);
     try {
+      if (productionOrders.length > 0) {
+        for (const order of productionOrders) {
+          await shareProductionOrderSnapshotPdf(order);
+        }
+        return;
+      }
+
+      Alert.alert(
+        'Legacy imalat PDF',
+        'Bu iste ProductionOrder snapshot yok. PDF canli tasarim verisinden taslak olarak olusturulacak.',
+      );
       await shareJobProductionPdf({
         jobName: job.name,
         customerName: customer?.fullName ?? '',
@@ -165,6 +221,31 @@ export function JobDetailsScreen() {
     } catch (pdfError) {
       logger.error('Job production PDF share failed', pdfError);
       setError('Toplu imalat PDF paylaşılamadı.');
+    } finally {
+      setIsSharingPdf(false);
+    }
+  }
+
+  async function shareJobCutListPdf() {
+    if (!job || !rates || designs.length === 0 || isSharingPdf) {
+      setError('Profil kesim PDF icin bu ise bagli en az bir tasarim olmali.');
+      return;
+    }
+
+    setIsSharingPdf(true);
+    setError(null);
+    try {
+      await shareJobProfileCutListPdf({
+        jobName: job.name,
+        customerName: customer?.fullName ?? '',
+        customerPhone: customer?.phone ?? '',
+        designs,
+        rates,
+        stockItems,
+      });
+    } catch (pdfError) {
+      logger.error('Job profile cut list PDF share failed', pdfError);
+      setError('Profil kesim PDF paylasilamadi.');
     } finally {
       setIsSharingPdf(false);
     }
@@ -222,6 +303,276 @@ export function JobDetailsScreen() {
     }
   }
 
+  async function createProductionOrders() {
+    if (!job || designs.length === 0 || isCreatingProductionOrder) {
+      setError('Uretim emri icin bu ise bagli en az bir tasarim olmali.');
+      return;
+    }
+
+    setIsCreatingProductionOrder(true);
+    setError(null);
+    try {
+      const companyId = await getActiveCompanyId();
+      if (!companyId) {
+        setError('Aktif firma bulunamadi. Uretim emri olusturulamadi.');
+        return;
+      }
+
+      const created = await createProductionOrderFromJob({
+        companyId,
+        job,
+        designs,
+        quote,
+      });
+
+      const refreshed = await listProductionOrdersForJob(companyId, job.id);
+      setProductionOrders(refreshed);
+      setProductionStockMessage(
+        created
+          ? `1 uretim emri / ${created.positions.length} poz snapshot olarak olusturuldu.`
+          : 'Uretim emri olusturulamadi.',
+      );
+    } catch (createError) {
+      logger.error('Production order create from job failed', createError);
+      setError('Uretim emri olusturulamadi. Uretim guvenligi SAFE degilse once kurallari tamamlayin.');
+    } finally {
+      setIsCreatingProductionOrder(false);
+    }
+  }
+
+  async function shareProductionOrderPdf(order: ProductionOrder) {
+    if (isSharingPdf) {
+      return;
+    }
+
+    setIsSharingPdf(true);
+    setError(null);
+    try {
+      await shareProductionOrderSnapshotPdf(order);
+    } catch (pdfError) {
+      logger.error('Production order snapshot PDF share failed', pdfError);
+      setError('Uretim emri PDF paylasilamadi.');
+    } finally {
+      setIsSharingPdf(false);
+    }
+  }
+
+  async function checkProductionStock() {
+    if (designs.length === 0 || isCheckingProductionStock) {
+      setProductionStockMessage('Stok kontrolu icin bu ise bagli en az bir tasarim olmali.');
+      return;
+    }
+
+    setIsCheckingProductionStock(true);
+    setError(null);
+    setProductionStockMessage(null);
+    try {
+      const prepared = await Promise.all(designs.map((design) => preparePdfDataForDesign(design)));
+      const rows = prepared.flatMap((item) => item?.workshopPdfData.stockAvailability ?? []);
+      const blocked = prepared.some((item) => item?.workshopPdfData.productionSafety?.canCreateProductionPdf === false);
+
+      setProductionStockRows(rows);
+      setProductionSafetyBlocked(blocked);
+      setProductionStockMessage(
+        blocked
+          ? 'Uretim guvenligi bloklu. Stok ayirma yapilmadi.'
+          : rows.length === 0
+            ? 'Gercek stok ihtiyaci bulunamadi.'
+            : canReserveProductionStock(rows, { canCreateProductionPdf: true })
+              ? 'Stok kontrolu tamam. Uretime ayirma yapilabilir.'
+              : 'Eksik veya uyumsuz stok var. Uretime ayirma kapatildi.',
+      );
+    } catch (stockError) {
+      logger.error('Production stock check failed', stockError);
+      setProductionStockMessage('Gercek stok kontrolu yapilamadi.');
+    } finally {
+      setIsCheckingProductionStock(false);
+    }
+  }
+
+  function confirmReserveProductionStock() {
+    Alert.alert('Uretime ayir', 'Yeterli stoklar bu is icin rezerve edilecek. Devam edilsin mi?', [
+      { text: 'Vazgec', style: 'cancel' },
+      { text: 'Uretime Ayir', onPress: () => void reserveProductionStock() },
+    ]);
+  }
+
+  async function reserveProductionStock() {
+    if (!job || !canReserveCurrentProductionStock || isReservingStock) {
+      setProductionStockMessage('Stok ayirma icin once basarili stok kontrolu gerekli.');
+      return;
+    }
+
+    setIsReservingStock(true);
+    setProductionStockMessage(null);
+    const appliedRows: StockAvailabilityResult[] = [];
+    try {
+      const companyId = await getActiveCompanyId();
+      if (!companyId) {
+        setProductionStockMessage('Aktif firma bulunamadi. Stok ayirma yapilmadi.');
+        return;
+      }
+
+      for (const row of reservableRows) {
+        const result = await applyInventoryMovement({
+          companyId,
+          inventoryItemId: row.inventoryItem!.id,
+          quantity: row.requiredQuantity,
+          idempotencyKey: `job:${job.id}:reserve:${row.requirement.id}`,
+          movementType: 'RESERVE',
+          orderId: job.id,
+          productionId: job.id,
+          productionOrderId: currentProductionOrderId,
+          requirementId: row.requirement.id,
+          reason: 'Uretime ayirma',
+        });
+
+        if (!result || (result.status !== 'APPLIED' && result.status !== 'IDEMPOTENT_REPLAY')) {
+          throw new Error(result?.status ?? 'RESERVE_FAILED');
+        }
+        appliedRows.push(row);
+      }
+
+      setProductionStockMessage('Stoklar uretime ayrildi.');
+      await checkProductionStock();
+      await refreshJobStockMovements(job.id);
+    } catch (reserveError) {
+      logger.error('Production stock reserve failed', reserveError);
+      await compensateReservedRows(appliedRows);
+      setProductionStockMessage('Stok ayirma tamamlanamadi. Uygulanan ayirmalar geri cozulmeye calisildi.');
+    } finally {
+      setIsReservingStock(false);
+    }
+  }
+
+  function confirmConsumeProductionStock() {
+    Alert.alert('Malzemeyi uretime cikar', 'Rezerve edilen stoklar eldeki stoktan dusulecek. Devam edilsin mi?', [
+      { text: 'Vazgec', style: 'cancel' },
+      { text: 'Uretime Cikar', onPress: () => void consumeProductionStock() },
+    ]);
+  }
+
+  async function consumeProductionStock() {
+    if (!job || trackedProductionRows.length === 0 || isConsumingStock) {
+      setProductionStockMessage('Cikis icin once stok kontrolu yapilmali.');
+      return;
+    }
+
+    setIsConsumingStock(true);
+    try {
+      const companyId = await getActiveCompanyId();
+      if (!companyId) {
+        setProductionStockMessage('Aktif firma bulunamadi. Stok cikisi yapilmadi.');
+        return;
+      }
+
+      await applyMovementForRows(companyId, job.id, trackedProductionRows, 'CONSUME', 'Malzeme uretime cikisi');
+      setProductionStockMessage('Rezerve stoklar uretime cikarildi.');
+      await checkProductionStock();
+      await refreshJobStockMovements(job.id);
+    } catch (consumeError) {
+      logger.error('Production stock consume failed', consumeError);
+      setProductionStockMessage('Stok cikisi tamamlanamadi. Rezerve miktarlari kontrol edin.');
+    } finally {
+      setIsConsumingStock(false);
+    }
+  }
+
+  function confirmReleaseProductionStock() {
+    Alert.alert('Rezervasyonu kaldir', 'Tuketilmemis rezerve stoklar geri acilacak. Devam edilsin mi?', [
+      { text: 'Vazgec', style: 'cancel' },
+      { text: 'Rezervasyonu Kaldir', onPress: () => void releaseProductionStock() },
+    ]);
+  }
+
+  async function releaseProductionStock() {
+    if (!job || trackedProductionRows.length === 0 || isReleasingStock) {
+      setProductionStockMessage('Rezervasyon cozmek icin once stok kontrolu yapilmali.');
+      return;
+    }
+
+    setIsReleasingStock(true);
+    try {
+      const companyId = await getActiveCompanyId();
+      if (!companyId) {
+        setProductionStockMessage('Aktif firma bulunamadi. Rezervasyon kaldirilmadi.');
+        return;
+      }
+
+      await applyMovementForRows(companyId, job.id, trackedProductionRows, 'RELEASE', 'Uretim rezervasyonu iptali');
+      setProductionStockMessage('Rezervasyon kaldirildi.');
+      await checkProductionStock();
+      await refreshJobStockMovements(job.id);
+    } catch (releaseError) {
+      logger.error('Production stock release failed', releaseError);
+      setProductionStockMessage('Rezervasyon kaldirilamadi. Tuketilmis stok otomatik iade edilmez.');
+    } finally {
+      setIsReleasingStock(false);
+    }
+  }
+
+  async function refreshJobStockMovements(currentJobId: string) {
+    const companyId = await getActiveCompanyId();
+    if (!companyId) {
+      setRealStockMovements([]);
+      return;
+    }
+
+    const movements = await listStockMovements(companyId);
+    setRealStockMovements(movements.filter((movement) => isJobMovement(movement, currentJobId, productionOrders)));
+  }
+
+  async function compensateReservedRows(rows: StockAvailabilityResult[]) {
+    if (!job || rows.length === 0) {
+      return;
+    }
+
+    const companyId = await getActiveCompanyId();
+    if (!companyId) {
+      return;
+    }
+
+    await Promise.all(rows.map((row) => applyInventoryMovement({
+      companyId,
+      inventoryItemId: row.inventoryItem!.id,
+      quantity: row.requiredQuantity,
+      idempotencyKey: `job:${job.id}:reserve-compensation:${row.requirement.id}:${Date.now()}`,
+      movementType: 'RELEASE',
+      orderId: job.id,
+      productionId: job.id,
+      productionOrderId: currentProductionOrderId,
+      requirementId: row.requirement.id,
+      reason: 'Basarisiz toplu ayirma telafisi',
+    })));
+  }
+
+  async function applyMovementForRows(
+    companyId: string,
+    currentJobId: string,
+    rows: StockAvailabilityResult[],
+    movementType: 'CONSUME' | 'RELEASE',
+    reason: string,
+  ) {
+    for (const row of rows) {
+      const result = await applyInventoryMovement({
+        companyId,
+        inventoryItemId: row.inventoryItem!.id,
+        quantity: row.requiredQuantity,
+        idempotencyKey: `job:${currentJobId}:${movementType.toLocaleLowerCase('tr-TR')}:${row.requirement.id}`,
+        movementType,
+        orderId: currentJobId,
+        productionId: currentJobId,
+        productionOrderId: currentProductionOrderId,
+        requirementId: row.requirement.id,
+        reason,
+      });
+
+      if (!result || (result.status !== 'APPLIED' && result.status !== 'IDEMPOTENT_REPLAY')) {
+        throw new Error(result?.status ?? `${movementType}_FAILED`);
+      }
+    }
+  }
+
   if (isLoading) {
     return (
       <AppScreen centered>
@@ -262,6 +613,137 @@ export function JobDetailsScreen() {
           disabled={isSharingPdf || designs.length === 0}
           onPress={() => void shareJobPdf()}
         />
+        <AppButton
+          label="Profil Kesim PDF"
+          variant="secondary"
+          loading={isSharingPdf}
+          disabled={isSharingPdf || designs.length === 0}
+          onPress={() => void shareJobCutListPdf()}
+        />
+      </AppCard>
+
+      <AppCard style={styles.summaryCard}>
+        <Text style={styles.sectionTitle}>Uretim emri</Text>
+        {productionOrders.length === 0 ? (
+          <Text style={styles.caption}>Bu is icin henuz uretim emri olusturulmamis.</Text>
+        ) : (
+          productionOrders.slice(0, 6).map((order) => {
+            const needsRevision = needsNewJobProductionRevision({
+              designs,
+              currentProductionOrder: order,
+            });
+            const totals = summarizeProductionOrderPositions(order);
+
+            return (
+              <View key={order.id} style={styles.materialRow}>
+                <View style={styles.materialInfo}>
+                  <Text style={styles.materialTitle}>
+                    Uretim R{order.revisionNumber} - {order.positions.length} poz
+                  </Text>
+                  <Text style={styles.caption}>
+                    {order.status} - Snapshot {order.jobSnapshotFingerprint}
+                  </Text>
+                  <Text style={styles.caption}>
+                    PVC {totals.profiles} / Cam {totals.glazing} / Sac {totals.reinforcement} / Aksesuar {totals.accessories}
+                  </Text>
+                  {order.positions.slice(0, 3).map((position) => (
+                    <Text key={position.id} style={styles.caption}>
+                      Poz {position.positionNo}: {position.designSnapshot.name} - {position.quantity} adet
+                    </Text>
+                  ))}
+                  {needsRevision ? <Text style={styles.warningText}>Tasarim degismis; yeni revizyon gerekli.</Text> : null}
+                </View>
+                <AppButton
+                  label="Imalat PDF"
+                  variant="secondary"
+                  loading={isSharingPdf}
+                  disabled={isSharingPdf}
+                  onPress={() => void shareProductionOrderPdf(order)}
+                />
+              </View>
+            );
+          })
+        )}
+        <AppButton
+          label="Uretim Emri Olustur"
+          loading={isCreatingProductionOrder}
+          disabled={isCreatingProductionOrder || designs.length === 0}
+          onPress={() => void createProductionOrders()}
+        />
+      </AppCard>
+
+      <AppCard style={styles.summaryCard}>
+        <Text style={styles.sectionTitle}>Gercek stok / uretime verme</Text>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {productionStockMessage ? <Text style={styles.caption}>{productionStockMessage}</Text> : null}
+        <View style={styles.stockActionRow}>
+          <AppButton
+            label="Stok Kontrol Et"
+            variant="secondary"
+            loading={isCheckingProductionStock}
+            disabled={isCheckingProductionStock || designs.length === 0}
+            onPress={() => void checkProductionStock()}
+            style={styles.stockActionButton}
+          />
+          <AppButton
+            label="Uretime Ayir"
+            loading={isReservingStock}
+            disabled={isReservingStock || !canReserveCurrentProductionStock}
+            onPress={confirmReserveProductionStock}
+            style={styles.stockActionButton}
+          />
+        </View>
+        <View style={styles.stockActionRow}>
+          <AppButton
+            label="Malzemeyi Uretime Cikar"
+            variant="secondary"
+            loading={isConsumingStock}
+            disabled={isConsumingStock || trackedProductionRows.length === 0}
+            onPress={confirmConsumeProductionStock}
+            style={styles.stockActionButton}
+          />
+          <AppButton
+            label="Rezervasyonu Kaldir"
+            variant="secondary"
+            loading={isReleasingStock}
+            disabled={isReleasingStock || trackedProductionRows.length === 0}
+            onPress={confirmReleaseProductionStock}
+            style={styles.stockActionButton}
+          />
+        </View>
+        {productionStockRows.length === 0 ? (
+          <Text style={styles.caption}>Once stok kontrolu calistirin.</Text>
+        ) : (
+          productionStockRows.slice(0, 10).map((row) => (
+            <View key={`${row.requirement.id}:${row.inventoryItem?.id ?? row.status}`} style={styles.materialRow}>
+              <View style={styles.materialInfo}>
+                <Text style={styles.materialTitle}>{row.requirement.name}</Text>
+                <Text style={styles.caption}>
+                  {getStockAvailabilityLabel(row)} - Gerekli {formatInventoryQuantity(row.requiredQuantity, row.requirement.unit)}
+                </Text>
+                <Text style={styles.caption}>
+                  Eldeki {formatInventoryQuantity(row.onHandQuantity ?? 0, row.requirement.unit)} / Rezerve{' '}
+                  {formatInventoryQuantity(row.reservedQuantity ?? 0, row.requirement.unit)} / Kullanilabilir{' '}
+                  {formatInventoryQuantity(row.availableQuantity ?? 0, row.requirement.unit)}
+                </Text>
+              </View>
+              <Text style={[styles.materialQuantity, row.status === 'AVAILABLE' ? styles.okText : styles.warningText]}>
+                {row.status}
+              </Text>
+            </View>
+          ))
+        )}
+        {productionStockRows.length > 10 ? <Text style={styles.caption}>Ilk 10 stok satiri gosteriliyor.</Text> : null}
+        {realStockMovements.length > 0 ? (
+          <View style={styles.movementBox}>
+            <Text style={styles.materialTitle}>Bu is hareketleri</Text>
+            {realStockMovements.slice(0, 6).map((movement) => (
+              <Text key={movement.id} style={styles.caption}>
+                {movement.movementType} - {formatInventoryQuantity(movement.quantity, movement.unit)} - {movement.createdAt}
+              </Text>
+            ))}
+          </View>
+        ) : null}
       </AppCard>
 
       <AppCard style={styles.summaryCard}>
@@ -422,6 +904,40 @@ function formatQuantity(value: number, unit: StockItem['unit']): string {
   return `${value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ${stockUnitLabels[unit]}`;
 }
 
+function formatInventoryQuantity(value: number, unit: StockAvailabilityResult['requirement']['unit']): string {
+  return `${value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ${unit}`;
+}
+
+function isJobMovement(movement: StockMovement, jobId: string, orders: ProductionOrder[]): boolean {
+  return (
+    movement.orderId === jobId
+    || movement.productionId === jobId
+    || orders.some((order) => order.id === movement.productionOrderId)
+  );
+}
+
+function summarizeProductionOrderPositions(order: ProductionOrder): {
+  profiles: number;
+  glazing: number;
+  reinforcement: number;
+  accessories: number;
+} {
+  return order.positions.reduce(
+    (totals, position) => ({
+      profiles: totals.profiles + position.productionOutputs.profiles.length,
+      glazing: totals.glazing + position.productionOutputs.glazing.length,
+      reinforcement: totals.reinforcement + position.productionOutputs.reinforcement.length,
+      accessories: totals.accessories + position.productionOutputs.accessories.length,
+    }),
+    {
+      profiles: 0,
+      glazing: 0,
+      reinforcement: 0,
+      accessories: 0,
+    },
+  );
+}
+
 function roundQuantity(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -447,6 +963,13 @@ const styles = StyleSheet.create({
   smallButton: {
     minHeight: 38,
     paddingHorizontal: spacing.sm,
+  },
+  stockActionRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  stockActionButton: {
+    flex: 1,
   },
   infoRow: {
     flexDirection: 'row',
@@ -481,6 +1004,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'right',
   },
+  movementBox: {
+    borderColor: colors.border,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
   designCard: {
     gap: spacing.xs,
     marginBottom: spacing.sm,
@@ -505,5 +1035,15 @@ const styles = StyleSheet.create({
   caption: {
     ...typography.caption,
     color: colors.textSecondary,
+  },
+  error: {
+    ...typography.caption,
+    color: colors.error,
+  },
+  okText: {
+    color: colors.success,
+  },
+  warningText: {
+    color: colors.warning,
   },
 });

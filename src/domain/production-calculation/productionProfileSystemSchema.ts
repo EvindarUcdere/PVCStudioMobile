@@ -188,7 +188,7 @@ export const companyProductionRuleSchema: z.ZodType<CompanyProductionRule> = z.o
   id: z.string().min(1),
   companyId: z.string().min(1),
   productionProfileSystemId: z.string().min(1),
-  ruleType: z.enum(['CUT', 'REINFORCEMENT', 'GLAZING', 'PROCESSING']),
+  ruleType: z.enum(['CUT', 'REINFORCEMENT', 'GLAZING', 'ACCESSORY', 'PROCESSING']),
   resultProfileType: productionProfileTypeSchema.nullable().optional(),
   resultProfileId: z.string().nullable().optional(),
   sourceProfileId: z.string().nullable().optional(),
@@ -206,12 +206,206 @@ export const companyProductionRuleSchema: z.ZodType<CompanyProductionRule> = z.o
   ]),
   operation: z.enum(['ADD', 'SUBTRACT']),
   valueMm: z.number().nonnegative().refine(Number.isFinite, 'valueMm must be finite'),
+  targetContext: z.enum([
+    'FRAME_OPENING',
+    'SASH_INNER_OPENING',
+    'MULLION_OPENING',
+    'FIXED_GLAZING_OPENING',
+    'DOOR_GLAZING_OPENING',
+    'OTHER',
+  ]).nullable().optional(),
+  widthOperation: z.enum(['ADD', 'SUBTRACT']).nullable().optional(),
+  widthValueMm: z.number().nonnegative().refine(Number.isFinite, 'widthValueMm must be finite').nullable().optional(),
+  heightOperation: z.enum(['ADD', 'SUBTRACT']).nullable().optional(),
+  heightValueMm: z.number().nonnegative().refine(Number.isFinite, 'heightValueMm must be finite').nullable().optional(),
+  glazingBeadProfileId: z.string().nullable().optional(),
+  sourceProfileType: productionProfileTypeSchema.nullable().optional(),
+  reinforcementProfileId: z.string().nullable().optional(),
+  reinforcementReferenceContext: z.enum([
+    'PVC_FINAL_CUT_LENGTH',
+    'PVC_BASE_CUT_LENGTH',
+    'PROFILE_LENGTH',
+    'OTHER',
+  ]).nullable().optional(),
+  quantityRule: z.enum(['ONE_PER_SOURCE_PIECE', 'NONE', 'CUSTOM']).nullable().optional(),
+  accessoryTargetContext: z.enum([
+    'WINDOW',
+    'FIXED_WINDOW',
+    'SASH',
+    'DOOR',
+    'DOOR_SASH',
+    'TILT_SASH',
+    'TURN_SASH',
+    'TILT_AND_TURN_SASH',
+    'MULLION',
+    'OTHER',
+  ]).nullable().optional(),
+  accessoryOpeningType: z.string().nullable().optional(),
+  accessoryId: z.string().nullable().optional(),
+  accessoryCategory: z.enum([
+    'HANDLE',
+    'HINGE',
+    'ESPAGNOLETTE',
+    'LOCK',
+    'STRIKER',
+    'SCREW',
+    'CORNER',
+    'GASKET',
+    'SEAL',
+    'ROLLER',
+    'MECHANISM',
+    'OTHER',
+  ]).nullable().optional(),
+  accessoryUnit: z.enum(['PIECE', 'METER', 'SET']).nullable().optional(),
+  quantityCalculationType: z.enum([
+    'FIXED_PER_TARGET',
+    'PER_SASH',
+    'PER_DOOR',
+    'PER_METER',
+    'CUSTOM',
+  ]).nullable().optional(),
+  quantity: z.number().nonnegative().refine(Number.isFinite, 'quantity must be finite').nullable().optional(),
+  minWidthMm: finiteNumberSchema.nonnegative().nullable().optional(),
+  maxWidthMm: finiteNumberSchema.nonnegative().nullable().optional(),
+  minHeightMm: finiteNumberSchema.nonnegative().nullable().optional(),
+  maxHeightMm: finiteNumberSchema.nonnegative().nullable().optional(),
   sourceType: z.enum(['MANUAL', 'WORKSHOP_VERIFIED', 'OFFICIAL_CATALOG_REFERENCE', 'LEGACY']),
   verificationStatus: z.enum(['DRAFT', 'VERIFIED', 'LEGACY']),
+  verifiedAt: z.string().nullable().optional(),
+  verifiedByUserId: z.string().nullable().optional(),
+  verificationNote: z.string().nullable().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED']),
   note: z.string().nullable().optional(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
+}).superRefine((rule, context) => {
+  if (rule.ruleType === 'ACCESSORY') {
+    if (!rule.accessoryTargetContext) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'accessoryTargetContext is required for accessory rules',
+        path: ['accessoryTargetContext'],
+      });
+    }
+
+    if (!rule.accessoryId) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'accessoryId is required for accessory rules',
+        path: ['accessoryId'],
+      });
+    }
+
+    if (!rule.accessoryCategory) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'accessoryCategory is required for accessory rules',
+        path: ['accessoryCategory'],
+      });
+    }
+
+    if (!rule.accessoryUnit) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'accessoryUnit is required for accessory rules',
+        path: ['accessoryUnit'],
+      });
+    }
+
+    if (!rule.quantityCalculationType) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'quantityCalculationType is required for accessory rules',
+        path: ['quantityCalculationType'],
+      });
+    }
+
+    if (
+      rule.quantityCalculationType &&
+      rule.quantityCalculationType !== 'CUSTOM' &&
+      (rule.quantity === null || rule.quantity === undefined)
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'quantity is required for accessory rules',
+        path: ['quantity'],
+      });
+    }
+
+    addMinMaxIssue(context, rule.minWidthMm, rule.maxWidthMm, 'maxWidthMm');
+    addMinMaxIssue(context, rule.minHeightMm, rule.maxHeightMm, 'maxHeightMm');
+    return;
+  }
+
+  if (rule.ruleType !== 'GLAZING') {
+    if (rule.ruleType === 'REINFORCEMENT') {
+      if (!rule.reinforcementProfileId) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'reinforcementProfileId is required for reinforcement rules',
+          path: ['reinforcementProfileId'],
+        });
+      }
+
+      if (!rule.reinforcementReferenceContext) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'reinforcementReferenceContext is required for reinforcement rules',
+          path: ['reinforcementReferenceContext'],
+        });
+      }
+
+      if (!rule.quantityRule) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'quantityRule is required for reinforcement rules',
+          path: ['quantityRule'],
+        });
+      }
+    }
+
+    return;
+  }
+
+  if (!rule.targetContext) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'targetContext is required for glazing rules',
+      path: ['targetContext'],
+    });
+  }
+
+  if (!rule.widthOperation) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'widthOperation is required for glazing rules',
+      path: ['widthOperation'],
+    });
+  }
+
+  if (rule.widthValueMm === null || rule.widthValueMm === undefined || rule.widthValueMm < 0) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'widthValueMm must be zero or greater for glazing rules',
+      path: ['widthValueMm'],
+    });
+  }
+
+  if (!rule.heightOperation) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'heightOperation is required for glazing rules',
+      path: ['heightOperation'],
+    });
+  }
+
+  if (rule.heightValueMm === null || rule.heightValueMm === undefined || rule.heightValueMm < 0) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'heightValueMm must be zero or greater for glazing rules',
+      path: ['heightValueMm'],
+    });
+  }
 });
 
 export const companyProfileCompatibilitySchema: z.ZodType<CompanyProfileCompatibility> = z.object({
@@ -301,6 +495,21 @@ function addNonNegativeTechnicalIssue(
       code: z.ZodIssueCode.custom,
       message: `${field} must be zero or greater when provided`,
       path: [field, 'value'],
+    });
+  }
+}
+
+function addMinMaxIssue(
+  context: z.RefinementCtx,
+  min: number | null | undefined,
+  max: number | null | undefined,
+  maxPath: keyof CompanyProductionRule,
+) {
+  if (typeof min === 'number' && typeof max === 'number' && max < min) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `${String(maxPath)} must be greater than or equal to minimum value`,
+      path: [maxPath],
     });
   }
 }

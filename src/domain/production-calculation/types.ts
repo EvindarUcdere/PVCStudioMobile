@@ -103,7 +103,7 @@ export type ProductionRuleBaseDimension = 'OUTER_WIDTH' | 'OUTER_HEIGHT' | 'GLAS
 
 export type ProductionRuleOperation = 'NONE' | 'ADD_TECHNICAL_VALUE' | 'SUBTRACT_TECHNICAL_VALUE';
 
-export type CompanyProductionRuleType = 'CUT' | 'REINFORCEMENT' | 'GLAZING' | 'PROCESSING';
+export type CompanyProductionRuleType = 'CUT' | 'REINFORCEMENT' | 'GLAZING' | 'ACCESSORY' | 'PROCESSING';
 
 export type CutReferenceContext =
   | 'OUTER_DIMENSION'
@@ -117,6 +117,61 @@ export type CutReferenceContext =
   | 'OTHER';
 
 export type CompanyProductionRuleOperation = 'ADD' | 'SUBTRACT';
+
+export type GlazingContext =
+  | 'FRAME_OPENING'
+  | 'SASH_INNER_OPENING'
+  | 'MULLION_OPENING'
+  | 'FIXED_GLAZING_OPENING'
+  | 'DOOR_GLAZING_OPENING'
+  | 'OTHER';
+
+export type ReinforcementRequirement = 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN';
+
+export type ReinforcementReferenceContext =
+  | 'PVC_FINAL_CUT_LENGTH'
+  | 'PVC_BASE_CUT_LENGTH'
+  | 'PROFILE_LENGTH'
+  | 'OTHER';
+
+export type ReinforcementQuantityRule = 'ONE_PER_SOURCE_PIECE' | 'NONE' | 'CUSTOM';
+
+export type AccessoryCategory =
+  | 'HANDLE'
+  | 'HINGE'
+  | 'ESPAGNOLETTE'
+  | 'LOCK'
+  | 'STRIKER'
+  | 'SCREW'
+  | 'CORNER'
+  | 'GASKET'
+  | 'SEAL'
+  | 'ROLLER'
+  | 'MECHANISM'
+  | 'OTHER';
+
+export type AccessoryUnit = 'PIECE' | 'METER' | 'SET';
+
+export type AccessoryTargetContext =
+  | 'WINDOW'
+  | 'FIXED_WINDOW'
+  | 'SASH'
+  | 'DOOR'
+  | 'DOOR_SASH'
+  | 'TILT_SASH'
+  | 'TURN_SASH'
+  | 'TILT_AND_TURN_SASH'
+  | 'MULLION'
+  | 'OTHER';
+
+export type AccessoryQuantityCalculationType =
+  | 'FIXED_PER_TARGET'
+  | 'PER_SASH'
+  | 'PER_DOOR'
+  | 'PER_METER'
+  | 'CUSTOM';
+
+export type AccessoryRequirement = 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN';
 
 export type CompanyProductionRuleSourceType = 'MANUAL' | 'WORKSHOP_VERIFIED' | 'OFFICIAL_CATALOG_REFERENCE' | 'LEGACY';
 
@@ -144,8 +199,32 @@ export type CompanyProductionRule = {
   referenceContext: CutReferenceContext;
   operation: CompanyProductionRuleOperation;
   valueMm: number;
+  targetContext?: GlazingContext | null | undefined;
+  widthOperation?: CompanyProductionRuleOperation | null | undefined;
+  widthValueMm?: number | null | undefined;
+  heightOperation?: CompanyProductionRuleOperation | null | undefined;
+  heightValueMm?: number | null | undefined;
+  glazingBeadProfileId?: string | null | undefined;
+  sourceProfileType?: ProductionProfileType | null | undefined;
+  reinforcementProfileId?: string | null | undefined;
+  reinforcementReferenceContext?: ReinforcementReferenceContext | null | undefined;
+  quantityRule?: ReinforcementQuantityRule | null | undefined;
+  accessoryTargetContext?: AccessoryTargetContext | null | undefined;
+  accessoryOpeningType?: string | null | undefined;
+  accessoryId?: string | null | undefined;
+  accessoryCategory?: AccessoryCategory | null | undefined;
+  accessoryUnit?: AccessoryUnit | null | undefined;
+  quantityCalculationType?: AccessoryQuantityCalculationType | null | undefined;
+  quantity?: number | null | undefined;
+  minWidthMm?: number | null | undefined;
+  maxWidthMm?: number | null | undefined;
+  minHeightMm?: number | null | undefined;
+  maxHeightMm?: number | null | undefined;
   sourceType: CompanyProductionRuleSourceType;
   verificationStatus: CompanyProductionRuleVerificationStatus;
+  verifiedAt?: string | null | undefined;
+  verifiedByUserId?: string | null | undefined;
+  verificationNote?: string | null | undefined;
   status: CompanyProductionRuleStatus;
   note?: string | null | undefined;
   createdAt: string;
@@ -352,6 +431,9 @@ export type CalculatedCutResult =
         ruleId: string;
         operation: CompanyProductionRuleOperation;
         ruleValueMm: number;
+        verificationStatus?: CompanyProductionRuleVerificationStatus | undefined;
+        verifiedAt?: string | null | undefined;
+        verifiedByUserId?: string | null | undefined;
         referenceMeasurementMm: number;
         baseCutLengthMm: number;
         weldingMethod: ProductionWeldingAllowanceMethod;
@@ -373,7 +455,8 @@ export type CalculatedCutResult =
 export type ProductionCalculationOverallStatus = 'COMPLETE' | 'PARTIAL' | 'BLOCKED';
 
 export type FrameCutPiece = {
-  component: 'OUTER_FRAME';
+  component: 'OUTER_FRAME' | 'SASH' | 'DOOR_SASH' | 'MULLION';
+  sourceNodeId?: string | undefined;
   profileCode: string;
   reference: 'PRE_WELD_CUT_LENGTH';
   orientation: 'HORIZONTAL' | 'VERTICAL';

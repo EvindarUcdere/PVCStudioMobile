@@ -103,6 +103,9 @@ export function calculateCutWithCompanyRule(
   }
 
   const ruleId = getRuleId(input.rule);
+  const verificationStatus = getRuleVerificationStatus(input.rule);
+  const verifiedAt = getRuleVerifiedAt(input.rule);
+  const verifiedByUserId = getRuleVerifiedByUserId(input.rule);
   return {
     status: 'SUCCESS',
     profileId: input.profileId,
@@ -133,6 +136,9 @@ export function calculateCutWithCompanyRule(
       ruleId,
       operation: base.operation,
       ruleValueMm: base.ruleValueMm,
+      ...(verificationStatus ? { verificationStatus } : {}),
+      ...(verifiedAt !== undefined ? { verifiedAt } : {}),
+      ...(verifiedByUserId !== undefined ? { verifiedByUserId } : {}),
       referenceMeasurementMm: input.referenceMeasurementMm,
       baseCutLengthMm: base.valueMm,
       weldingMethod: welding.method,
@@ -297,4 +303,18 @@ function getRuleValue(rule: CompanyProductionRule | CutRule): number {
 
 function getRuleId(rule: CompanyProductionRule | CutRule): string {
   return rule.id;
+}
+
+function getRuleVerificationStatus(
+  rule: CompanyProductionRule | CutRule,
+): CompanyProductionRule['verificationStatus'] | undefined {
+  return 'verificationStatus' in rule ? rule.verificationStatus : undefined;
+}
+
+function getRuleVerifiedAt(rule: CompanyProductionRule | CutRule): string | null | undefined {
+  return 'verifiedAt' in rule ? rule.verifiedAt : undefined;
+}
+
+function getRuleVerifiedByUserId(rule: CompanyProductionRule | CutRule): string | null | undefined {
+  return 'verifiedByUserId' in rule ? rule.verifiedByUserId : undefined;
 }

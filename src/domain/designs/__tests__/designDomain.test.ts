@@ -13,12 +13,15 @@ import {
   adjustArchHeight,
   mergePanelWithAdjacent,
   removePanel,
+  resizePanelInDesign,
   splitPanel,
+  splitPanelByMeasurements,
   updatePanelInsectScreen,
   updatePanelOpening,
   updateProfileColor,
 } from '../utils/editDesignTree';
 import { collectNodeIds, collectPanels, countPanels } from '../utils/findNodeById';
+import { getPanelRealDimensions } from '../utils/getPanelDimensions';
 
 describe('design domain factories', () => {
   it('creates an empty design with a root frame and fixed panel', () => {
@@ -230,6 +233,110 @@ describe('design tree editing', () => {
     expect(validateDesignTree(nextRoot).isValid).toBe(true);
   });
 
+  it('splits a selected 2220 mm area by exact measured heights', () => {
+    const project = createEmptyDesignProject({ name: 'Measured Split', width: 900, height: 2220 });
+    const panel = collectPanels(project.rootNode)[0];
+
+    if (!panel) {
+      throw new Error('Expected a panel');
+    }
+
+    const nextRoot = splitPanelByMeasurements(project.rootNode, panel.id, 'horizontal', [1585, 635], 2220);
+
+    expect(countPanels(nextRoot)).toBe(2);
+    if (nextRoot.type !== 'frame' || nextRoot.child.type !== 'split') {
+      throw new Error('Expected measured split child');
+    }
+
+    expect(nextRoot.child.sizesMm).toEqual([1585, 635]);
+    expect(Math.round(nextRoot.child.ratio * 2220)).toBe(1585);
+    expect(validateDesignTree(nextRoot).isValid).toBe(true);
+  });
+
+  it('splits a selected 2200 mm area into three measured widths', () => {
+    const project = createEmptyDesignProject({ name: 'Triple Split', width: 2200, height: 1200 });
+    const panel = collectPanels(project.rootNode)[0];
+
+    if (!panel) {
+      throw new Error('Expected a panel');
+    }
+
+    const nextRoot = splitPanelByMeasurements(project.rootNode, panel.id, 'vertical', [733, 734, 733], 2200);
+
+    expect(countPanels(nextRoot)).toBe(3);
+    if (
+      nextRoot.type !== 'frame' ||
+      nextRoot.child.type !== 'split' ||
+      nextRoot.child.second.type !== 'split'
+    ) {
+      throw new Error('Expected nested measured split');
+    }
+
+    expect(nextRoot.child.sizesMm).toEqual([733, 1467]);
+    expect(nextRoot.child.second.sizesMm).toEqual([734, 733]);
+    expect(validateDesignTree(nextRoot).isValid).toBe(true);
+  });
+
+  it('supports nested measured split without changing the sibling area', () => {
+    const project = createEmptyDesignProject({ name: 'Nested Split', width: 2200, height: 2220 });
+    const panel = collectPanels(project.rootNode)[0];
+
+    if (!panel) {
+      throw new Error('Expected a panel');
+    }
+
+    const horizontalRoot = splitPanelByMeasurements(project.rootNode, panel.id, 'horizontal', [1585, 635], 2220);
+    const topPanel = collectPanels(horizontalRoot).find((item) => item.id === panel.id);
+
+    if (!topPanel) {
+      throw new Error('Expected top panel to keep original id');
+    }
+
+    const nestedRoot = splitPanelByMeasurements(horizontalRoot, topPanel.id, 'vertical', [733, 734, 733], 2200);
+    const bottomPanelDimensions = getPanelRealDimensions({
+      rootNode: nestedRoot,
+      panelId: collectPanels(horizontalRoot).find((item) => item.id !== panel.id)!.id,
+      designWidth: 2200,
+      designHeight: 2220,
+    });
+
+    expect(countPanels(nestedRoot)).toBe(4);
+    expect(bottomPanelDimensions?.height).toBe(635);
+    expect(validateDesignTree(nestedRoot).isValid).toBe(true);
+  });
+
+  it('keeps measured split sizes after schema save and reload', () => {
+    const project = createEmptyDesignProject({ name: 'Reload Split', width: 900, height: 2220 });
+    const panel = collectPanels(project.rootNode)[0];
+
+    if (!panel) {
+      throw new Error('Expected a panel');
+    }
+
+    const rootNode = splitPanelByMeasurements(project.rootNode, panel.id, 'horizontal', [1585, 635], 2220);
+    const parsed = designProjectSchema.parse(JSON.parse(JSON.stringify({ ...project, rootNode })));
+
+    if (parsed.rootNode.type !== 'frame' || parsed.rootNode.child.type !== 'split') {
+      throw new Error('Expected parsed split');
+    }
+
+    expect(parsed.rootNode.child.sizesMm).toEqual([1585, 635]);
+  });
+
+  it('rejects measured split when parts do not match selected size', () => {
+    const project = createEmptyDesignProject({ name: 'Invalid Split', width: 900, height: 2220 });
+    const panel = collectPanels(project.rootNode)[0];
+
+    if (!panel) {
+      throw new Error('Expected a panel');
+    }
+
+    const nextRoot = splitPanelByMeasurements(project.rootNode, panel.id, 'horizontal', [1585, 600], 2220);
+
+    expect(nextRoot).toBe(project.rootNode);
+    expect(countPanels(nextRoot)).toBe(1);
+  });
+
   it('updates panel opening type', () => {
     const project = createEmptyDesignProject({ name: 'Opening' });
     const panel = collectPanels(project.rootNode)[0];
@@ -242,6 +349,42 @@ describe('design tree editing', () => {
     const updatedPanel = collectPanels(nextRoot).find((item) => item.id === panel.id);
 
     expect(updatedPanel?.openingType).toBe('open-right');
+  });
+
+  it('applies door opening to both top glass and bottom PVC sections in one door leaf', () => {
+    const topGlass = createPanelNode();
+    const bottomPvc = {
+      ...createPanelNode({
+        glass: {
+          glassTypeId: 'pvc-panel',
+          formula: 'PVC dolgu',
+          thickness: null,
+          color: 'white',
+          pattern: 'solid',
+          lowE: false,
+          tempered: false,
+          laminated: false,
+          decorativeBar: null,
+        },
+      }),
+      openingType: 'door-right' as const,
+    };
+    const rootNode = {
+      id: 'half-pvc-door-frame',
+      type: 'frame' as const,
+      child: createSplitNode({
+        direction: 'horizontal',
+        ratio: 0.45,
+        first: topGlass,
+        second: bottomPvc,
+      }),
+    };
+
+    const updatedRoot = updatePanelOpening(rootNode, topGlass.id, 'door-left');
+    const panels = collectPanels(updatedRoot);
+
+    expect(panels.find((panel) => panel.id === topGlass.id)?.openingType).toBe('door-left');
+    expect(panels.find((panel) => panel.id === bottomPvc.id)?.openingType).toBe('door-left');
   });
 
   it('keeps selected insect screen when opening type changes', () => {
@@ -475,6 +618,103 @@ describe('design tree editing', () => {
 
     expect(nextProject.width).toBe(1000);
     expect(panels.some((nextPanel) => nextPanel.glass?.glassTypeId === 'pvc-panel')).toBe(true);
+  });
+
+  it('resizes a selected door infill area without changing outer dimensions', () => {
+    const project = createEmptyDesignProject({ name: 'Kiler Kapisi', width: 800, height: 2100 });
+    const basePanel = collectPanels(project.rootNode)[0];
+
+    if (!basePanel) {
+      throw new Error('Expected a panel');
+    }
+
+    const withBottomPvc = addPanelToDesignEdge(project, basePanel.id, 'bottom', 900, 'pvc_panel');
+    const glassPanel = collectPanels(withBottomPvc.rootNode).find(
+      (panel) => panel.glass?.glassTypeId !== 'pvc-panel',
+    );
+
+    if (!glassPanel) {
+      throw new Error('Expected a glass panel');
+    }
+
+    const resized = resizePanelInDesign(withBottomPvc, glassPanel.id, 'height', 600);
+
+    expect(resized.width).toBe(800);
+    expect(resized.height).toBe(2100);
+    expect(validateDesignTree(resized.rootNode).isValid).toBe(true);
+    expect(resized.rootNode.type).toBe('frame');
+    if (resized.rootNode.type === 'frame' && resized.rootNode.child.type === 'split') {
+      expect(Math.round(resized.rootNode.child.ratio * resized.height)).toBe(600);
+    }
+  });
+
+  it('resizes top glass and bottom PVC door sections by typed millimeter values', () => {
+    const topGlass = createPanelNode();
+    const bottomPvc = createPanelNode({
+      glass: {
+        glassTypeId: 'pvc-panel',
+        formula: 'PVC dolgu',
+        thickness: null,
+        color: 'white',
+        pattern: 'solid',
+        lowE: false,
+        tempered: false,
+        laminated: false,
+        decorativeBar: null,
+      },
+    });
+    const project = {
+      ...createEmptyDesignProject({ name: 'Kiler Kapisi', width: 800, height: 2100 }),
+      rootNode: {
+        id: 'storage-door-frame',
+        type: 'frame' as const,
+        child: createSplitNode({
+          direction: 'horizontal',
+          ratio: 0.45,
+          first: topGlass,
+          second: bottomPvc,
+        }),
+      },
+    };
+
+    const resizedTopGlass = resizePanelInDesign(project, topGlass.id, 'height', 700);
+    const topAfterGlassResize = getPanelRealDimensions({
+      rootNode: resizedTopGlass.rootNode,
+      panelId: topGlass.id,
+      designWidth: resizedTopGlass.width,
+      designHeight: resizedTopGlass.height,
+    });
+    const bottomAfterGlassResize = getPanelRealDimensions({
+      rootNode: resizedTopGlass.rootNode,
+      panelId: bottomPvc.id,
+      designWidth: resizedTopGlass.width,
+      designHeight: resizedTopGlass.height,
+    });
+
+    expect(resizedTopGlass.width).toBe(800);
+    expect(resizedTopGlass.height).toBe(2100);
+    expect(topAfterGlassResize?.height).toBe(700);
+    expect(bottomAfterGlassResize?.height).toBe(1400);
+
+    const resizedBottomPvc = resizePanelInDesign(resizedTopGlass, bottomPvc.id, 'height', 1000);
+    const topAfterPvcResize = getPanelRealDimensions({
+      rootNode: resizedBottomPvc.rootNode,
+      panelId: topGlass.id,
+      designWidth: resizedBottomPvc.width,
+      designHeight: resizedBottomPvc.height,
+    });
+    const bottomAfterPvcResize = getPanelRealDimensions({
+      rootNode: resizedBottomPvc.rootNode,
+      panelId: bottomPvc.id,
+      designWidth: resizedBottomPvc.width,
+      designHeight: resizedBottomPvc.height,
+    });
+
+    expect(resizedBottomPvc.width).toBe(800);
+    expect(resizedBottomPvc.height).toBe(2100);
+    expect(topAfterPvcResize?.height).toBe(1100);
+    expect(bottomAfterPvcResize?.height).toBe(1000);
+    expect(validateDesignTree(resizedBottomPvc.rootNode).isValid).toBe(true);
   });
 
   it('adjusts arch height for arched frame designs', () => {

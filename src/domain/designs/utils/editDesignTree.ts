@@ -9,13 +9,18 @@ import { defaultProfileColorId } from '../colors/profileColorOptions';
 import { createPanelNode } from '../factories/createPanelNode';
 import { createSplitNode } from '../factories/createSplitNode';
 import { GlassPriceOption, ProfileSystemPriceOption } from '../pricing/calculateDesignPriceEstimate';
-import { countPanels } from './findNodeById';
+import { collectPanels, countPanels } from './findNodeById';
 import { getArchHeight, isArchTopFrame, withArchHeight } from './frameShape';
 import { getPanelRealDimensions } from './getPanelDimensions';
 
 export type AddPanelSide = 'left' | 'right' | 'top' | 'bottom';
 export type AddPanelInfillType = 'glass' | 'pvc_panel';
 export type MergePanelSide = 'left' | 'right' | 'top' | 'bottom';
+export type ResizePanelDimension = 'width' | 'height';
+
+export type MeasurementSplitValidationResult =
+  | { isValid: true; normalizedSizesMm: number[] }
+  | { isValid: false; error: string };
 
 const pvcPanelGlass: GlassSelection = {
   glassTypeId: 'pvc-panel',
@@ -34,6 +39,16 @@ export function updatePanelOpening(
   panelId: string,
   openingType: OpeningType,
 ): DesignNode {
+  if (isDoorAssemblyOpening(openingType)) {
+    const doorAssemblyPanelIds = findDoorAssemblyPanelIds(rootNode, panelId);
+    if (doorAssemblyPanelIds.length > 1) {
+      return updatePanels(rootNode, new Set(doorAssemblyPanelIds), (panel) => ({
+        ...panel,
+        openingType,
+      }));
+    }
+  }
+
   return updatePanel(rootNode, panelId, (panel) => ({
     ...panel,
     openingType,
@@ -76,6 +91,55 @@ export function splitPanel(
       second: createPanelNode(),
     }),
   );
+}
+
+export function splitPanelByMeasurements(
+  rootNode: DesignNode,
+  panelId: string,
+  direction: SplitDirection,
+  sizesMm: number[],
+  selectedSizeMm: number,
+): DesignNode {
+  const validation = validateMeasurementSplitSizes(sizesMm, selectedSizeMm);
+  if (!validation.isValid) {
+    return rootNode;
+  }
+
+  return updatePanel(rootNode, panelId, (panel) =>
+    buildMeasuredSplitTree({
+      direction,
+      sourcePanel: panel,
+      sizesMm: validation.normalizedSizesMm,
+    }),
+  );
+}
+
+export function validateMeasurementSplitSizes(
+  sizesMm: number[],
+  selectedSizeMm: number,
+): MeasurementSplitValidationResult {
+  const normalizedSizesMm = sizesMm.map((size) => Math.round(size));
+  if (normalizedSizesMm.length < 2) {
+    return { isValid: false, error: 'En az iki parca gerekli.' };
+  }
+
+  if (!Number.isFinite(selectedSizeMm) || selectedSizeMm <= 0) {
+    return { isValid: false, error: 'Secili alan olcusu bulunamadi.' };
+  }
+
+  if (normalizedSizesMm.some((size) => !Number.isFinite(size) || size <= 0)) {
+    return { isValid: false, error: 'Tum parca olculeri pozitif olmali.' };
+  }
+
+  const total = normalizedSizesMm.reduce((sum, size) => sum + size, 0);
+  if (total !== Math.round(selectedSizeMm)) {
+    return {
+      isValid: false,
+      error: `Parca olculeri toplami ${Math.round(selectedSizeMm)} mm olmali.`,
+    };
+  }
+
+  return { isValid: true, normalizedSizesMm };
 }
 
 export function removePanel(rootNode: DesignNode, panelId: string): DesignNode {
@@ -156,6 +220,36 @@ export function addPanelToDesignEdge(
   };
 }
 
+export function resizePanelInDesign(
+  project: DesignProject,
+  panelId: string,
+  dimension: ResizePanelDimension,
+  sizeMm: number,
+): DesignProject {
+  if (project.rootNode.type !== 'frame' || !Number.isFinite(sizeMm) || sizeMm <= 0) {
+    return project;
+  }
+
+  const direction: SplitDirection = dimension === 'width' ? 'vertical' : 'horizontal';
+  const resizedChild = resizePanelInNode({
+    node: project.rootNode.child,
+    panelId,
+    direction,
+    targetSize: sizeMm,
+    realWidth: project.width,
+    realHeight: project.height,
+  });
+
+  if (!resizedChild.changed) {
+    return project;
+  }
+
+  return {
+    ...project,
+    rootNode: { ...project.rootNode, child: resizedChild.node },
+  };
+}
+
 function normalizeAddedSizeWithinBounds(
   sizeMm: number | undefined,
   fallback: number,
@@ -168,6 +262,164 @@ function normalizeAddedSizeWithinBounds(
   }
 
   return Math.round(Math.min(Math.max(sizeMm, 100), maxSize));
+}
+
+function buildMeasuredSplitTree({
+  direction,
+  sourcePanel,
+  sizesMm,
+}: {
+  direction: SplitDirection;
+  sourcePanel: PanelNode;
+  sizesMm: number[];
+}): DesignNode {
+  const [firstSize, ...restSizes] = sizesMm;
+  if (firstSize === undefined || restSizes.length === 0) {
+    return sourcePanel;
+  }
+
+  const restTotal = restSizes.reduce((sum, size) => sum + size, 0);
+  const total = firstSize + restTotal;
+  const first = sourcePanel;
+  const second = restSizes.length === 1
+    ? createPanelNode()
+    : buildMeasuredSplitTree({
+        direction,
+        sourcePanel: createPanelNode(),
+        sizesMm: restSizes,
+      });
+
+  return createSplitNode({
+    direction,
+    first,
+    second,
+    ratio: firstSize / total,
+    sizesMm: [firstSize, restTotal],
+  });
+}
+
+type ResizePanelInNodeInput = {
+  node: DesignNode;
+  panelId: string;
+  direction: SplitDirection;
+  targetSize: number;
+  realWidth: number;
+  realHeight: number;
+};
+
+type ResizePanelInNodeResult = {
+  node: DesignNode;
+  changed: boolean;
+};
+
+function resizePanelInNode({
+  node,
+  panelId,
+  direction,
+  targetSize,
+  realWidth,
+  realHeight,
+}: ResizePanelInNodeInput): ResizePanelInNodeResult {
+  if (node.type === 'panel') {
+    return { node, changed: false };
+  }
+
+  if (node.type === 'frame') {
+    const child = resizePanelInNode({
+      node: node.child,
+      panelId,
+      direction,
+      targetSize,
+      realWidth,
+      realHeight,
+    });
+
+    return {
+      node: child.changed ? { ...node, child: child.node } : node,
+      changed: child.changed,
+    };
+  }
+
+  const firstWidth = node.direction === 'vertical' ? realWidth * node.ratio : realWidth;
+  const secondWidth = node.direction === 'vertical' ? realWidth - firstWidth : realWidth;
+  const firstHeight = node.direction === 'horizontal' ? realHeight * node.ratio : realHeight;
+  const secondHeight = node.direction === 'horizontal' ? realHeight - firstHeight : realHeight;
+
+  const firstContains = containsNode(node.first, panelId);
+  const secondContains = containsNode(node.second, panelId);
+
+  if (node.direction === direction && (firstContains || secondContains)) {
+    const totalSize = direction === 'vertical' ? realWidth : realHeight;
+    const clampedTarget = normalizeAddedSizeWithinBounds(targetSize, targetSize, totalSize);
+    const ratio = firstContains ? clampedTarget / totalSize : (totalSize - clampedTarget) / totalSize;
+    const nextRatio = clampSplitRatio(ratio);
+
+    if (Math.abs(nextRatio - node.ratio) < 0.0001) {
+      return { node, changed: false };
+    }
+
+    return {
+      node: {
+        ...node,
+        ratio: nextRatio,
+      },
+      changed: true,
+    };
+  }
+
+  if (firstContains) {
+    const first = resizePanelInNode({
+      node: node.first,
+      panelId,
+      direction,
+      targetSize,
+      realWidth: firstWidth,
+      realHeight: firstHeight,
+    });
+
+    return {
+      node: first.changed ? { ...node, first: first.node } : node,
+      changed: first.changed,
+    };
+  }
+
+  if (secondContains) {
+    const second = resizePanelInNode({
+      node: node.second,
+      panelId,
+      direction,
+      targetSize,
+      realWidth: secondWidth,
+      realHeight: secondHeight,
+    });
+
+    return {
+      node: second.changed ? { ...node, second: second.node } : node,
+      changed: second.changed,
+    };
+  }
+
+  return { node, changed: false };
+}
+
+function containsNode(node: DesignNode, nodeId: string): boolean {
+  if (node.id === nodeId) {
+    return true;
+  }
+
+  if (node.type === 'panel') {
+    return false;
+  }
+
+  if (node.type === 'frame') {
+    return containsNode(node.child, nodeId);
+  }
+
+  return containsNode(node.first, nodeId) || containsNode(node.second, nodeId);
+}
+
+function clampSplitRatio(ratio: number): number {
+  return Math.min(0.9, Math.max(0.1, ratio));
 }
 
 export function adjustArchHeight(project: DesignProject, delta: number): DesignProject {
@@ -204,6 +456,65 @@ function updatePanel(
     first: updatePanel(node.first, panelId, updater),
     second: updatePanel(node.second, panelId, updater),
   };
+}
+
+function updatePanels(
+  node: DesignNode,
+  panelIds: Set<string>,
+  updater: (panel: PanelNode) => DesignNode,
+): DesignNode {
+  if (node.type === 'panel') {
+    return panelIds.has(node.id) ? updater(node) : node;
+  }
+
+  if (node.type === 'frame') {
+    return { ...node, child: updatePanels(node.child, panelIds, updater) };
+  }
+
+  return {
+    ...node,
+    first: updatePanels(node.first, panelIds, updater),
+    second: updatePanels(node.second, panelIds, updater),
+  };
+}
+
+function findDoorAssemblyPanelIds(rootNode: DesignNode, panelId: string): string[] {
+  const groups = collectDoorAssemblyGroups(rootNode);
+  const matchingGroups = groups.filter((group) => group.includes(panelId));
+  const nearestGroup = matchingGroups.sort((first, second) => first.length - second.length)[0];
+
+  return nearestGroup ?? [];
+}
+
+function collectDoorAssemblyGroups(node: DesignNode): string[][] {
+  if (node.type === 'panel') {
+    return [];
+  }
+
+  if (node.type === 'frame') {
+    return collectDoorAssemblyGroups(node.child);
+  }
+
+  const childGroups = [...collectDoorAssemblyGroups(node.first), ...collectDoorAssemblyGroups(node.second)];
+  if (node.direction !== 'horizontal') {
+    return childGroups;
+  }
+
+  const panels = collectPanels(node);
+  const isDoorAssembly =
+    panels.length > 1 &&
+    panels.some((panel) => isDoorAssemblyOpening(panel.openingType) || panel.glass?.glassTypeId === 'pvc-panel');
+
+  return isDoorAssembly ? [...childGroups, panels.map((panel) => panel.id)] : childGroups;
+}
+
+function isDoorAssemblyOpening(openingType: OpeningType): boolean {
+  return (
+    openingType === 'door-left' ||
+    openingType === 'door-right' ||
+    openingType === 'sliding-left' ||
+    openingType === 'sliding-right'
+  );
 }
 
 export function updateProfileColor(project: DesignProject, colorId: string): DesignProject {

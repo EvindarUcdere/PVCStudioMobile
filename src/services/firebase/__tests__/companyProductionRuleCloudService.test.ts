@@ -81,6 +81,102 @@ describe('companyProductionRuleCloudService', () => {
     expect(rules[0]?.status).toBe('ARCHIVED');
   });
 
+  it('creates a company glazing rule without requiring a catalog profile id', async () => {
+    const { createCompanyProductionRule, listCompanyProductionRulesBySystem } = await import('../companyProductionRuleCloudService');
+
+    const saved = await createCompanyProductionRule(glazingRule({ id: 'glazing-rule-1' }));
+    const rules = await listCompanyProductionRulesBySystem('company-1', 'TEST-SYSTEM-70');
+
+    expect(saved).toMatchObject({
+      ruleType: 'GLAZING',
+      targetContext: 'FIXED_GLAZING_OPENING',
+      widthValueMm: 20,
+      heightValueMm: 30,
+      verificationStatus: 'DRAFT',
+    });
+    expect(rules).toHaveLength(1);
+  });
+
+  it('updates same-scope active glazing rule instead of creating duplicate', async () => {
+    const { createCompanyProductionRule, listCompanyProductionRulesBySystem } = await import('../companyProductionRuleCloudService');
+
+    const first = await createCompanyProductionRule(glazingRule({ id: 'glazing-rule-1', widthValueMm: 20 }));
+    const second = await createCompanyProductionRule(glazingRule({ id: 'glazing-rule-2', widthValueMm: 22 }));
+    const rules = await listCompanyProductionRulesBySystem('company-1', 'TEST-SYSTEM-70');
+
+    expect(first?.id).toBe('glazing-rule-1');
+    expect(second?.id).toBe('glazing-rule-1');
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.widthValueMm).toBe(22);
+  });
+
+  it('keeps bead-specific active glazing rules in separate scopes', async () => {
+    const { createCompanyProductionRule, listCompanyProductionRulesBySystem } = await import('../companyProductionRuleCloudService');
+
+    await createCompanyProductionRule(glazingRule({ id: 'glazing-rule-1', glazingBeadProfileId: 'bead-1' }));
+    await createCompanyProductionRule(glazingRule({ id: 'glazing-rule-2', glazingBeadProfileId: 'bead-2' }));
+    const rules = await listCompanyProductionRulesBySystem('company-1', 'TEST-SYSTEM-70');
+
+    expect(rules).toHaveLength(2);
+  });
+
+  it('creates a company reinforcement rule without requiring a catalog profile id', async () => {
+    const { createCompanyProductionRule, listCompanyProductionRulesBySystem } = await import('../companyProductionRuleCloudService');
+
+    const saved = await createCompanyProductionRule(reinforcementRule({ id: 'reinforcement-rule-1' }));
+    const rules = await listCompanyProductionRulesBySystem('company-1', 'TEST-SYSTEM-70');
+
+    expect(saved).toMatchObject({
+      ruleType: 'REINFORCEMENT',
+      reinforcementProfileId: 'steel-1',
+      reinforcementReferenceContext: 'PVC_FINAL_CUT_LENGTH',
+      quantityRule: 'ONE_PER_SOURCE_PIECE',
+    });
+    expect(rules).toHaveLength(1);
+  });
+
+  it('updates same-scope active reinforcement rule instead of creating duplicate', async () => {
+    const { createCompanyProductionRule, listCompanyProductionRulesBySystem } = await import('../companyProductionRuleCloudService');
+
+    const first = await createCompanyProductionRule(reinforcementRule({ id: 'reinforcement-rule-1', valueMm: 100 }));
+    const second = await createCompanyProductionRule(reinforcementRule({ id: 'reinforcement-rule-2', valueMm: 110 }));
+    const rules = await listCompanyProductionRulesBySystem('company-1', 'TEST-SYSTEM-70');
+
+    expect(first?.id).toBe('reinforcement-rule-1');
+    expect(second?.id).toBe('reinforcement-rule-1');
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.valueMm).toBe(110);
+  });
+
+  it('creates a company accessory rule without requiring a catalog profile id', async () => {
+    const { createCompanyProductionRule, listCompanyProductionRulesBySystem } = await import('../companyProductionRuleCloudService');
+
+    const saved = await createCompanyProductionRule(accessoryRule({ id: 'accessory-rule-1' }));
+    const rules = await listCompanyProductionRulesBySystem('company-1', 'TEST-SYSTEM-70');
+
+    expect(saved).toMatchObject({
+      ruleType: 'ACCESSORY',
+      accessoryTargetContext: 'TURN_SASH',
+      accessoryId: 'handle-1',
+      quantityCalculationType: 'FIXED_PER_TARGET',
+      quantity: 1,
+    });
+    expect(rules).toHaveLength(1);
+  });
+
+  it('updates same-scope active accessory rule instead of creating duplicate', async () => {
+    const { createCompanyProductionRule, listCompanyProductionRulesBySystem } = await import('../companyProductionRuleCloudService');
+
+    const first = await createCompanyProductionRule(accessoryRule({ id: 'accessory-rule-1', quantity: 1 }));
+    const second = await createCompanyProductionRule(accessoryRule({ id: 'accessory-rule-2', quantity: 2 }));
+    const rules = await listCompanyProductionRulesBySystem('company-1', 'TEST-SYSTEM-70');
+
+    expect(first?.id).toBe('accessory-rule-1');
+    expect(second?.id).toBe('accessory-rule-1');
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.quantity).toBe(2);
+  });
+
   it('does not allow another company workspace to save the rule', async () => {
     const { createCompanyProductionRule } = await import('../companyProductionRuleCloudService');
 
@@ -112,4 +208,57 @@ function companyRule(overrides: Partial<CompanyProductionRule> = {}): CompanyPro
     updatedAt: '2026-08-11T00:00:00.000Z',
     ...overrides,
   };
+}
+
+function glazingRule(overrides: Partial<CompanyProductionRule> = {}): CompanyProductionRule {
+  return companyRule({
+    ruleType: 'GLAZING',
+    resultProfileType: 'GLAZING_BEAD',
+    referenceContext: 'GLASS_OPENING',
+    operation: 'SUBTRACT',
+    valueMm: 20,
+    targetContext: 'FIXED_GLAZING_OPENING',
+    widthOperation: 'SUBTRACT',
+    widthValueMm: 20,
+    heightOperation: 'SUBTRACT',
+    heightValueMm: 30,
+    glazingBeadProfileId: null,
+    verificationStatus: 'DRAFT',
+    ...overrides,
+  });
+}
+
+function reinforcementRule(overrides: Partial<CompanyProductionRule> = {}): CompanyProductionRule {
+  return companyRule({
+    ruleType: 'REINFORCEMENT',
+    resultProfileType: 'REINFORCEMENT',
+    sourceProfileType: 'CASE',
+    referenceContext: 'PROFILE_LENGTH',
+    operation: 'SUBTRACT',
+    valueMm: 100,
+    reinforcementProfileId: 'steel-1',
+    reinforcementReferenceContext: 'PVC_FINAL_CUT_LENGTH',
+    quantityRule: 'ONE_PER_SOURCE_PIECE',
+    verificationStatus: 'DRAFT',
+    ...overrides,
+  });
+}
+
+function accessoryRule(overrides: Partial<CompanyProductionRule> = {}): CompanyProductionRule {
+  return companyRule({
+    ruleType: 'ACCESSORY',
+    resultProfileType: null,
+    referenceContext: 'OTHER',
+    operation: 'SUBTRACT',
+    valueMm: 0,
+    accessoryTargetContext: 'TURN_SASH',
+    accessoryOpeningType: 'open-left',
+    accessoryId: 'handle-1',
+    accessoryCategory: 'HANDLE',
+    accessoryUnit: 'PIECE',
+    quantityCalculationType: 'FIXED_PER_TARGET',
+    quantity: 1,
+    verificationStatus: 'DRAFT',
+    ...overrides,
+  });
 }

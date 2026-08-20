@@ -1,4 +1,4 @@
-import { CalculatedCutResult, KerfStrategy } from '../production-calculation/types';
+import { CalculatedCutResult, FrameCutPiece, KerfStrategy } from '../production-calculation/types';
 
 export type ProfileCutForOptimization = {
   cutId: string;
@@ -179,6 +179,22 @@ export function cutsFromCalculationResults(results: CalculatedCutResult[]): Prof
       profileType: result.profileType,
       lengthMm: result.finalCutLengthMm,
     }));
+}
+
+export function cutsFromFramePieces(frameCuts: FrameCutPiece[]): ProfileCutForOptimization[] {
+  return frameCuts.flatMap((piece, pieceIndex) => {
+    const cutResult = piece.cutResult;
+    if (cutResult?.status !== 'SUCCESS') {
+      return [];
+    }
+
+    return Array.from({ length: piece.quantity }, (_, quantityIndex) => ({
+      cutId: `${cutResult.profileId ?? cutResult.profileType}-${pieceIndex}-${quantityIndex}`,
+      profileId: cutResult.profileId ?? cutResult.profileType,
+      profileType: cutResult.profileType,
+      lengthMm: cutResult.finalCutLengthMm,
+    }));
+  });
 }
 
 function validateOptimizationInput(input: OptimizeProfileCutsInput): StockOptimizationIssue[] {

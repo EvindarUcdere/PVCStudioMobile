@@ -115,9 +115,12 @@ export function QuotePreviewScreen() {
           );
           const existingQuote = existingQuotes[0];
           if (existingQuote) {
+            const existingQuoteMatchesDesign = loadedDesign && loadedEstimate
+              ? quoteMatchesCurrentDesign(existingQuote, loadedDesign, loadedEstimate)
+              : false;
             setQuoteId(existingQuote.id);
-            setQuoteItems(existingQuote.items);
-            setQuoteTotal(existingQuote.total);
+            setQuoteItems(existingQuoteMatchesDesign ? existingQuote.items : []);
+            setQuoteTotal(existingQuoteMatchesDesign ? existingQuote.total : null);
             const plan = await paymentRepository.getPlanByQuoteId(existingQuote.id);
             setPaymentPlan(plan);
             if (plan) {
@@ -126,7 +129,7 @@ export function QuotePreviewScreen() {
               setFirstDueDate(plan.firstDueDate);
               setPaymentInstallments(await paymentRepository.listInstallmentsByPlan(plan.id));
             } else if (loadedEstimate) {
-              setPaidNowAmount(String(Math.round(existingQuote.total)));
+              setPaidNowAmount(String(Math.round(existingQuoteMatchesDesign ? existingQuote.total : loadedEstimate.total)));
               setInstallmentCount('0');
             }
           } else if (loadedEstimate) {
@@ -816,6 +819,38 @@ function calculatePaidAmount(
       installments
         .filter((installment) => installment.status === 'paid')
         .reduce((sum, installment) => sum + installment.amount, 0),
+  );
+}
+
+function quoteMatchesCurrentDesign(
+  quote: Quote,
+  design: DesignProject,
+  estimate: DesignPriceEstimate,
+): boolean {
+  const items = quote.items.length > 0 ? quote.items : [{
+    id: `legacy-${quote.designId}`,
+    designId: quote.designId,
+    designName: quote.designName,
+    width: quote.width,
+    height: quote.height,
+    quantity: quote.quantity,
+    profileSystemName: quote.profileSystemName,
+    colorName: quote.colorName,
+    glassTypeName: quote.glassTypeName,
+    unitTotal: quote.unitTotal,
+    lineTotal: quote.total,
+  }];
+  const currentItem = items.find((item) => item.designId === design.id);
+
+  if (!currentItem) {
+    return false;
+  }
+
+  return (
+    currentItem.width === design.width &&
+    currentItem.height === design.height &&
+    currentItem.quantity === design.quantity &&
+    Math.round(currentItem.lineTotal) === Math.round(estimate.total)
   );
 }
 

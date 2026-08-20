@@ -65,6 +65,17 @@ export function validateDesignTree(rootNode: DesignNode): ValidationResult {
       if (node.ratio < 0.05 || node.ratio > 0.95) {
         errors.push(`Split node ${node.id} ratio must be between 0.05 and 0.95.`);
       }
+      if (node.sizesMm) {
+        const [firstSize, secondSize] = node.sizesMm;
+        if (firstSize <= 0 || secondSize <= 0) {
+          errors.push(`Split node ${node.id} sizesMm values must be positive.`);
+        }
+
+        const totalSize = firstSize + secondSize;
+        if (totalSize <= 0 || Math.abs(node.ratio - firstSize / totalSize) > 0.001) {
+          errors.push(`Split node ${node.id} ratio must match sizesMm.`);
+        }
+      }
 
       visit(node.first);
       visit(node.second);

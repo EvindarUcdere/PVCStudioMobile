@@ -209,7 +209,11 @@ function normalizeTechnicalSourceType(value: unknown): ProductionProfileSystem['
 }
 
 function normalizeCompanyRuleType(value: unknown): string {
-  return value === 'CUT' || value === 'REINFORCEMENT' || value === 'GLAZING' || value === 'PROCESSING'
+  return value === 'CUT' ||
+    value === 'REINFORCEMENT' ||
+    value === 'GLAZING' ||
+    value === 'ACCESSORY' ||
+    value === 'PROCESSING'
     ? value
     : 'CUT';
 }

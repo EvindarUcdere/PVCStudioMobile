@@ -66,6 +66,7 @@ export const designNodeSchema: z.ZodType<DesignNode> = z.lazy(() => {
     type: z.literal('split'),
     direction: z.enum(['horizontal', 'vertical']),
     ratio: z.number().min(0.05).max(0.95),
+    sizesMm: z.tuple([z.number().positive(), z.number().positive()]).optional(),
     first: designNodeSchema,
     second: designNodeSchema,
   });
@@ -92,6 +93,7 @@ export const splitNodeSchema = z.object({
   type: z.literal('split'),
   direction: z.enum(['horizontal', 'vertical']),
   ratio: z.number().min(0.05).max(0.95),
+  sizesMm: z.tuple([z.number().positive(), z.number().positive()]).optional(),
   first: designNodeSchema,
   second: designNodeSchema,
 });

@@ -15,7 +15,9 @@ import Svg, {
 } from 'react-native-svg';
 
 import { DesignProject } from '../../../domain/designs/entities/DesignProject';
+import { DesignNode } from '../../../domain/designs/entities/DesignNode';
 import { getDesignProfileColor } from '../../../domain/designs/colors/profileColorOptions';
+import { OpeningType } from '../../../domain/designs/enums/OpeningType';
 import {
   calculateDesignLayout,
   DesignLayoutError,
@@ -219,6 +221,17 @@ export const DesignCanvas = memo(function DesignCanvas({
     layoutState.layout?.panelBounds.length === 1 &&
     layoutState.layout.splitBounds.length === 0;
   const referenceWindow = getReferenceWindowPanels(design);
+  const doorAssemblies =
+    layoutState.layout && !frameIsTriangle
+      ? getDoorOpeningAssemblies({
+          rootNode: design.rootNode,
+          panelBounds: layoutState.layout.panelBounds,
+          frameBounds: layoutState.layout.frameBounds,
+          profileThickness,
+          splitThickness,
+        })
+      : [];
+  const doorAssemblyPanelIds = new Set(doorAssemblies.flatMap((assembly) => assembly.panelIds));
 
   if (referenceWindow) {
     return (
@@ -468,12 +481,22 @@ export const DesignCanvas = memo(function DesignCanvas({
                   />
                 ))}
                 {layoutState.layout.panelBounds.map((panel) => (
+                  doorAssemblyPanelIds.has(panel.nodeId) ||
+                  panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel' ? null : (
+                    <OpeningSymbol
+                      key={`${panel.nodeId}-opening`}
+                      bounds={getOpeningSymbolBounds(
+                        getDrawablePanelBounds(panel, layoutState.layout.frameBounds, profileThickness, splitThickness),
+                      )}
+                      openingType={panel.openingType}
+                    />
+                  )
+                ))}
+                {doorAssemblies.map((assembly) => (
                   <OpeningSymbol
-                    key={`${panel.nodeId}-opening`}
-                    bounds={getOpeningSymbolBounds(
-                      getDrawablePanelBounds(panel, layoutState.layout.frameBounds, profileThickness, splitThickness),
-                    )}
-                    openingType={panel.openingType}
+                    key={`door-assembly-${assembly.panelIds.join('-')}`}
+                    bounds={getOpeningSymbolBounds(assembly.bounds)}
+                    openingType={assembly.openingType}
                   />
                 ))}
               </G>
@@ -534,6 +557,100 @@ function getReferenceWindowPanels(design: DesignProject): { leftPanelId: string;
     leftPanelId: rootChild.first.id,
     rightPanelId: rootChild.second.id,
   };
+}
+
+type DoorOpeningAssembly = {
+  panelIds: string[];
+  bounds: PanelBounds;
+  openingType: OpeningType;
+};
+
+function getDoorOpeningAssemblies({
+  rootNode,
+  panelBounds,
+  frameBounds,
+  profileThickness,
+  splitThickness,
+}: {
+  rootNode: DesignNode;
+  panelBounds: PanelBounds[];
+  frameBounds: NodeBounds;
+  profileThickness: number;
+  splitThickness: number;
+}): DoorOpeningAssembly[] {
+  const panelBoundsById = new Map(panelBounds.map((panel) => [panel.nodeId, panel]));
+
+  return collectDoorAssemblyPanelIds(rootNode)
+    .map((panelIds) => {
+      const panels = panelIds
+        .map((panelId) => panelBoundsById.get(panelId))
+        .filter((panel): panel is PanelBounds => Boolean(panel));
+      const openingType = panels.find((panel) => isDoorAssemblyOpening(panel.openingType))?.openingType;
+
+      if (panels.length < 2 || !openingType) {
+        return null;
+      }
+
+      const drawablePanels = panels.map((panel) =>
+        getDrawablePanelBounds(panel, frameBounds, profileThickness, splitThickness),
+      );
+
+      return {
+        panelIds,
+        bounds: unionPanelBounds(drawablePanels, openingType),
+        openingType,
+      };
+    })
+    .filter((assembly): assembly is DoorOpeningAssembly => Boolean(assembly));
+}
+
+function collectDoorAssemblyPanelIds(node: DesignNode): string[][] {
+  if (node.type === 'panel') {
+    return [];
+  }
+
+  if (node.type === 'frame') {
+    return collectDoorAssemblyPanelIds(node.child);
+  }
+
+  const childGroups = [...collectDoorAssemblyPanelIds(node.first), ...collectDoorAssemblyPanelIds(node.second)];
+  if (node.direction !== 'horizontal') {
+    return childGroups;
+  }
+
+  const panels = collectPanels(node);
+  const isDoorAssembly =
+    panels.length > 1 &&
+    panels.some((panel) => isDoorAssemblyOpening(panel.openingType) || panel.glass?.glassTypeId === 'pvc-panel');
+
+  return isDoorAssembly ? [...childGroups, panels.map((panel) => panel.id)] : childGroups;
+}
+
+function unionPanelBounds(panels: PanelBounds[], openingType: OpeningType): PanelBounds {
+  const first = panels[0]!;
+  const left = Math.min(...panels.map((panel) => panel.x));
+  const top = Math.min(...panels.map((panel) => panel.y));
+  const right = Math.max(...panels.map((panel) => panel.x + panel.width));
+  const bottom = Math.max(...panels.map((panel) => panel.y + panel.height));
+
+  return {
+    ...first,
+    nodeId: panels.map((panel) => panel.nodeId).join('+'),
+    x: left,
+    y: top,
+    width: Math.max(1, right - left),
+    height: Math.max(1, bottom - top),
+    openingType,
+  };
+}
+
+function isDoorAssemblyOpening(openingType: OpeningType): boolean {
+  return (
+    openingType === 'door-left' ||
+    openingType === 'door-right' ||
+    openingType === 'sliding-left' ||
+    openingType === 'sliding-right'
+  );
 }
 
 function DesignPanel({
@@ -844,7 +961,7 @@ function TrianglePanelSet({
             />
             {isPvcPanel ? <TrianglePvcPanelLines bounds={polygonBounds} /> : <TriangleGlassShine bounds={polygonBounds} />}
             {panelNode?.insectScreen ? <Polygon points={toPointsAttribute(polygon)} fill="none" stroke={colors.primary} strokeDasharray="5 4" strokeWidth={1.5} /> : null}
-            <TriangleOpeningSymbol panel={panel} bounds={polygonBounds} openingType={panel.openingType} />
+            {isPvcPanel ? null : <TriangleOpeningSymbol panel={panel} bounds={polygonBounds} openingType={panel.openingType} />}
             {selected ? <TriangleSelectionDots points={polygon} /> : null}
             <SvgText
               x={polygonBounds.x + 8}

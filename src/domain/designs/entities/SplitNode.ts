@@ -6,6 +6,7 @@ export type SplitNode = {
   type: 'split';
   direction: SplitDirection;
   ratio: number;
+  sizesMm?: [number, number];
   first: DesignNode;
   second: DesignNode;
 };

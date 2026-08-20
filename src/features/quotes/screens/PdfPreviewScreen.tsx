@@ -12,6 +12,7 @@ import { createDesignRepository } from '../../../database/repositories/createRep
 import { calculateDesignPriceEstimate } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
+import { preparePdfDataForDesign } from '../services/pdfDataPreparationService';
 import { buildCustomerQuotePdfHtml, buildProductionPdfHtml, sharePdfHtml } from '../services/pdfService';
 
 type PdfPreviewType = 'quote' | 'production';
@@ -54,12 +55,15 @@ export function PdfPreviewScreen() {
         }
 
         const estimate = calculateDesignPriceEstimate(design, pricingSettings);
+        const preparedPdfData = await preparePdfDataForDesign(design);
         const input = {
           design,
           estimate,
           customerName: customerName ?? '',
           customerPhone: customerPhone ?? '',
           note: note ?? '',
+          quotePdfData: preparedPdfData?.quotePdfData,
+          workshopPdfData: preparedPdfData?.workshopPdfData,
         };
         const nextHtml =
           previewType === 'production'

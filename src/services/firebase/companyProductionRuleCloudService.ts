@@ -1,6 +1,7 @@
 import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
 
 import { companyProductionRuleSchema } from '../../domain/production-calculation/productionProfileSystemSchema';
+import { applyRuleVerificationTransition } from '../../domain/production-calculation/productionRuleVerification';
 import {
   CompanyProductionRule,
   CompanyProductionRuleType,
@@ -140,15 +141,22 @@ async function saveCompanyProductionRule(
       return null;
     }
 
+    const existingRule = input.id ? await getCompanyProductionRule(candidate.companyId, input.id) : null;
     const activeDuplicate = await findActiveDuplicate(candidate);
-    const id = activeDuplicate?.id ?? candidate.id;
-    const createdAt = activeDuplicate?.createdAt ?? candidate.createdAt;
-    const saved = companyProductionRuleSchema.parse({
-      ...candidate,
-      id,
-      createdAt,
-      updatedAt: now,
-    });
+    const previousRule = existingRule ?? activeDuplicate;
+    const id = previousRule?.id ?? candidate.id;
+    const createdAt = previousRule?.createdAt ?? candidate.createdAt;
+    const saved = companyProductionRuleSchema.parse(
+      applyRuleVerificationTransition({
+        previous: previousRule,
+        next: {
+          ...candidate,
+          id,
+          createdAt,
+          updatedAt: now,
+        },
+      }),
+    );
 
     await setDoc(
       doc(services.firestore, 'companies', workspace.rootId, 'productionRules', saved.id),
@@ -160,6 +168,18 @@ async function saveCompanyProductionRule(
         resultProfileType: saved.resultProfileType ?? null,
         resultProfileId: saved.resultProfileId ?? null,
         referenceContext: saved.referenceContext,
+        targetContext: saved.targetContext ?? null,
+        glazingBeadProfileId: saved.glazingBeadProfileId ?? null,
+        sourceProfileType: saved.sourceProfileType ?? null,
+        reinforcementProfileId: saved.reinforcementProfileId ?? null,
+        reinforcementReferenceContext: saved.reinforcementReferenceContext ?? null,
+        quantityRule: saved.quantityRule ?? null,
+        accessoryTargetContext: saved.accessoryTargetContext ?? null,
+        accessoryOpeningType: saved.accessoryOpeningType ?? null,
+        accessoryId: saved.accessoryId ?? null,
+        accessoryCategory: saved.accessoryCategory ?? null,
+        accessoryUnit: saved.accessoryUnit ?? null,
+        quantityCalculationType: saved.quantityCalculationType ?? null,
         status: saved.status,
         scopeKey: getCompanyProductionRuleScope(saved),
         updatedAt: serverTimestamp(),
