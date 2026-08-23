@@ -4,6 +4,10 @@ import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../designs/pricing/calculateDesignPriceEstimate';
+import {
+  getRollerShutterColorOption,
+  getRollerShutterQualityOption,
+} from '../designs/rollerShutterOptions';
 import { collectPanels } from '../designs/utils/findNodeById';
 import { StockItem, StockItemType, StockUnit } from './entities/StockItem';
 
@@ -132,6 +136,11 @@ function createRollerShutterNeeds({
 
   const boxSize = selectRollerShutterBoxSize(rollerShutterHeight);
   const widthMeters = (design.width / 1000) * quantity;
+  const rootFrame = design.rootNode.type === 'frame' ? design.rootNode : null;
+  const shutter = rootFrame?.rollerShutter ?? null;
+  const color = getRollerShutterColorOption(shutter?.colorId);
+  const quality = getRollerShutterQualityOption(shutter?.qualityId);
+  const selectionDetail = `Renk: ${color.name}, kalite: ${quality.name}`;
 
   return [
     createNeed({
@@ -140,7 +149,7 @@ function createRollerShutterNeeds({
       label: 'Panjur lamel',
       requiredQuantity: rollerShutterAreaSquareMeters * quantity,
       unit: 'square_meter',
-      detail: `${rollerShutterHeight} mm panjur x ${design.width} mm genislik`,
+      detail: `${rollerShutterHeight} mm panjur x ${design.width} mm genislik - ${selectionDetail}`,
       stockItems,
       stockMatcherKey: 'roller_shutter_lamel',
     }),
@@ -150,7 +159,7 @@ function createRollerShutterNeeds({
       label: `Storbox ${boxSize} mm kutu kapagi`,
       requiredQuantity: widthMeters,
       unit: 'meter',
-      detail: `${design.width} mm genislik icin kutu kapagi`,
+      detail: `${design.width} mm genislik icin kutu kapagi - ${selectionDetail}`,
       stockItems,
       stockMatcherKey: `roller_shutter_box_cover_${boxSize}`,
     }),
@@ -160,7 +169,7 @@ function createRollerShutterNeeds({
       label: `Storbox ${boxSize} mm alt kapak`,
       requiredQuantity: widthMeters,
       unit: 'meter',
-      detail: `${design.width} mm genislik icin alt kapak`,
+      detail: `${design.width} mm genislik icin alt kapak - ${selectionDetail}`,
       stockItems,
       stockMatcherKey: `roller_shutter_bottom_cover_${boxSize}`,
     }),
@@ -170,7 +179,7 @@ function createRollerShutterNeeds({
       label: `Storbox ${boxSize} mm kit`,
       requiredQuantity: quantity,
       unit: 'set',
-      detail: `${quantity} adet panjurlu tasarim icin kit`,
+      detail: `${quantity} adet panjurlu tasarim icin kit - ${selectionDetail}`,
       stockItems,
       stockMatcherKey: `roller_shutter_kit_${boxSize}`,
     }),
@@ -262,11 +271,11 @@ function roundQuantity(value: number): number {
 }
 
 function selectRollerShutterBoxSize(heightMm: number): 185 | 220 | 255 {
-  if (heightMm <= 185) {
+  if (heightMm <= 1400) {
     return 185;
   }
 
-  if (heightMm <= 220) {
+  if (heightMm <= 2200) {
     return 220;
   }
 

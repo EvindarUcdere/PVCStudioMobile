@@ -30,6 +30,8 @@ import {
   updateDefaultGlassSelection,
   updateProfileColor,
   updateProfileSystemSelection,
+  updateRollerShutterColor,
+  updateRollerShutterQuality,
 } from '../../../domain/designs/utils/editDesignTree';
 import { getPanelRealDimensions } from '../../../domain/designs/utils/getPanelDimensions';
 import { logger } from '../../../services/logger';
@@ -506,6 +508,42 @@ export function useDesignEditor(designId: string | undefined) {
     });
   }, []);
 
+  const updateDesignRollerShutterColor = useCallback((colorId: string) => {
+    setState((current) => {
+      if (!current.design) {
+        return current;
+      }
+
+      return {
+        ...current,
+        design: updateRollerShutterColor(current.design, colorId),
+        history: [...current.history, current.design],
+        future: [],
+        isDirty: true,
+        error: null,
+        saveMessage: null,
+      };
+    });
+  }, []);
+
+  const updateDesignRollerShutterQuality = useCallback((qualityId: string) => {
+    setState((current) => {
+      if (!current.design) {
+        return current;
+      }
+
+      return {
+        ...current,
+        design: updateRollerShutterQuality(current.design, qualityId),
+        history: [...current.history, current.design],
+        future: [],
+        isDirty: true,
+        error: null,
+        saveMessage: null,
+      };
+    });
+  }, []);
+
   const updateCustomerId = useCallback((customerId: string | null) => {
     setState((current) => {
       if (!current.design || current.design.customerId === customerId) {
@@ -708,6 +746,8 @@ export function useDesignEditor(designId: string | undefined) {
     updateSelectedProfileColor,
     updateProfileSystem,
     updateDefaultGlass,
+    updateDesignRollerShutterColor,
+    updateDesignRollerShutterQuality,
     updateCustomerId,
     updateJobStatus,
     updateJobName,

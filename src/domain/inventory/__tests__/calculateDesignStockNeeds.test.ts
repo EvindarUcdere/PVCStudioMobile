@@ -76,6 +76,27 @@ describe('calculateDesignStockNeeds', () => {
       true,
     );
   });
+
+  it('tracks only roller shutter materials for roller shutter only designs', () => {
+    const base = createEmptyDesignProject({ name: 'Sadece Panjur', width: 1200, height: 1500 });
+    const design = {
+      ...base,
+      rootNode: {
+        ...base.rootNode,
+        productType: 'roller_shutter_only' as const,
+        rollerShutter: { enabled: true, height: 800 },
+      },
+    };
+
+    const needs = calculateDesignStockNeeds(design, []);
+
+    expect(needs.some((need) => need.id === 'profile')).toBe(false);
+    expect(needs.some((need) => need.id === 'glass')).toBe(false);
+    expect(needs.some((need) => need.id === 'hardware')).toBe(false);
+    expect(needs.find((need) => need.id === 'roller-shutter-lamel')?.requiredQuantity).toBe(1.8);
+    expect(needs.some((need) => need.id === 'roller-shutter-box-cover-220')).toBe(true);
+    expect(needs.every((need) => need.type === 'roller_shutter')).toBe(true);
+  });
 });
 
 function createStockItem(input: Partial<StockItem>): StockItem {

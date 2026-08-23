@@ -9,6 +9,10 @@ import { defaultProfileColorId } from '../colors/profileColorOptions';
 import { createPanelNode } from '../factories/createPanelNode';
 import { createSplitNode } from '../factories/createSplitNode';
 import { GlassPriceOption, ProfileSystemPriceOption } from '../pricing/calculateDesignPriceEstimate';
+import {
+  getRollerShutterColorOption,
+  getRollerShutterQualityOption,
+} from '../rollerShutterOptions';
 import { collectPanels, countPanels } from './findNodeById';
 import { getArchHeight, isArchTopFrame, withArchHeight } from './frameShape';
 import { getPanelRealDimensions } from './getPanelDimensions';
@@ -74,7 +78,54 @@ export function toggleRollerShutter(project: DesignProject): DesignProject {
     ...project,
     rootNode: {
       ...project.rootNode,
-      rollerShutter: enabled ? null : { enabled: true, height: 185 },
+      rollerShutter: enabled
+        ? null
+        : {
+            enabled: true,
+            height: 185,
+            colorId: 'white',
+            colorName: 'Beyaz',
+            qualityId: 'standard',
+            qualityName: 'Standart',
+          },
+    },
+  };
+}
+
+export function updateRollerShutterColor(project: DesignProject, colorId: string): DesignProject {
+  if (project.rootNode.type !== 'frame' || !project.rootNode.rollerShutter?.enabled) {
+    return project;
+  }
+
+  const color = getRollerShutterColorOption(colorId);
+  return {
+    ...project,
+    rootNode: {
+      ...project.rootNode,
+      rollerShutter: {
+        ...project.rootNode.rollerShutter,
+        colorId: color.id,
+        colorName: color.name,
+      },
+    },
+  };
+}
+
+export function updateRollerShutterQuality(project: DesignProject, qualityId: string): DesignProject {
+  if (project.rootNode.type !== 'frame' || !project.rootNode.rollerShutter?.enabled) {
+    return project;
+  }
+
+  const quality = getRollerShutterQualityOption(qualityId);
+  return {
+    ...project,
+    rootNode: {
+      ...project.rootNode,
+      rollerShutter: {
+        ...project.rootNode.rollerShutter,
+        qualityId: quality.id,
+        qualityName: quality.name,
+      },
     },
   };
 }

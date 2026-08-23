@@ -21,12 +21,19 @@ export type FrameShape = 'rect' | 'arch-top' | ArchTopShape | TriangleTopShape |
 export type RollerShutterBox = {
   enabled: boolean;
   height: number;
+  colorId?: string;
+  colorName?: string;
+  qualityId?: string;
+  qualityName?: string;
 };
+
+export type DesignProductType = 'standard' | 'roller_shutter_only';
 
 export type FrameNode = {
   id: string;
   type: 'frame';
   shape?: FrameShape;
+  productType?: DesignProductType;
   rollerShutter?: RollerShutterBox | null;
   child: DesignNode;
 };

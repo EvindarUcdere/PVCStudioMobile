@@ -51,10 +51,15 @@ export const designNodeSchema: z.ZodType<DesignNode> = z.lazy(() => {
     id: z.string().min(1),
     type: z.literal('frame'),
     shape: frameShapeSchema.optional(),
+    productType: z.enum(['standard', 'roller_shutter_only']).optional(),
     rollerShutter: z
       .object({
         enabled: z.boolean(),
         height: z.number().min(100).max(800),
+        colorId: z.string().min(1).optional(),
+        colorName: z.string().min(1).optional(),
+        qualityId: z.string().min(1).optional(),
+        qualityName: z.string().min(1).optional(),
       })
       .nullable()
       .optional(),
@@ -78,10 +83,15 @@ export const frameNodeSchema = z.object({
   id: z.string().min(1),
   type: z.literal('frame'),
   shape: frameShapeSchema.optional(),
+  productType: z.enum(['standard', 'roller_shutter_only']).optional(),
   rollerShutter: z
     .object({
       enabled: z.boolean(),
       height: z.number().min(100).max(800),
+      colorId: z.string().min(1).optional(),
+      colorName: z.string().min(1).optional(),
+      qualityId: z.string().min(1).optional(),
+      qualityName: z.string().min(1).optional(),
     })
     .nullable()
     .optional(),

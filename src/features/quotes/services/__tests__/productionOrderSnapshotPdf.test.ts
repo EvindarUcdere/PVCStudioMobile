@@ -39,7 +39,10 @@ vi.mock('../../../../database/repositories/CompanyProfileRepository', () => ({
 describe('production order snapshot PDF', () => {
   it('renders the professional job-level PDF without child nodes as positions', async () => {
     vi.stubGlobal('__DEV__', false);
-    const { buildProductionOrderSnapshotHtmlForTest } = await import('../pdfService');
+    const {
+      buildProductionOrderPositionsAndProfileCutListHtmlForTest,
+      buildProductionOrderSnapshotHtmlForTest,
+    } = await import('../pdfService');
     const positions = [
       positionFixture(1, 'design-1', 'Mutfak Pencere'),
       positionFixture(2, 'design-2', 'Salon Kapi'),
@@ -49,20 +52,46 @@ describe('production order snapshot PDF', () => {
 
     const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
 
-    expect(html).toContain('Is Emri Ozeti');
-    expect(html).toContain('Poz Ozeti ve Cizimler');
-    expect(html).toContain('Poz: 1 / Ad: 1');
-    expect(html).toContain('Poz: 2 / Ad: 1');
-    expect(html).toContain('Poz: 3 / Ad: 1');
-    expect(html).toContain('POZ 1 Malzeme Listesi');
-    expect(html).toContain('POZ 2 Malzeme Listesi');
-    expect(html).toContain('POZ 3 Malzeme Listesi');
-    expect(html).toContain('PVC Kesim Listesi');
-    expect(html).toContain('Cam / Dolgu Listesi');
-    expect(html).toContain('Destek Saci / Takviye');
-    expect(html).toContain('Aksesuar Listesi');
+    expect(html).toContain('IMALAT POZ CIZIMLERI');
+    expect(buildProductionOrderPositionsAndProfileCutListHtmlForTest(order, defaultCompanyProfile)).toContain(
+      'POZLAR VE PROFIL KESIM LISTESI',
+    );
+    expect(buildProductionOrderPositionsAndProfileCutListHtmlForTest(order, defaultCompanyProfile)).toContain(
+      'PROFIL KESIM LISTESI',
+    );
+    expect(html).toContain('Poz 1 / Ad: 1');
+    expect(html).toContain('Poz 2 / Ad: 1');
+    expect(html).toContain('Poz 3 / Ad: 1');
+    expect(html).toContain('Siparis No');
+    expect(html).toContain('Adres');
+    expect(html).toContain('Musteri Telefon No');
+    expect(html).toContain('Cari Unvan');
+    expect(html).toContain('Fiyat Teklif Alani');
+    expect(html).toContain('Toplam Poz Adedi');
+    expect(html).toContain('Toplam Dograma Adedi');
+    expect(html).not.toContain('cover-position-name');
+    expect(html).not.toContain('Acilim: Eksik');
+    expect(html).not.toContain('Cam/dolgu: Eksik');
+    expect(html).not.toContain('POZ 1 Malzeme Listesi');
+    expect(html).not.toContain('POZ 2 Malzeme Listesi');
+    expect(html).not.toContain('POZ 3 Malzeme Listesi');
+    expect(html).toContain('PROFIL KESIM LISTESI');
+    expect(html).toContain('<th>Stok Kodu</th>');
+    expect(html).toContain('<th>Aciklama</th>');
+    expect(html).toContain('<th>Yatay</th>');
+    expect(html).toContain('<th>Dikey</th>');
+    expect(html).toContain('<th>K. Acisi</th>');
+    expect(html).toContain('Kasa Profilleri');
+    expect(html).toContain('CAM / DOLGU LISTESI');
+    expect(html).toContain('DESTEK SACI KESIM LISTESI');
+    expect(html).toContain('AKSESUAR LISTESI');
+    expect(html).toContain('STOK / CUBUK OPTIMIZASYONU');
     expect(html).toContain('Is Emri Toplam Malzeme Ozeti');
-    expect(html).toContain('URETIME HAZIR DEGIL');
+    expect(html).toContain('POZ 1');
+    expect(html).toContain('POZ 2');
+    expect(html).toContain('POZ 3');
+    expect(html).toContain('POZ 3: Eksik kural');
+    expect(html).not.toContain('URETIME HAZIR DEGIL');
     expect(html).not.toContain('Fiyat Snapshot');
     expect(html).not.toContain('Fiyat Dokumu');
     expect(html).not.toContain('grandTotal');
@@ -106,10 +135,7 @@ describe('production order snapshot PDF', () => {
 
     const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
 
-    expect(html).toContain('Toplam genislik');
-    expect(html).toContain('733 / 734 / 733 mm');
-    expect(html).toContain('Toplam yukseklik');
-    expect(html).toContain('1585 / 635 mm');
+    expect(html).toContain('Gen: 733 / 734 / 733 | Yuk: 1585 / 635 mm');
     expect(html.match(/<div class="cover-position-drawing">/g)).toHaveLength(1);
     expect(html.match(/<div class="po-drawing-grid">/g)).toBeNull();
   });
@@ -123,8 +149,26 @@ describe('production order snapshot PDF', () => {
 
     const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
 
-    expect(html).toContain('TASLAK / LEGACY');
     expect(html).toContain('legacy/taslak snapshot');
+    expect(html).not.toContain('cover-position-safety');
+  });
+
+  it('keeps many positions in the compact drawing overview and avoids per-position material sections', async () => {
+    vi.stubGlobal('__DEV__', false);
+    const { buildProductionOrderSnapshotHtmlForTest } = await import('../pdfService');
+    const order = orderFixture(
+      Array.from({ length: 17 }, (_, index) =>
+        positionFixture(index + 1, `design-${index + 1}`, `Poz ${index + 1}`),
+      ),
+    );
+
+    const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
+
+    expect(html.match(/<div class="cover-position-card">/g)).toHaveLength(17);
+    expect(html.match(/Malzeme Listesi/g)).toBeNull();
+    expect(html.match(/PROFIL KESIM LISTESI/g)).toHaveLength(1);
+    expect(html.match(/CAM \/ DOLGU LISTESI/g)).toHaveLength(1);
+    expect(html).toContain('POZ 17');
   });
 });
 

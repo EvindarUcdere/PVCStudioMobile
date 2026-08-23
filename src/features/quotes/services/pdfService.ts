@@ -59,10 +59,22 @@ export type JobProductionPdfInput = {
   jobName: string;
   customerName: string;
   customerPhone: string;
+  customerAddress?: string | null | undefined;
+  accountTitle?: string | null | undefined;
+  quoteTotal?: number | null | undefined;
   designs: DesignProject[];
   rates: PriceEstimateRates;
   stockItems: StockItem[];
   preparedPdfDataByDesignId?: Record<string, PreparedPdfData | null> | undefined;
+};
+
+export type ProductionOrderPdfContext = {
+  jobName?: string | null | undefined;
+  customerName?: string | null | undefined;
+  customerPhone?: string | null | undefined;
+  customerAddress?: string | null | undefined;
+  accountTitle?: string | null | undefined;
+  quoteTotal?: number | null | undefined;
 };
 
 export async function shareCustomerQuotePdf(input: QuotePdfInput | SavedQuotePdfInput): Promise<void> {
@@ -85,13 +97,51 @@ export async function shareJobProfileCutListPdf(input: JobProductionPdfInput): P
   await printAndShare(html, 'PVC profil kesim listesi.pdf');
 }
 
-export async function shareProductionOrderSnapshotPdf(order: ProductionOrder): Promise<void> {
+export async function shareJobPositionsAndProfileCutListPdf(input: JobProductionPdfInput): Promise<void> {
   const companyProfile = await getCompanyProfile();
-  await printAndShare(buildProductionOrderSnapshotHtml(order, companyProfile), `${order.productionNumber} imalat emri.pdf`);
+  const preparedInput = await withPreparedJobPdfData(input);
+  await printAndShare(
+    buildJobPositionsAndProfileCutListHtml(preparedInput, companyProfile),
+    `${input.jobName} pozlar ve profil kesim listesi.pdf`,
+  );
 }
 
-export function buildProductionOrderSnapshotHtmlForTest(order: ProductionOrder, companyProfile: CompanyProfile): string {
-  return buildProductionOrderSnapshotHtml(order, companyProfile);
+export async function shareProductionOrderSnapshotPdf(
+  order: ProductionOrder,
+  context: ProductionOrderPdfContext = {},
+): Promise<void> {
+  const companyProfile = await getCompanyProfile();
+  await printAndShare(
+    buildProductionOrderSnapshotHtml(order, companyProfile, context),
+    `${order.productionNumber} imalat emri.pdf`,
+  );
+}
+
+export async function shareProductionOrderPositionsAndProfileCutListPdf(
+  order: ProductionOrder,
+  context: ProductionOrderPdfContext = {},
+): Promise<void> {
+  const companyProfile = await getCompanyProfile();
+  await printAndShare(
+    buildProductionOrderPositionsAndProfileCutListHtml(order, companyProfile, context),
+    `${order.productionNumber} pozlar ve profil kesim listesi.pdf`,
+  );
+}
+
+export function buildProductionOrderSnapshotHtmlForTest(
+  order: ProductionOrder,
+  companyProfile: CompanyProfile,
+  context: ProductionOrderPdfContext = {},
+): string {
+  return buildProductionOrderSnapshotHtml(order, companyProfile, context);
+}
+
+export function buildProductionOrderPositionsAndProfileCutListHtmlForTest(
+  order: ProductionOrder,
+  companyProfile: CompanyProfile,
+  context: ProductionOrderPdfContext = {},
+): string {
+  return buildProductionOrderPositionsAndProfileCutListHtml(order, companyProfile, context);
 }
 
 export async function buildCustomerQuotePdfHtml(input: QuotePdfInput | SavedQuotePdfInput): Promise<string> {
@@ -576,66 +626,380 @@ function buildJobProfileCutListHtml(
   });
 }
 
-function buildProductionOrderSnapshotHtml(order: ProductionOrder, companyProfile: CompanyProfile): string {
-  const positions = order.positions;
-  const totalQuantity = positions.reduce((sum, position) => sum + position.quantity, 0);
-  const materialBlocks = positions.map((position) => {
-    const outputs = position.productionOutputs;
-    const safety = outputs.productionSafety;
-    const design = buildDesignFromProductionPosition(position);
-    const technicalSummary = getProductionPositionTechnicalSummary(position);
-    const measurementSummary = getDesignMeasuredSplitSummary(design.rootNode);
-
-    return `
-      <div class="po-section">
-        <div class="po-heading">
-          <div>
-            <h2>POZ ${position.positionNo} Malzeme Listesi</h2>
-            <div class="po-name">${escapeHtml(position.designSnapshot.name)} / Adet ${position.quantity}</div>
-          </div>
-          ${productionSafetyBadge(safety, outputs.workshopPdfData.calculationStatus)}
-        </div>
-        <div class="po-material-header">
-          ${smallTechSummary(technicalSummary)}
-          ${measurementSummaryBlock(position, measurementSummary)}
-        </div>
-        ${productionWarningBlock(safety, outputs.workshopPdfData)}
-        ${snapshotPvcCutTable(position)}
-        ${snapshotGlassTable(position)}
-        ${snapshotReinforcementTable(position)}
-        ${snapshotAccessoryTable(position)}
-      </div>
-    `;
-  }).join('');
-
+function buildJobPositionsAndProfileCutListHtml(
+  input: JobProductionPdfInput,
+  companyProfile: CompanyProfile,
+): string {
   return pageTemplate({
-    title: 'PVC Uretim Emri',
-    subtitle: `${order.productionNumber} - Uretim R${order.revisionNumber}`,
+    title: 'Pozlar ve Profil Kesim Listesi',
+    subtitle: input.jobName,
     companyProfile,
     body: `
-      <div class="cover-card">
-        ${section('Is Emri Ozeti', [
-          ['Firma', companyProfile.companyName || companyProfile.ownerName || '-'],
-          ['Is emri no', order.productionNumber],
-          ['Musteri', getProductionOrderCustomerLabel(order)],
-          ['Tarih', formatDateForPdf(order.createdAt)],
-          ['Toplam poz', String(positions.length)],
-          ['Toplam adet', String(totalQuantity)],
-          ['Durum', order.status],
-        ])}
-        <h2>Poz Ozeti ve Cizimler</h2>
+      <div class="drawing-sheet">
+        ${jobPositionsSheetHeader(input, companyProfile)}
+        ${jobPositionsInfoPanel(input)}
+        ${jobPositionOverviewGrid(input.designs)}
+      </div>
+      ${jobProfileCutListTable(input)}
+      <p class="muted">Bu PDF is altindaki poz cizimleri ve profil kesim listesi icindir. Eksik uretim kurali varsa ilgili satirlar eksik/uyari olarak gosterilir.</p>
+    `,
+    productionMode: true,
+    hideDocumentHeader: true,
+  });
+}
+
+function jobPositionsSheetHeader(input: JobProductionPdfInput, companyProfile: CompanyProfile): string {
+  const totalQuantity = input.designs.reduce((sum, design) => sum + design.quantity, 0);
+
+  return `
+    <div class="sheet-header">
+      <div>
+        <div class="sheet-kicker">POZLAR VE PROFIL KESIM LISTESI</div>
+        <div class="sheet-title">${escapeHtml(input.jobName)}</div>
+      </div>
+      <div class="sheet-meta">
+        <span>Firma: ${escapeHtml(companyProfile.companyName || companyProfile.ownerName || '-')}</span>
+        <span>Musteri: ${escapeHtml(input.customerName.trim() || '-')}</span>
+        <span>Tarih: ${new Date().toLocaleDateString('tr-TR')}</span>
+        <span>Poz: ${input.designs.length}</span>
+        <span>Adet: ${totalQuantity}</span>
+        <span>Durum: Taslak</span>
+      </div>
+    </div>
+  `;
+}
+
+function jobPositionsInfoPanel(input: JobProductionPdfInput): string {
+  const totals = getJobJoineryTotals(input.designs);
+
+  return `
+    <div class="order-info-panel">
+      <div class="order-info-row">
+        <span>Siparis No</span><strong>${escapeHtml(input.jobName)}</strong>
+        <span>Adres</span><strong>${escapeHtml(input.customerAddress?.trim() || '-')}</strong>
+      </div>
+      <div class="order-info-row">
+        <span>Musteri Telefon No</span><strong>${escapeHtml(input.customerPhone.trim() || '-')}</strong>
+        <span>Cari Unvan</span><strong>${escapeHtml(input.accountTitle?.trim() || input.customerName.trim() || '-')}</strong>
+      </div>
+      <div class="offer-band">
+        <span>Fiyat Teklif Alani</span>
+        <strong>${typeof input.quoteTotal === 'number' && Number.isFinite(input.quoteTotal) ? formatCurrency(input.quoteTotal) : 'Teklif tutari girilecek'}</strong>
+      </div>
+      <div class="joinery-summary-grid">
+        <div><span>Toplam Poz Adedi</span><strong>${input.designs.length}</strong></div>
+        <div><span>Toplam Dograma Adedi</span><strong>${totals.totalJoinery}</strong></div>
+        <div><span>Pencere Adedi</span><strong>${totals.window}</strong></div>
+        <div><span>Kapi Adedi</span><strong>${totals.door}</strong></div>
+        <div><span>Surme Pencere Adedi</span><strong>${totals.slidingWindow}</strong></div>
+        <div><span>Surme Kapi Adedi</span><strong>${totals.slidingDoor}</strong></div>
+      </div>
+    </div>
+  `;
+}
+
+function jobPositionOverviewGrid(designs: DesignProject[]): string {
+  return `
+    <div class="cover-position-grid">
+      ${designs.map((design, index) => {
+        const measurementSummary = getDesignMeasuredSplitSummary(design.rootNode);
+
+        return `
+          <div class="cover-position-card">
+            <div class="cover-position-title">Poz ${index + 1} / Ad: ${design.quantity}</div>
+            <div class="cover-position-drawing">${buildDesignSvg(design)}</div>
+            <div class="cover-position-meta">${design.width} x ${design.height} mm</div>
+            <div class="cover-position-meta">${escapeHtml(compactMeasuredSplitLabel(measurementSummary))}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function jobProfileCutListTable(input: JobProductionPdfInput): string {
+  const rows = aggregateJobProfileCutRows(input);
+  const warnings = getJobProfileCutListWarnings(input, rows.length);
+  let previousGroup = '';
+
+  return `
+    <div class="list-page page-break-before">
+    ${jobProfileCutListHeader(input)}
+    ${warnings.length > 0 ? `
+      <div class="po-warning">
+        ${warnings.map((warning) => `<div>${escapeHtml(warning)}</div>`).join('')}
+      </div>
+    ` : ''}
+    ${rows.length === 0 ? '<p class="muted compact-muted">Profil kesim satiri yok. Uretim kurallari eksik olabilir.</p>' : `
+      <table class="compact-table repeating-table">
+        <thead>
+          <tr>
+            <th>Stok Kodu</th>
+            <th>Aciklama</th>
+            <th>Adet</th>
+            <th>Yatay</th>
+            <th>Dikey</th>
+            <th>K. Acisi</th>
+            <th>Poz</th>
+          </tr>
+        </thead>
+        <tbody>${rows.map((row) => {
+          const groupRow =
+            row.groupLabel !== previousGroup
+              ? `<tr class="cut-group-row"><td colspan="7">${escapeHtml(row.groupLabel)}</td></tr>`
+              : '';
+          previousGroup = row.groupLabel;
+
+          return `
+            ${groupRow}
+            <tr>
+              <td>${escapeHtml(row.stockCode)}</td>
+              <td>${escapeHtml(row.description)}</td>
+              <td>${row.quantity}</td>
+              <td>${escapeHtml(row.horizontalLabel)}</td>
+              <td>${escapeHtml(row.verticalLabel)}</td>
+              <td>${escapeHtml(row.angleLabel)}</td>
+              <td>${escapeHtml(formatPositionRefs(row.positionNos))}</td>
+            </tr>
+          `;
+        }).join('')}</tbody>
+      </table>
+    `}
+    </div>
+  `;
+}
+
+function jobProfileCutListHeader(input: JobProductionPdfInput): string {
+  return `
+    <div class="production-list-head">
+      <div class="list-head-grid">
+        <span>Cari Kodu</span><strong>${escapeHtml(input.customerName.trim() || '-')}</strong>
+        <span>Siparis No</span><strong>${escapeHtml(input.jobName)}</strong>
+        <span>Sayfa</span><strong></strong>
+        <span>Cari Unvani</span><strong>${escapeHtml(input.accountTitle?.trim() || input.customerName.trim() || '-')}</strong>
+        <span>Telefon</span><strong>${escapeHtml(input.customerPhone.trim() || '-')}</strong>
+        <span>Tarih</span><strong>${new Date().toLocaleDateString('tr-TR')}</strong>
+      </div>
+      <div class="production-list-title">PROFIL KESIM LISTESI</div>
+    </div>
+  `;
+}
+
+function aggregateJobProfileCutRows(input: JobProductionPdfInput): AggregatedProductionTableRow[] {
+  const map = new Map<string, AggregatedProductionTableRow>();
+
+  input.designs.forEach((design, index) => {
+    const positionNo = index + 1;
+    const workshopPdfData = input.preparedPdfDataByDesignId?.[design.id]?.workshopPdfData ?? null;
+
+    if (!workshopPdfData) {
+      return;
+    }
+
+    if (workshopPdfData.cutRows.length > 0) {
+      workshopPdfData.cutRows.forEach((row) => {
+        getProductionCutDisplayRows(row).forEach((displayRow) => {
+          addAggregatedProductionRow(map, {
+            stockCode: row.stockCode ?? row.profileId ?? '-',
+            description: displayRow.description,
+            quantity: displayRow.quantity * design.quantity,
+            horizontalLabel: displayRow.horizontalLabel,
+            verticalLabel: displayRow.verticalLabel,
+            lengthLabel: '',
+            partLabel: displayRow.directionLabel,
+            angleLabel: formatAnglePair(row.horizontalAngle, row.verticalAngle),
+            groupLabel: profileTypeGroupLabel(row.profileType ?? 'CASE'),
+            positionNo,
+          });
+        });
+      });
+      return;
+    }
+
+    if (workshopPdfData.profileCutListRows.length > 0) {
+      workshopPdfData.profileCutListRows.forEach((row) => {
+        addAggregatedProductionRow(map, {
+          stockCode: row.stockCode || '-',
+          description: row.description || '-',
+          quantity: row.quantity * design.quantity,
+          horizontalLabel: formatPlainMm(row.horizontalLengthMm),
+          verticalLabel: formatPlainMm(row.verticalLengthMm),
+          lengthLabel: '',
+          partLabel: row.directionLabel,
+          angleLabel: row.angleLabel,
+          groupLabel: profileTypeGroupLabel(row.profileType),
+          positionNo,
+        });
+      });
+      return;
+    }
+  });
+
+  return sortAggregatedProductionRows(map);
+}
+
+function getJobProfileCutListWarnings(input: JobProductionPdfInput, rowCount: number): string[] {
+  const warnings = input.designs.flatMap((design, index) => {
+    const positionNo = index + 1;
+    const workshopPdfData = input.preparedPdfDataByDesignId?.[design.id]?.workshopPdfData ?? null;
+    const profileSelection = design.profileSystem;
+    const missingProfileSystem =
+      !profileSelection?.productionProfileSystemId || !profileSelection.productionProfileSystemVersion;
+    const missingRows =
+      !workshopPdfData || (workshopPdfData.cutRows.length === 0 && workshopPdfData.profileCutListRows.length === 0);
+
+    return [
+      ...(missingProfileSystem && missingRows
+        ? [`POZ ${positionNo}: Tasarimda uretim profili secili degil ve otomatik/demo profil ile kesim satiri uretilemedi.`]
+        : []),
+      ...(missingRows && !missingProfileSystem
+        ? [`POZ ${positionNo}: Kesim kural snapshot'i yok. Kasa/kanat/kayit stok kodlari ve CUT kurallari tamamlanmali.`]
+        : []),
+      ...(workshopPdfData?.warnings.map((warning) => `POZ ${positionNo}: ${warning}`) ?? []),
+    ];
+  });
+
+  if (rowCount === 0 && warnings.length === 0) {
+    return ['Profil kesim listesi icin dogrulanmis uretim profil sistemi, stok kodlari ve kesim kurallari gerekli.'];
+  }
+
+  return warnings;
+}
+
+function buildProductionOrderSnapshotHtml(
+  order: ProductionOrder,
+  companyProfile: CompanyProfile,
+  context: ProductionOrderPdfContext = {},
+): string {
+  return buildProductionOrderWorksheetHtml({
+    order,
+    companyProfile,
+    context,
+    title: 'PVC Uretim Emri',
+    subtitle: `${order.productionNumber} - Uretim R${order.revisionNumber}`,
+    sheetKicker: 'IMALAT POZ CIZIMLERI',
+  });
+}
+
+function buildProductionOrderPositionsAndProfileCutListHtml(
+  order: ProductionOrder,
+  companyProfile: CompanyProfile,
+  context: ProductionOrderPdfContext = {},
+): string {
+  return buildProductionOrderWorksheetHtml({
+    order,
+    companyProfile,
+    context,
+    title: 'Pozlar ve Profil Kesim Listesi',
+    subtitle: `${order.productionNumber} - R${order.revisionNumber}`,
+    sheetKicker: 'POZLAR VE PROFIL KESIM LISTESI',
+  });
+}
+
+function buildProductionOrderWorksheetHtml({
+  order,
+  companyProfile,
+  context,
+  title,
+  subtitle,
+  sheetKicker,
+}: {
+  order: ProductionOrder;
+  companyProfile: CompanyProfile;
+  context: ProductionOrderPdfContext;
+  title: string;
+  subtitle: string;
+  sheetKicker: string;
+}): string {
+  const positions = order.positions;
+  const totalQuantity = positions.reduce((sum, position) => sum + position.quantity, 0);
+
+  return pageTemplate({
+    title,
+    subtitle,
+    companyProfile,
+    body: `
+      <div class="drawing-sheet">
+        ${productionOrderSheetHeader({ order, companyProfile, totalQuantity, context, sheetKicker })}
+        ${productionOrderInfoPanel(order, context)}
         ${positionOverviewGrid(positions)}
       </div>
-      ${materialBlocks}
-      <div class="po-section final-summary">
+      ${productionOrderProfileCutListTable(order, context)}
+      ${productionOrderReinforcementCutListTable(order, context)}
+      ${productionOrderGlassFillTable(order, context)}
+      ${productionOrderAccessoryListTable(order, context)}
+      ${productionOrderStockPlanTable(order, context)}
+      <div class="final-summary">
         <h2>Is Emri Toplam Malzeme Ozeti</h2>
+        ${productionOrderWarningsBlock(positions)}
         ${productionOrderMaterialTotalsTable(order)}
         ${productionOrderStockStatusTable(order)}
       </div>
       <p class="muted">Bu PDF canli master veriden yeniden hesaplanmadi; ProductionOrder snapshot verisi kullanildi.</p>
     `,
     productionMode: true,
+    hideDocumentHeader: true,
   });
+}
+
+function productionOrderSheetHeader({
+  order,
+  companyProfile,
+  totalQuantity,
+  context,
+  sheetKicker,
+}: {
+  order: ProductionOrder;
+  companyProfile: CompanyProfile;
+  totalQuantity: number;
+  context: ProductionOrderPdfContext;
+  sheetKicker: string;
+}): string {
+  return `
+    <div class="sheet-header">
+      <div>
+        <div class="sheet-kicker">${escapeHtml(sheetKicker)}</div>
+        <div class="sheet-title">${escapeHtml(order.productionNumber)} / R${order.revisionNumber}</div>
+      </div>
+      <div class="sheet-meta">
+        <span>Firma: ${escapeHtml(companyProfile.companyName || companyProfile.ownerName || '-')}</span>
+        <span>Musteri: ${escapeHtml(getProductionOrderCustomerLabel(order, context))}</span>
+        <span>Tarih: ${formatDateForPdf(order.createdAt)}</span>
+        <span>Poz: ${order.positions.length}</span>
+        <span>Adet: ${totalQuantity}</span>
+        <span>Durum: ${escapeHtml(order.status)}</span>
+      </div>
+    </div>
+  `;
+}
+
+function productionOrderInfoPanel(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  const totals = getProductionOrderJoineryTotals(order);
+
+  return `
+    <div class="order-info-panel">
+      <div class="order-info-row">
+        <span>Siparis No</span><strong>${escapeHtml(order.productionNumber)}</strong>
+        <span>Adres</span><strong>${escapeHtml(context.customerAddress?.trim() || '-')}</strong>
+      </div>
+      <div class="order-info-row">
+        <span>Musteri Telefon No</span><strong>${escapeHtml(context.customerPhone?.trim() || '-')}</strong>
+        <span>Cari Unvan</span><strong>${escapeHtml(getProductionOrderAccountTitle(order, context))}</strong>
+      </div>
+      <div class="offer-band">
+        <span>Fiyat Teklif Alani</span>
+        <strong>${formatOptionalProductionOfferTotal(order, context)}</strong>
+      </div>
+      <div class="joinery-summary-grid">
+        <div><span>Toplam Poz Adedi</span><strong>${order.positions.length}</strong></div>
+        <div><span>Toplam Dograma Adedi</span><strong>${totals.totalJoinery}</strong></div>
+        <div><span>Pencere Adedi</span><strong>${totals.window}</strong></div>
+        <div><span>Kapi Adedi</span><strong>${totals.door}</strong></div>
+        <div><span>Surme Pencere Adedi</span><strong>${totals.slidingWindow}</strong></div>
+        <div><span>Surme Kapi Adedi</span><strong>${totals.slidingDoor}</strong></div>
+      </div>
+    </div>
+  `;
 }
 
 function buildDesignFromProductionPosition(position: ProductionOrderPosition): DesignProject {
@@ -669,18 +1033,14 @@ function positionOverviewGrid(positions: ProductionOrderPosition[]): string {
     <div class="cover-position-grid">
       ${positions.map((position) => {
         const design = buildDesignFromProductionPosition(position);
-        const safetyLabel = productionSafetyLabel(
-          position.productionOutputs.productionSafety.status,
-          position.productionOutputs.workshopPdfData.calculationStatus,
-        );
+        const measurementSummary = getDesignMeasuredSplitSummary(design.rootNode);
 
         return `
           <div class="cover-position-card">
-            <div class="cover-position-title">Poz: ${position.positionNo} / Ad: ${position.quantity}</div>
-            <div class="cover-position-name">${escapeHtml(position.designSnapshot.name)}</div>
+            <div class="cover-position-title">Poz ${position.positionNo} / Ad: ${position.quantity}</div>
             <div class="cover-position-drawing">${buildDesignSvg(design)}</div>
             <div class="cover-position-meta">${position.designSnapshot.width} x ${position.designSnapshot.height} mm</div>
-            <div class="cover-position-safety">${escapeHtml(safetyLabel)}</div>
+            <div class="cover-position-meta">${escapeHtml(compactMeasuredSplitLabel(measurementSummary))}</div>
           </div>
         `;
       }).join('')}
@@ -688,106 +1048,24 @@ function positionOverviewGrid(positions: ProductionOrderPosition[]): string {
   `;
 }
 
-function productionSafetyBadge(
-  safety: ProductionOrderPosition['productionOutputs']['productionSafety'],
-  calculationStatus: WorkshopPdfData['calculationStatus'],
-): string {
-  const label = productionSafetyLabel(safety.status, calculationStatus);
-  const className = safety.status === 'SAFE' && calculationStatus !== 'LEGACY' ? 'safe' : 'blocked';
+function productionOrderWarningsBlock(positions: ProductionOrderPosition[]): string {
+  const warnings = positions.flatMap((position) => {
+    const safety = position.productionOutputs.productionSafety;
+    const data = position.productionOutputs.workshopPdfData;
+    return [
+      ...(data.calculationStatus === 'LEGACY' ? [`POZ ${position.positionNo}: Bu poz legacy/taslak snapshot ile olusturuldu.`] : []),
+      ...data.warnings.map((warning) => `POZ ${position.positionNo}: ${warning}`),
+      ...safety.issues.map((issue) => `POZ ${position.positionNo}: ${issue.message}`),
+    ];
+  });
 
-  return `<div class="production-badge ${className}">${escapeHtml(label)}</div>`;
-}
-
-function productionSafetyLabel(
-  safetyStatus: ProductionOrderPosition['productionOutputs']['productionSafety']['status'],
-  calculationStatus: WorkshopPdfData['calculationStatus'],
-): string {
-  if (calculationStatus === 'LEGACY') {
-    return 'TASLAK / LEGACY';
-  }
-
-  return safetyStatus === 'SAFE' ? 'URETIME HAZIR' : 'URETIME HAZIR DEGIL';
-}
-
-function productionWarningBlock(
-  safety: ProductionOrderPosition['productionOutputs']['productionSafety'],
-  data: WorkshopPdfData,
-): string {
-  const warnings = [
-    ...(data.calculationStatus === 'LEGACY' ? ['Bu poz legacy/taslak snapshot ile olusturuldu.'] : []),
-    ...data.warnings,
-    ...safety.issues.map((issue) => issue.message),
-  ];
-
-  if (warnings.length === 0 && safety.status === 'SAFE') {
+  if (warnings.length === 0) {
     return '';
   }
 
   return `
     <div class="po-warning">
-      ${warnings.length === 0 ? 'Uretim oncesi kontrol gerekli.' : warnings.map((warning) => `<div>${escapeHtml(warning)}</div>`).join('')}
-    </div>
-  `;
-}
-
-function getProductionPositionTechnicalSummary(position: ProductionOrderPosition): Record<string, string> {
-  const design = buildDesignFromProductionPosition(position);
-  const materialSummary = position.productionOutputs.workshopPdfData.materialSummary ?? calculateDesignMaterialSummary(design);
-  const profileSystem = design.profileSystem;
-  const system =
-    profileSystem && typeof profileSystem === 'object' && 'productionProfileSystemName' in profileSystem
-      ? String(profileSystem.productionProfileSystemName ?? profileSystem.productionProfileSystemId ?? '-')
-      : materialSummary.profileName;
-  const color = getDesignProfileColor(design.profileSystem);
-
-  return {
-    'Profil sistemi': system || '-',
-    Renk: color.name,
-    Kasa: profileSystemValue(profileSystem, 'productionFrameProfileCode', `Kasa ${materialSummary.frameWidth} mm`),
-    Kanat: profileSystemValue(profileSystem, 'productionSashProfileCode', `Kanat ${materialSummary.sashWidth} mm`),
-    'Orta kayit': profileSystemValue(profileSystem, 'productionMullionProfileCode', `Orta kayit ${materialSummary.mullionWidth} mm`),
-    'Cam citasi': profileSystemValue(profileSystem, 'productionGlazingBeadProfileCode', '-'),
-  };
-}
-
-function profileSystemValue(profileSystem: DesignProject['profileSystem'], key: string, fallback: string): string {
-  if (!profileSystem || typeof profileSystem !== 'object') {
-    return fallback;
-  }
-
-  const value = (profileSystem as Record<string, unknown>)[key];
-  return typeof value === 'string' && value.trim() ? value : fallback;
-}
-
-function smallTechSummary(rows: Record<string, string>): string {
-  return `
-    <div class="tech-summary">
-      <div class="tech-title">Teknik Ozet</div>
-      ${Object.entries(rows).map(([key, value]) => `
-        <div class="tech-row"><span>${escapeHtml(key)}</span><strong>${escapeHtml(value)}</strong></div>
-      `).join('')}
-    </div>
-  `;
-}
-
-function measurementSummaryBlock(
-  position: ProductionOrderPosition,
-  summary: { widthGroups: number[][]; heightGroups: number[][] },
-): string {
-  const widthRows = summary.widthGroups.length
-    ? summary.widthGroups.map((group) => group.join(' / ')).join('<br />')
-    : String(position.designSnapshot.width);
-  const heightRows = summary.heightGroups.length
-    ? summary.heightGroups.map((group) => group.join(' / ')).join('<br />')
-    : String(position.designSnapshot.height);
-
-  return `
-    <div class="measurement-box">
-      <div class="tech-title">Gercek Bolum Olculeri</div>
-      <div class="measure-row"><span>Toplam genislik</span><strong>${position.designSnapshot.width} mm</strong></div>
-      <div class="measure-row"><span>Genislik bolumleri</span><strong>${widthRows} mm</strong></div>
-      <div class="measure-row"><span>Toplam yukseklik</span><strong>${position.designSnapshot.height} mm</strong></div>
-      <div class="measure-row"><span>Yukseklik bolumleri</span><strong>${heightRows} mm</strong></div>
+      ${warnings.map((warning) => `<div>${escapeHtml(warning)}</div>`).join('')}
     </div>
   `;
 }
@@ -862,104 +1140,393 @@ function keepLargestMeasuredGroups(groups: number[][]): number[][] {
   return groups.filter((group) => group.length === largestLength);
 }
 
-function snapshotPvcCutTable(position: ProductionOrderPosition): string {
-  const rows = position.productionOutputs.cuts;
-  if (rows.length === 0) {
-    return snapshotEmptyTable('PVC Kesim Listesi');
-  }
+function compactMeasuredSplitLabel(summary: { widthGroups: number[][]; heightGroups: number[][] }): string {
+  const width = summary.widthGroups[0]?.join(' / ');
+  const height = summary.heightGroups[0]?.join(' / ');
+  const parts = [
+    width ? `Gen: ${width}` : null,
+    height ? `Yuk: ${height}` : null,
+  ].filter(Boolean);
+
+  return parts.length ? `${parts.join(' | ')} mm` : 'Bolum olcusu: tek parca';
+}
+
+function productionOrderProfileCutListTable(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  const rows = aggregateProductionOrderProfileCutRows(order);
+  let previousGroup = '';
 
   return `
-    <h2>PVC Kesim Listesi</h2>
-    <table class="compact-table">
-      <thead><tr><th>#</th><th>Stok Kodu</th><th>Profil</th><th>Tip</th><th>Boy</th><th>Adet</th><th>Aci</th></tr></thead>
-      <tbody>${rows.map((row, index) => `
-        <tr>
-          <td>${index + 1}</td>
-          <td>${escapeHtml(row.stockCode ?? row.profileId ?? '-')}</td>
-          <td>${escapeHtml(row.profileName ?? '-')}</td>
-          <td>${escapeHtml(row.profileType)}</td>
-          <td>${row.cutLengthMm} mm</td>
-          <td>${row.quantity}</td>
-          <td>${escapeHtml(formatAnglePair(row.horizontalAngle, row.verticalAngle))}</td>
-        </tr>
-      `).join('')}</tbody>
-    </table>
+    <div class="list-page page-break-before">
+    ${productionListHeader(order, 'PROFIL KESIM LISTESI', context)}
+    ${rows.length === 0 ? '<p class="muted compact-muted">Profil kesim snapshot satiri yok. Eksik.</p>' : `
+      <table class="compact-table repeating-table">
+        <thead>
+          <tr>
+            <th>Stok Kodu</th>
+            <th>Aciklama</th>
+            <th>Adet</th>
+            <th>Yatay</th>
+            <th>Dikey</th>
+            <th>K. Acisi</th>
+            <th>Poz No</th>
+          </tr>
+        </thead>
+        <tbody>${rows.map((row) => {
+          const groupRow =
+            row.groupLabel !== previousGroup
+              ? `<tr class="cut-group-row"><td colspan="7">${escapeHtml(row.groupLabel)}</td></tr>`
+              : '';
+          previousGroup = row.groupLabel;
+
+          return `
+            ${groupRow}
+            <tr>
+              <td>${escapeHtml(row.stockCode)}</td>
+              <td>${escapeHtml(row.description)}</td>
+              <td>${row.quantity}</td>
+              <td>${escapeHtml(row.horizontalLabel)}</td>
+              <td>${escapeHtml(row.verticalLabel)}</td>
+              <td>${escapeHtml(row.angleLabel)}</td>
+              <td>${escapeHtml(formatPositionRefs(row.positionNos))}</td>
+            </tr>
+          `;
+        }).join('')}</tbody>
+      </table>
+    `}
+    </div>
   `;
 }
 
-function snapshotGlassTable(position: ProductionOrderPosition): string {
-  const rows = position.productionOutputs.productionMaterials.glassRows;
-  if (rows.length === 0) {
-    return snapshotEmptyTable('Cam / Dolgu Listesi');
-  }
+function aggregateProductionOrderProfileCutRows(order: ProductionOrder): AggregatedProductionTableRow[] {
+  const map = new Map<string, AggregatedProductionTableRow>();
 
+  order.positions.forEach((position) => {
+    const cutRows = position.productionOutputs.cuts;
+    if (cutRows.length > 0) {
+      cutRows.forEach((row) => {
+        getProductionCutDisplayRows(row).forEach((displayRow) => {
+          addAggregatedProductionRow(map, {
+            stockCode: row.stockCode ?? row.profileId ?? '-',
+            description: displayRow.description,
+            quantity: displayRow.quantity,
+            horizontalLabel: displayRow.horizontalLabel,
+            verticalLabel: displayRow.verticalLabel,
+            lengthLabel: '',
+            partLabel: displayRow.directionLabel,
+            angleLabel: formatAnglePair(row.horizontalAngle, row.verticalAngle),
+            groupLabel: profileTypeGroupLabel(row.profileType ?? 'CASE'),
+            positionNo: position.positionNo,
+          });
+        });
+      });
+      return;
+    }
+
+    position.productionOutputs.workshopPdfData.profileCutListRows.forEach((row) => {
+      addAggregatedProductionRow(map, {
+        stockCode: row.stockCode || '-',
+        description: row.description || '-',
+        quantity: row.quantity,
+        horizontalLabel: formatPlainMm(row.horizontalLengthMm),
+        verticalLabel: formatPlainMm(row.verticalLengthMm),
+        lengthLabel: '',
+        partLabel: '',
+        angleLabel: row.angleLabel,
+        groupLabel: profileTypeGroupLabel(row.profileType),
+        positionNo: position.positionNo,
+      });
+    });
+  });
+
+  return sortAggregatedProductionRows(map);
+}
+
+function productionOrderReinforcementCutListTable(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  const map = new Map<string, AggregatedProductionTableRow>();
+
+  order.positions.forEach((position) => {
+    position.productionOutputs.productionMaterials.reinforcementRows.forEach((row) => {
+      addAggregatedProductionRow(map, {
+        stockCode: row.stockCode ?? row.reinforcementProfileId ?? '-',
+        description: row.reinforcementProfileId ?? '-',
+        quantity: row.quantity,
+        horizontalLabel: '',
+        verticalLabel: '',
+        lengthLabel: formatMm(row.cutLengthMm),
+        partLabel: row.sourceProfileIds.join(', ') || 'Takviye',
+        angleLabel: row.status ?? '-',
+        positionNo: position.positionNo,
+      });
+    });
+  });
+
+  const rows = sortAggregatedProductionRows(map);
   return `
-    <h2>Cam / Dolgu Listesi</h2>
-    <table class="compact-table">
-      <thead><tr><th>#</th><th>Tip</th><th>Olcu</th><th>Adet</th><th>Durum</th></tr></thead>
-      <tbody>${rows.map((row, index) => `
-        <tr>
-          <td>${index + 1}</td>
-          <td>${escapeHtml(row.glassType ?? 'Cam / Dolgu')}</td>
-          <td>${row.widthMm} x ${row.heightMm} mm</td>
-          <td>${row.quantity}</td>
-          <td>${escapeHtml(row.status ?? '-')}</td>
-        </tr>
-      `).join('')}</tbody>
-    </table>
+    <div class="list-page">
+    ${productionListHeader(order, 'DESTEK SACI KESIM LISTESI', context)}
+    ${rows.length === 0 ? '<p class="muted compact-muted">Destek saci snapshot satiri yok. Eksik.</p>' : `
+      <table class="compact-table repeating-table">
+        <thead><tr><th>Stok Kodu</th><th>Profil / Aciklama</th><th>Adet</th><th>Boy mm</th><th>Bagli Profil</th><th>Durum</th><th>Poz No</th></tr></thead>
+        <tbody>${rows.map((row) => `
+          <tr>
+            <td>${escapeHtml(row.stockCode)}</td>
+            <td>${escapeHtml(row.description)}</td>
+            <td>${row.quantity}</td>
+            <td>${escapeHtml(row.lengthLabel)}</td>
+            <td>${escapeHtml(row.partLabel)}</td>
+            <td>${escapeHtml(row.angleLabel)}</td>
+            <td>${escapeHtml(formatPositionRefs(row.positionNos))}</td>
+          </tr>
+        `).join('')}</tbody>
+      </table>
+    `}
+    </div>
   `;
 }
 
-function snapshotReinforcementTable(position: ProductionOrderPosition): string {
-  const rows = position.productionOutputs.productionMaterials.reinforcementRows;
-  if (rows.length === 0) {
-    return snapshotEmptyTable('Destek Saci / Takviye');
-  }
+function productionOrderGlassFillTable(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  const map = new Map<string, AggregatedProductionTableRow>();
 
+  order.positions.forEach((position) => {
+    position.productionOutputs.productionMaterials.glassRows.forEach((row) => {
+      addAggregatedProductionRow(map, {
+        stockCode: row.glassType ?? '-',
+        description: row.glassType ?? 'Cam / Dolgu',
+        quantity: row.quantity,
+        horizontalLabel: '',
+        verticalLabel: '',
+        lengthLabel: `${formatPlainMm(row.widthMm)} x ${formatPlainMm(row.heightMm)} mm`,
+        partLabel: row.sourceOpeningIds.join(', ') || 'Opening',
+        angleLabel: row.status ?? '-',
+        positionNo: position.positionNo,
+      });
+    });
+  });
+
+  const rows = sortAggregatedProductionRows(map);
   return `
-    <h2>Destek Saci / Takviye</h2>
-    <table class="compact-table">
-      <thead><tr><th>#</th><th>Stok Kodu</th><th>Profil</th><th>Boy</th><th>Adet</th><th>Durum</th></tr></thead>
-      <tbody>${rows.map((row, index) => `
-        <tr>
-          <td>${index + 1}</td>
-          <td>${escapeHtml(row.stockCode ?? row.reinforcementProfileId ?? '-')}</td>
-          <td>${escapeHtml(row.reinforcementProfileId ?? '-')}</td>
-          <td>${row.cutLengthMm} mm</td>
-          <td>${row.quantity}</td>
-          <td>${escapeHtml(row.status ?? '-')}</td>
-        </tr>
-      `).join('')}</tbody>
-    </table>
+    <div class="list-page">
+    ${productionListHeader(order, 'CAM / DOLGU LISTESI', context)}
+    ${rows.length === 0 ? '<p class="muted compact-muted">Cam/dolgu snapshot satiri yok. Eksik.</p>' : `
+      <table class="compact-table repeating-table">
+        <thead><tr><th>Tip</th><th>Aciklama</th><th>Adet</th><th>Olcu</th><th>Kaynak</th><th>Durum</th><th>Poz No</th></tr></thead>
+        <tbody>${rows.map((row) => `
+          <tr>
+            <td>${escapeHtml(row.stockCode)}</td>
+            <td>${escapeHtml(row.description)}</td>
+            <td>${row.quantity}</td>
+            <td>${escapeHtml(row.lengthLabel)}</td>
+            <td>${escapeHtml(row.partLabel)}</td>
+            <td>${escapeHtml(row.angleLabel)}</td>
+            <td>${escapeHtml(formatPositionRefs(row.positionNos))}</td>
+          </tr>
+        `).join('')}</tbody>
+      </table>
+    `}
+    </div>
   `;
 }
 
-function snapshotAccessoryTable(position: ProductionOrderPosition): string {
-  const rows = position.productionOutputs.productionMaterials.accessoryRows;
-  if (rows.length === 0) {
-    return snapshotEmptyTable('Aksesuar Listesi');
-  }
+function productionOrderAccessoryListTable(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  const map = new Map<string, AggregatedProductionTableRow>();
 
+  order.positions.forEach((position) => {
+    position.productionOutputs.productionMaterials.accessoryRows.forEach((row) => {
+      addAggregatedProductionRow(map, {
+        stockCode: row.stockCode ?? row.accessoryId ?? '-',
+        description: row.name ?? row.accessoryId ?? '-',
+        quantity: row.quantity,
+        horizontalLabel: '',
+        verticalLabel: '',
+        lengthLabel: formatAccessoryQuantity(row.quantity, row.unit),
+        partLabel: row.category ?? '-',
+        angleLabel: row.status ?? '-',
+        positionNo: position.positionNo,
+      });
+    });
+  });
+
+  const rows = sortAggregatedProductionRows(map);
   return `
-    <h2>Aksesuar Listesi</h2>
-    <table class="compact-table">
-      <thead><tr><th>#</th><th>Stok Kodu</th><th>Ad</th><th>Kategori</th><th>Miktar</th><th>Durum</th></tr></thead>
-      <tbody>${rows.map((row, index) => `
-        <tr>
-          <td>${index + 1}</td>
-          <td>${escapeHtml(row.stockCode ?? row.accessoryId ?? '-')}</td>
-          <td>${escapeHtml(row.name ?? row.accessoryId ?? '-')}</td>
-          <td>${escapeHtml(row.category ?? '-')}</td>
-          <td>${escapeHtml(formatAccessoryQuantity(row.quantity, row.unit))}</td>
-          <td>${escapeHtml(row.status ?? '-')}</td>
-        </tr>
-      `).join('')}</tbody>
-    </table>
+    <div class="list-page">
+    ${productionListHeader(order, 'AKSESUAR LISTESI', context)}
+    ${rows.length === 0 ? '<p class="muted compact-muted">Aksesuar snapshot satiri yok. Eksik.</p>' : `
+      <table class="compact-table repeating-table">
+        <thead><tr><th>Stok Kodu</th><th>Ad</th><th>Adet</th><th>Miktar</th><th>Kategori</th><th>Durum</th><th>Poz No</th></tr></thead>
+        <tbody>${rows.map((row) => `
+          <tr>
+            <td>${escapeHtml(row.stockCode)}</td>
+            <td>${escapeHtml(row.description)}</td>
+            <td>${row.quantity}</td>
+            <td>${escapeHtml(row.lengthLabel)}</td>
+            <td>${escapeHtml(row.partLabel)}</td>
+            <td>${escapeHtml(row.angleLabel)}</td>
+            <td>${escapeHtml(formatPositionRefs(row.positionNos))}</td>
+          </tr>
+        `).join('')}</tbody>
+      </table>
+    `}
+    </div>
   `;
 }
 
-function snapshotEmptyTable(title: string): string {
-  return `<h2>${escapeHtml(title)}</h2><p class="muted compact-muted">Kayit yok.</p>`;
+function productionOrderStockPlanTable(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  const rows = order.positions.flatMap((position) =>
+    position.productionOutputs.stockOptimization.map((plan) => ({ position, plan })),
+  );
+
+  return `
+    <div class="list-page">
+    ${productionListHeader(order, 'STOK / CUBUK OPTIMIZASYONU', context)}
+    ${rows.length === 0 ? '<p class="muted compact-muted">Cubuk optimizasyon snapshot satiri yok. Eksik.</p>' : `
+      <table class="compact-table repeating-table">
+        <thead><tr><th>Profil</th><th>Durum</th><th>Cubuk</th><th>Stok Boyu</th><th>Kesimler</th><th>Kalan</th><th>Poz No</th></tr></thead>
+        <tbody>${rows.map(({ position, plan }) => {
+          const cuts = plan.status === 'COMPLETE'
+            ? plan.bars.map((bar) => `C${bar.barIndex}: ${bar.cuts.map((cut) => formatPlainMm(cut)).join(', ')}`).join(' | ')
+            : plan.warnings.join(' | ');
+          return `
+            <tr>
+              <td>${escapeHtml(plan.profileId)}</td>
+              <td>${escapeHtml(plan.status)}</td>
+              <td>${plan.status === 'COMPLETE' ? plan.requiredBars : '-'}</td>
+              <td>${plan.status === 'COMPLETE' ? formatMm(plan.stockLengthMm) : '-'}</td>
+              <td>${escapeHtml(cuts || 'Eksik')}</td>
+              <td>${plan.status === 'COMPLETE' ? formatMm(plan.totalRemainingMm) : '-'}</td>
+              <td>POZ ${position.positionNo}</td>
+            </tr>
+          `;
+        }).join('')}</tbody>
+      </table>
+    `}
+    </div>
+  `;
+}
+
+function productionListHeader(order: ProductionOrder, title: string, context: ProductionOrderPdfContext): string {
+  return `
+    <div class="production-list-head">
+      <div class="list-head-grid">
+        <span>Cari Kodu</span><strong>${escapeHtml(getProductionOrderCustomerCode(order))}</strong>
+        <span>Siparis No</span><strong>${escapeHtml(order.productionNumber)}</strong>
+        <span>Sayfa</span><strong></strong>
+        <span>Cari Unvani</span><strong>${escapeHtml(getProductionOrderAccountTitle(order, context))}</strong>
+        <span>Revizyon</span><strong>R${order.revisionNumber}</strong>
+        <span>Tarih</span><strong>${formatDateForPdf(order.createdAt)}</strong>
+      </div>
+      <div class="production-list-title">${escapeHtml(title)}</div>
+    </div>
+  `;
+}
+
+type AggregatedProductionTableRow = {
+  stockCode: string;
+  description: string;
+  quantity: number;
+  horizontalLabel: string;
+  verticalLabel: string;
+  lengthLabel: string;
+  partLabel: string;
+  angleLabel: string;
+  groupLabel: string;
+  positionNos: number[];
+};
+
+function addAggregatedProductionRow(
+  map: Map<string, AggregatedProductionTableRow>,
+  row: Omit<AggregatedProductionTableRow, 'positionNos' | 'groupLabel'> & {
+    groupLabel?: string | undefined;
+    positionNo: number;
+  },
+): void {
+  const groupLabel = row.groupLabel ?? '';
+  const key = [
+    groupLabel,
+    row.stockCode,
+    row.description,
+    row.horizontalLabel,
+    row.verticalLabel,
+    row.lengthLabel,
+    row.partLabel,
+    row.angleLabel,
+  ].join('|');
+  const existing = map.get(key);
+
+  if (existing) {
+    existing.quantity += row.quantity;
+    if (!existing.positionNos.includes(row.positionNo)) {
+      existing.positionNos.push(row.positionNo);
+    }
+    return;
+  }
+
+  map.set(key, {
+    stockCode: row.stockCode,
+    description: row.description,
+    quantity: row.quantity,
+    horizontalLabel: row.horizontalLabel,
+    verticalLabel: row.verticalLabel,
+    lengthLabel: row.lengthLabel,
+    partLabel: row.partLabel,
+    angleLabel: row.angleLabel,
+    groupLabel,
+    positionNos: [row.positionNo],
+  });
+}
+
+function sortAggregatedProductionRows(map: Map<string, AggregatedProductionTableRow>): AggregatedProductionTableRow[] {
+  return [...map.values()].sort(
+    (first, second) =>
+      first.groupLabel.localeCompare(second.groupLabel) ||
+      first.stockCode.localeCompare(second.stockCode) ||
+      first.description.localeCompare(second.description) ||
+      first.horizontalLabel.localeCompare(second.horizontalLabel) ||
+      first.verticalLabel.localeCompare(second.verticalLabel),
+  );
+}
+
+function getProductionCutDisplayRows(row: WorkshopPdfData['cutRows'][number]): {
+  description: string;
+  quantity: number;
+  horizontalLabel: string;
+  verticalLabel: string;
+  directionLabel: string;
+}[] {
+  const baseDescription = row.profileName ?? row.profileId ?? '-';
+  const sourceLabel = row.sourceModuleLabel;
+  const isHorizontal = isHorizontalCutRow(sourceLabel);
+  const isVertical = isVerticalCutRow(sourceLabel) || !sourceLabel;
+  const directions =
+    row.quantity >= 2 && isHorizontal
+      ? ['Ust yatay', 'Alt yatay']
+      : row.quantity >= 2 && isVertical
+        ? ['Sol dikey', 'Sag dikey']
+        : [sourceLabel || (isHorizontal ? 'Yatay' : 'Dikey')];
+
+  return directions.map((directionLabel) => ({
+    description: `${baseDescription} - ${directionLabel}`,
+    quantity: directions.length > 1 ? Math.max(1, Math.floor(row.quantity / directions.length)) : row.quantity,
+    horizontalLabel: isHorizontal ? formatPlainMm(row.cutLengthMm) : '',
+    verticalLabel: isVertical ? formatPlainMm(row.cutLengthMm) : '',
+    directionLabel,
+  }));
+}
+
+function isHorizontalCutRow(label: string | undefined): boolean {
+  const normalized = label?.toLocaleLowerCase('tr-TR') ?? '';
+  return normalized.includes('yatay') || normalized.includes('horizontal');
+}
+
+function isVerticalCutRow(label: string | undefined): boolean {
+  const normalized = label?.toLocaleLowerCase('tr-TR') ?? '';
+  return normalized.includes('dikey') || normalized.includes('vertical');
+}
+
+function formatPositionRefs(positionNos: number[]): string {
+  return positionNos
+    .sort((first, second) => first - second)
+    .map((positionNo) => `POZ ${positionNo}`)
+    .join(', ');
 }
 
 function productionOrderMaterialTotalsTable(order: ProductionOrder): string {
@@ -1073,8 +1640,72 @@ function getPositionStockStatus(position: ProductionOrderPosition, code: string)
   return matched ? getStockAvailabilityLabel(matched.status) : 'Snapshot yok';
 }
 
-function getProductionOrderCustomerLabel(order: ProductionOrder): string {
+function getProductionOrderCustomerLabel(order: ProductionOrder, context: ProductionOrderPdfContext = {}): string {
+  return context.customerName?.trim() || getProductionOrderCustomerCode(order);
+}
+
+function getProductionOrderCustomerCode(order: ProductionOrder): string {
   return order.positions.map((position) => position.designSnapshot.customerId).find(Boolean) ?? '-';
+}
+
+function getProductionOrderAccountTitle(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  return context.accountTitle?.trim() || context.customerName?.trim() || getProductionOrderCustomerCode(order);
+}
+
+function formatOptionalProductionOfferTotal(order: ProductionOrder, context: ProductionOrderPdfContext): string {
+  if (typeof context.quoteTotal === 'number' && Number.isFinite(context.quoteTotal)) {
+    return formatCurrency(context.quoteTotal);
+  }
+
+  const total = order.positions.reduce((sum, position) => {
+    const value = position.productionOutputs.quotePdfData.grandTotal ?? position.productionOutputs.pricing.grandTotal;
+    return typeof value === 'number' && Number.isFinite(value) ? sum + value : sum;
+  }, 0);
+
+  return total > 0 ? formatCurrency(total) : 'Teklif tutari girilecek';
+}
+
+function getProductionOrderJoineryTotals(order: ProductionOrder): {
+  totalJoinery: number;
+  window: number;
+  door: number;
+  slidingWindow: number;
+  slidingDoor: number;
+} {
+  return getJobJoineryTotals(order.positions.map((position) => buildDesignFromProductionPosition(position)));
+}
+
+function getJobJoineryTotals(designs: DesignProject[]): {
+  totalJoinery: number;
+  window: number;
+  door: number;
+  slidingWindow: number;
+  slidingDoor: number;
+} {
+  return designs.reduce(
+    (totals, position) => {
+      const design = position;
+      const panels = collectPanels(design.rootNode);
+      const hasDoor = panels.some((panel) => panel.openingType === 'door-left' || panel.openingType === 'door-right');
+      const hasSliding = panels.some((panel) => panel.openingType === 'sliding-left' || panel.openingType === 'sliding-right');
+      const looksLikeDoor = design.height >= 1900 || design.name.toLocaleLowerCase('tr-TR').includes('kapi');
+      const quantity = design.quantity;
+
+      totals.totalJoinery += quantity;
+      if (hasDoor) {
+        totals.door += quantity;
+      } else if (hasSliding && looksLikeDoor) {
+        totals.slidingDoor += quantity;
+      } else if (hasSliding) {
+        totals.slidingWindow += quantity;
+      } else {
+        totals.window += quantity;
+      }
+
+      return totals;
+    },
+    { totalJoinery: 0, window: 0, door: 0, slidingWindow: 0, slidingDoor: 0 },
+  );
 }
 
 function formatDateForPdf(value: string): string {
@@ -1096,12 +1727,14 @@ function pageTemplate({
   companyProfile,
   body,
   productionMode = false,
+  hideDocumentHeader = false,
 }: {
   title: string;
   subtitle: string;
   companyProfile: CompanyProfile;
   body: string;
   productionMode?: boolean;
+  hideDocumentHeader?: boolean;
 }): string {
   return `
     <!doctype html>
@@ -1138,7 +1771,12 @@ function pageTemplate({
           .production-summary { border: 1px solid #d9e2dc; border-radius: 8px; flex: 1; overflow: hidden; }
           .visual-preview { background: #eef3f0; border: 1px solid #d9e2dc; border-radius: 8px; padding: 10px; text-align: center; }
           .job-summary { margin-top: 14px; }
-          .cover-card { page-break-after: always; }
+          .cover-card { page-break-after: auto; }
+          .drawing-sheet { page-break-after: always; }
+          .sheet-header { align-items: flex-start; border-bottom: 1px solid #16211d; display: flex; gap: 10px; justify-content: space-between; margin-bottom: 6px; padding-bottom: 4px; }
+          .sheet-kicker { color: #60716a; font-size: 8px; font-weight: 800; letter-spacing: 0; }
+          .sheet-title { color: #16211d; font-size: 13px; font-weight: 800; margin-top: 1px; }
+          .sheet-meta { color: #16211d; display: grid; font-size: 8px; gap: 1px 8px; grid-template-columns: repeat(3, auto); text-align: right; }
           .job-design-block { page-break-inside: avoid; margin-top: 18px; }
           .compact-preview { margin-top: 10px; }
           .kv { display: flex; border-bottom: 1px solid #edf2ef; font-size: 11px; }
@@ -1155,7 +1793,16 @@ function pageTemplate({
           .stock-plan-head { display: flex; justify-content: space-between; margin-bottom: 5px; }
           .bar-row { border-top: 1px solid #edf2ef; display: grid; font-size: 11px; gap: 6px; grid-template-columns: 70px 1fr 90px; padding: 6px 0; }
           .cut-list-table th, .cut-list-table td { font-size: 10.5px; padding: 5px 6px; }
-          .compact-table th, .compact-table td { font-size: 10.5px; padding: 5px 6px; }
+          .compact-table th, .compact-table td { font-size: 9.6px; padding: 4px 5px; }
+          .repeating-table thead { display: table-header-group; }
+          .repeating-table tr { page-break-inside: avoid; }
+          .list-page { margin-top: 14px; }
+          .page-break-before { page-break-before: always; }
+          .production-list-head { margin: 0 0 8px; }
+          .list-head-grid { display: grid; font-size: 9px; gap: 2px 8px; grid-template-columns: 62px 1fr 58px 1fr 42px 62px; }
+          .list-head-grid span { color: #60716a; }
+          .list-head-grid strong { color: #16211d; font-weight: 700; min-height: 10px; }
+          .production-list-title { border-bottom: 1px solid #16211d; border-top: 1px solid #16211d; font-size: 15px; font-weight: 800; letter-spacing: 3px; margin-top: 8px; padding: 5px 0; text-align: center; }
           .material-list-table th, .material-list-table td { font-size: 9.8px; padding: 4px 5px; vertical-align: top; }
           .material-list-table th:nth-child(4), .material-list-table td:nth-child(4) { white-space: nowrap; }
           .material-list-table th:nth-child(5), .material-list-table td:nth-child(5) { white-space: nowrap; }
@@ -1166,17 +1813,6 @@ function pageTemplate({
           .position-card { border: 1px solid #d9e2dc; border-radius: 8px; page-break-inside: avoid; padding: 8px; }
           .position-card-title { color: #16211d; display: flex; font-size: 11px; font-weight: 700; justify-content: space-between; margin-bottom: 4px; }
           .position-card-meta { color: #60716a; font-size: 10px; margin-top: 3px; }
-          .po-section { page-break-before: always; }
-          .po-section h2 { font-size: 15px; margin-top: 14px; }
-          .po-heading { align-items: flex-start; display: flex; justify-content: space-between; gap: 12px; }
-          .po-heading h2 { border-bottom: 0; font-size: 18px; margin: 0; padding-bottom: 0; }
-          .po-name { color: #60716a; font-size: 12px; margin-top: 3px; }
-          .production-badge { border-radius: 4px; font-size: 11px; font-weight: 800; padding: 7px 9px; white-space: nowrap; }
-          .production-badge.safe { background: #157A69; color: #ffffff; }
-          .production-badge.blocked { background: #fff0d6; border: 1px solid #e7a844; color: #7a3d00; }
-          .po-drawing-grid { align-items: stretch; display: grid; gap: 12px; grid-template-columns: 1.45fr 1fr; margin-top: 10px; }
-          .po-drawing { background: #eef3f0; border: 1px solid #d9e2dc; border-radius: 8px; padding: 12px; text-align: center; }
-          .po-side { display: grid; gap: 10px; }
           .tech-summary, .measurement-box { border: 1px solid #d9e2dc; border-radius: 8px; overflow: hidden; }
           .tech-title { background: #f6faf7; color: #16211d; font-size: 11px; font-weight: 800; padding: 7px 9px; }
           .tech-row, .measure-row { display: flex; border-top: 1px solid #edf2ef; font-size: 10.5px; }
@@ -1184,26 +1820,32 @@ function pageTemplate({
           .tech-row strong, .measure-row strong { flex: 1.1; padding: 6px 8px; text-align: right; }
           .po-warning { background: #fff7e6; border: 1px solid #f0c36d; border-radius: 8px; color: #7a3d00; font-size: 11px; margin-top: 10px; padding: 8px 10px; }
           .compact-muted { margin-top: 6px; }
-          .final-summary { page-break-before: always; }
-          .cover-position-grid { align-items: start; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
-          .cover-position-card { border: 0; padding: 2px; page-break-inside: avoid; }
-          .cover-position-title { color: #16211d; font-size: 10.5px; font-weight: 800; }
-          .cover-position-name { color: #60716a; font-size: 9.5px; margin-top: 1px; min-height: 18px; }
-          .cover-position-drawing { background: transparent; margin-top: 3px; padding: 0; text-align: center; }
-          .cover-position-drawing .design-svg { max-height: 170px; width: 100%; }
-          .cover-position-meta, .cover-position-safety { color: #16211d; font-size: 9.5px; font-weight: 700; margin-top: 3px; }
-          .cover-position-safety { color: #157A69; }
-          .po-material-header { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-top: 10px; }
+          .final-summary { page-break-before: auto; }
+          .order-info-panel { border-bottom: 1px solid #16211d; border-top: 1px solid #16211d; margin: 8px 0 10px; padding: 6px 0; }
+          .order-info-row { display: grid; font-size: 8.5px; gap: 4px 6px; grid-template-columns: 78px 1fr 46px 1.7fr; margin-bottom: 3px; }
+          .order-info-row span, .offer-band span, .joinery-summary-grid span { color: #60716a; font-weight: 700; }
+          .order-info-row strong, .offer-band strong, .joinery-summary-grid strong { color: #16211d; font-weight: 800; }
+          .offer-band { background: #f6faf7; display: flex; font-size: 9px; justify-content: space-between; margin: 4px 0; padding: 5px 6px; }
+          .joinery-summary-grid { display: grid; gap: 3px 6px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+          .joinery-summary-grid div { border: 1px solid #d9e2dc; min-height: 26px; padding: 4px; text-align: center; }
+          .joinery-summary-grid span { display: block; font-size: 7px; line-height: 8px; }
+          .joinery-summary-grid strong { display: block; font-size: 12px; line-height: 14px; margin-top: 1px; }
+          .cover-position-grid { column-count: 3; column-gap: 10px; margin-top: 6px; }
+          .cover-position-card { break-inside: avoid; display: inline-block; margin: 0 0 8px; page-break-inside: avoid; padding: 0; width: 100%; }
+          .cover-position-title { color: #16211d; font-size: 9px; font-weight: 800; line-height: 11px; }
+          .cover-position-drawing { background: transparent; margin-top: 2px; padding: 0; text-align: center; }
+          .cover-position-drawing .design-svg { max-height: 132px; width: 100%; }
+          .cover-position-meta { color: #16211d; font-size: 7.8px; font-weight: 700; line-height: 9px; margin-top: 1px; }
           .drawing { background: #f4f7f5; border: 1px solid #d9e2dc; border-radius: 8px; margin-top: 18px; padding: 18px; text-align: center; }
           .design-svg { max-width: 100%; }
           @page { margin: 16px; }
         </style>
       </head>
       <body>
-        ${companyBlock(companyProfile)}
-        <h1>${escapeHtml(title)}</h1>
-        <div class="subtitle">${escapeHtml(subtitle)}</div>
-        <div class="meta">Tarih: ${new Date().toLocaleDateString('tr-TR')}</div>
+        ${hideDocumentHeader ? '' : companyBlock(companyProfile)}
+        ${hideDocumentHeader ? '' : `<h1>${escapeHtml(title)}</h1>`}
+        ${hideDocumentHeader ? '' : `<div class="subtitle">${escapeHtml(subtitle)}</div>`}
+        ${hideDocumentHeader ? '' : `<div class="meta">Tarih: ${new Date().toLocaleDateString('tr-TR')}</div>`}
         ${body}
       </body>
     </html>

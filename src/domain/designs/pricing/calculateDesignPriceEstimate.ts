@@ -3,6 +3,12 @@ import { GlassSelection } from '../entities/GlassSelection';
 import { ProfileSystemSelection } from '../entities/ProfileSystemSelection';
 import { defaultProfileColorId, getProfileColorOption } from '../colors/profileColorOptions';
 import {
+  getRollerShutterColorOption,
+  getRollerShutterQualityOption,
+  RollerShutterColorOption,
+  RollerShutterQualityOption,
+} from '../rollerShutterOptions';
+import {
   calculateDesignMaterialSummary,
   DesignMaterialSummary,
 } from '../measurement/calculateDesignMaterialSummary';
@@ -54,8 +60,11 @@ export type DesignPriceEstimate = {
   selectedProfileSystem: ProfileSystemPriceOption;
   selectedGlassType: GlassPriceOption;
   selectedColor: ColorPriceOption;
+  selectedRollerShutterColor: RollerShutterColorOption | null;
+  selectedRollerShutterQuality: RollerShutterQualityOption | null;
   profileLengthMeters: number;
   glassAreaSquareMeters: number;
+  rollerShutterSubtotal: number;
   profileSubtotal: number;
   glassSubtotal: number;
   hardwareSubtotal: number;
@@ -178,8 +187,18 @@ export function calculateDesignPriceEstimate(
   const selectedProfileSystem = getSelectedProfileSystem(design.profileSystem, rates);
   const selectedGlassType = getSelectedGlassType(design.defaultGlass, rates);
   const selectedColor = getSelectedColor(design.profileSystem, rates);
+  const rootFrame = design.rootNode.type === 'frame' ? design.rootNode : null;
+  const selectedRollerShutterColor = rootFrame?.rollerShutter?.enabled
+    ? getRollerShutterColorOption(rootFrame.rollerShutter.colorId)
+    : null;
+  const selectedRollerShutterQuality = rootFrame?.rollerShutter?.enabled
+    ? getRollerShutterQualityOption(rootFrame.rollerShutter.qualityId)
+    : null;
   const profileLengthMeters = roundMoney(calculateProfileLengthMeters(summary));
   const glassAreaSquareMeters = roundMoney(calculateGlassAreaSquareMeters(summary));
+  const rollerShutterSubtotal = roundMoney(
+    calculateRollerShutterSubtotal(summary, selectedRollerShutterColor, selectedRollerShutterQuality),
+  );
   const colorMultiplier = selectedColor.multiplier;
   const profileSubtotal = roundMoney(profileLengthMeters * selectedProfileSystem.meterPrice * colorMultiplier);
   const glassSubtotal = roundMoney(glassAreaSquareMeters * selectedGlassType.squareMeterPrice);
@@ -187,7 +206,9 @@ export function calculateDesignPriceEstimate(
     summary.openingPanelCount * rates.openingPanelPrice + summary.fixedPanelCount * rates.fixedPanelPrice,
   );
   const archSubtotal = summary.archHeight ? rates.archSurcharge : 0;
-  const materialSubtotal = roundMoney(profileSubtotal + glassSubtotal + hardwareSubtotal + archSubtotal);
+  const materialSubtotal = roundMoney(
+    profileSubtotal + glassSubtotal + hardwareSubtotal + archSubtotal + rollerShutterSubtotal,
+  );
   const serviceLaborSubtotal = roundMoney(materialSubtotal * (rates.serviceLaborRate / 100));
   const unitTotal = roundMoney(materialSubtotal + serviceLaborSubtotal);
 
@@ -197,8 +218,11 @@ export function calculateDesignPriceEstimate(
     selectedProfileSystem,
     selectedGlassType,
     selectedColor,
+    selectedRollerShutterColor,
+    selectedRollerShutterQuality,
     profileLengthMeters,
     glassAreaSquareMeters,
+    rollerShutterSubtotal,
     profileSubtotal,
     glassSubtotal,
     hardwareSubtotal,
@@ -241,6 +265,10 @@ export function normalizePriceEstimateRates(
 }
 
 function calculateProfileLengthMeters(summary: DesignMaterialSummary): number {
+  if (summary.panels.length === 0) {
+    return 0;
+  }
+
   const outerPerimeter = ((summary.designWidth + summary.designHeight) * 2) / 1000;
   const panelPerimeters = summary.panels.reduce(
     (total, panel) => total + ((panel.panelWidth + panel.panelHeight) * 2) / 1000,
@@ -258,6 +286,25 @@ function calculateGlassAreaSquareMeters(summary: DesignMaterialSummary): number 
         : total,
     0,
   );
+}
+
+function calculateRollerShutterSubtotal(
+  summary: DesignMaterialSummary,
+  color: RollerShutterColorOption | null,
+  quality: RollerShutterQualityOption | null,
+): number {
+  if (!summary.rollerShutterHeight || summary.rollerShutterAreaSquareMeters <= 0 || !color || !quality) {
+    return 0;
+  }
+
+  const widthMeters = summary.designWidth / 1000;
+  const material =
+    summary.rollerShutterAreaSquareMeters * quality.squareMeterPrice +
+    widthMeters * quality.boxCoverMeterPrice +
+    widthMeters * quality.bottomCoverMeterPrice +
+    quality.kitPrice;
+
+  return material * color.priceMultiplier;
 }
 
 function getSelectedProfileSystem(

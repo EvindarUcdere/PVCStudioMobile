@@ -8,6 +8,7 @@ import Svg, {
   Line,
   LinearGradient,
   Path,
+  Pattern,
   Polygon,
   Rect,
   Stop,
@@ -22,9 +23,18 @@ import {
   calculateDesignLayout,
   DesignLayoutError,
 } from '../../../domain/designs/layout/calculateDesignLayout';
-import { DESIGN_FRAME_INSET, DESIGN_SPLIT_STROKE_WIDTH } from '../../../domain/designs/layout/layoutConstants';
-import { LayoutBounds, NodeBounds, PanelBounds, SplitBounds } from '../../../domain/designs/layout/layoutTypes';
+import {
+  DESIGN_FRAME_INSET,
+  DESIGN_SPLIT_STROKE_WIDTH,
+} from '../../../domain/designs/layout/layoutConstants';
+import {
+  LayoutBounds,
+  NodeBounds,
+  PanelBounds,
+  SplitBounds,
+} from '../../../domain/designs/layout/layoutTypes';
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
+import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
 import { collectPanels } from '../../../domain/designs/utils/findNodeById';
 import {
   getArchHeight,
@@ -45,9 +55,15 @@ type DesignCanvasProps = {
   onClearSelection: () => void;
 };
 
-const canvasPadding = 36;
+const canvasPadding = 34;
 
-function getFramePath(x: number, y: number, width: number, height: number, archHeight: number): string {
+function getFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  archHeight: number,
+): string {
   const safeArchHeight = Math.min(height * 0.46, width / 2, Math.max(20, archHeight));
   const bodyTop = y + safeArchHeight;
   const centerX = x + width / 2;
@@ -112,11 +128,13 @@ export const DesignCanvas = memo(function DesignCanvas({
     } catch (error) {
       return {
         layout: null,
-        error: error instanceof DesignLayoutError ? error.message : 'Tasarim onizlemesi olusturulamadi.',
+        error:
+          error instanceof DesignLayoutError ? error.message : 'Tasarim onizlemesi olusturulamadi.',
       };
     }
   }, [canvasSize.height, canvasSize.width, design.height, design.rootNode, design.width]);
   const frameNode = design.rootNode.type === 'frame' ? design.rootNode : null;
+  const shutterOnly = isRollerShutterOnlyDesign(design);
   const panelNodeById = useMemo(
     () => new Map(collectPanels(design.rootNode).map((panel) => [panel.id, panel])),
     [design.rootNode],
@@ -172,13 +190,13 @@ export const DesignCanvas = memo(function DesignCanvas({
             trianglePeakRatio,
             gableShoulderRatio,
           )
-      : getFramePath(
-          layoutState.layout.frameBounds.x,
-          layoutState.layout.frameBounds.y,
-          layoutState.layout.frameBounds.width,
-          layoutState.layout.frameBounds.height,
-          archHeight,
-        )
+        : getFramePath(
+            layoutState.layout.frameBounds.x,
+            layoutState.layout.frameBounds.y,
+            layoutState.layout.frameBounds.width,
+            layoutState.layout.frameBounds.height,
+            archHeight,
+          )
     : '';
   const innerFramePath = layoutState.layout
     ? frameIsTriangle
@@ -194,21 +212,30 @@ export const DesignCanvas = memo(function DesignCanvas({
         ? getGableFramePath(
             layoutState.layout.frameBounds.x + Math.max(DESIGN_FRAME_INSET, profileThickness),
             layoutState.layout.frameBounds.y + Math.max(DESIGN_FRAME_INSET, profileThickness),
-            Math.max(1, layoutState.layout.frameBounds.width - Math.max(DESIGN_FRAME_INSET, profileThickness) * 2),
-            Math.max(1, layoutState.layout.frameBounds.height - Math.max(DESIGN_FRAME_INSET, profileThickness) * 2),
+            Math.max(
+              1,
+              layoutState.layout.frameBounds.width -
+                Math.max(DESIGN_FRAME_INSET, profileThickness) * 2,
+            ),
+            Math.max(
+              1,
+              layoutState.layout.frameBounds.height -
+                Math.max(DESIGN_FRAME_INSET, profileThickness) * 2,
+            ),
             trianglePeakRatio,
             gableShoulderRatio,
           )
-      : getInsetFramePath(
-          layoutState.layout.frameBounds.x,
-          layoutState.layout.frameBounds.y,
-          layoutState.layout.frameBounds.width,
-          layoutState.layout.frameBounds.height,
-          archHeight,
-          Math.max(DESIGN_FRAME_INSET, profileThickness),
-        )
+        : getInsetFramePath(
+            layoutState.layout.frameBounds.x,
+            layoutState.layout.frameBounds.y,
+            layoutState.layout.frameBounds.width,
+            layoutState.layout.frameBounds.height,
+            archHeight,
+            Math.max(DESIGN_FRAME_INSET, profileThickness),
+          )
     : '';
-  const selectedPanel = layoutState.layout?.panelBounds.find((panel) => panel.nodeId === selectedNodeId) ?? null;
+  const selectedPanel =
+    layoutState.layout?.panelBounds.find((panel) => panel.nodeId === selectedNodeId) ?? null;
   const shutterHeight =
     layoutState.layout && frameNode?.rollerShutter?.enabled
       ? Math.min(
@@ -246,6 +273,68 @@ export const DesignCanvas = memo(function DesignCanvas({
     );
   }
 
+  if (shutterOnly) {
+    return (
+      <View onLayout={handleLayout} style={styles.container}>
+        {layoutState.error ? (
+          <View style={styles.errorState}>
+            <Text style={styles.errorText}>Tasarim onizlemesi olusturulamadi.</Text>
+          </View>
+        ) : layoutState.layout ? (
+          <Svg pointerEvents="none" width={canvasSize.width} height={canvasSize.height}>
+            <Defs>
+              <Pattern id="canvasGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                <Path
+                  d="M 18 0 L 0 0 0 18"
+                  fill="none"
+                  stroke="#DCE7E2"
+                  strokeOpacity="0.58"
+                  strokeWidth="1"
+                />
+              </Pattern>
+            </Defs>
+            <Rect x={0} y={0} width={canvasSize.width} height={canvasSize.height} fill="#F6FAF8" />
+            <Rect
+              x={0}
+              y={0}
+              width={canvasSize.width}
+              height={canvasSize.height}
+              fill="url(#canvasGrid)"
+            />
+            <RollerShutterBox
+              x={layoutState.layout.frameBounds.x}
+              y={layoutState.layout.frameBounds.y}
+              width={layoutState.layout.frameBounds.width}
+              height={layoutState.layout.frameBounds.height}
+            />
+            <DimensionLine
+              orientation="horizontal"
+              x1={layoutState.layout.frameBounds.x}
+              y1={Math.min(
+                layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height + 12,
+                canvasSize.height - 14,
+              )}
+              x2={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width}
+              y2={Math.min(
+                layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height + 12,
+                canvasSize.height - 14,
+              )}
+              label={`${design.width} mm`}
+            />
+            <DimensionLine
+              orientation="vertical"
+              x1={layoutState.layout.frameBounds.x - 12}
+              y1={layoutState.layout.frameBounds.y}
+              x2={layoutState.layout.frameBounds.x - 12}
+              y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+              label={`${design.height} mm`}
+            />
+          </Svg>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View onLayout={handleLayout} style={styles.container}>
       {layoutState.error ? (
@@ -254,287 +343,301 @@ export const DesignCanvas = memo(function DesignCanvas({
         </View>
       ) : layoutState.layout ? (
         <>
-        <Pressable
-          accessibilityLabel="Panel secimini kaldir"
-          onPress={onClearSelection}
-          style={StyleSheet.absoluteFill}
-        />
-        <Svg pointerEvents="none" width={canvasSize.width} height={canvasSize.height}>
-          <Defs>
-            <LinearGradient id="glassGradient" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#A7DDF2" stopOpacity="0.88" />
-              <Stop offset="0.5" stopColor="#F4FCFE" stopOpacity="0.98" />
-              <Stop offset="1" stopColor="#C2EAF8" stopOpacity="0.9" />
-            </LinearGradient>
-            {frameIsArch || frameIsTriangle || frameIsGable ? (
-              <ClipPath id="editorFrameClip">
-                <Path d={innerFramePath} />
-              </ClipPath>
-            ) : (
-              <ClipPath id="editorFrameClip">
-                <Rect
-                  x={layoutState.layout.frameBounds.x + profileThickness}
-                  y={layoutState.layout.frameBounds.y + profileThickness}
-                  width={Math.max(0, layoutState.layout.frameBounds.width - profileThickness * 2)}
-                  height={Math.max(0, layoutState.layout.frameBounds.height - profileThickness * 2)}
+          <Pressable
+            accessibilityLabel="Panel secimini kaldir"
+            onPress={onClearSelection}
+            style={StyleSheet.absoluteFill}
+          />
+          <Svg pointerEvents="none" width={canvasSize.width} height={canvasSize.height}>
+            <Defs>
+              <LinearGradient id="glassGradient" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor="#9DD7EE" stopOpacity="0.84" />
+                <Stop offset="0.5" stopColor="#F4FCFE" stopOpacity="0.98" />
+                <Stop offset="1" stopColor="#CBEFF8" stopOpacity="0.9" />
+              </LinearGradient>
+              <Pattern id="canvasGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                <Path
+                  d="M 18 0 L 0 0 0 18"
+                  fill="none"
+                  stroke="#DCE7E2"
+                  strokeOpacity="0.58"
+                  strokeWidth="1"
                 />
-              </ClipPath>
-            )}
-          </Defs>
-          <Rect
-            x={0}
-            y={0}
-            width={canvasSize.width}
-            height={canvasSize.height}
-            fill="#ECEFED"
-          />
-          <Line
-            x1={layoutState.layout.frameBounds.x}
-            y1={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height + 18}
-            x2={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width}
-            y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height + 18}
-            stroke={colors.textPrimary}
-            strokeWidth={1}
-          />
-          <Line
-            x1={layoutState.layout.frameBounds.x - 18}
-            y1={layoutState.layout.frameBounds.y}
-            x2={layoutState.layout.frameBounds.x - 18}
-            y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
-            stroke={colors.textPrimary}
-            strokeWidth={1}
-          />
-          <SvgText
-            x={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width / 2}
-            y={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height + 34}
-            fontSize={12}
-            textAnchor="middle"
-            fill={colors.textPrimary}
-          >
-            {design.width} mm
-          </SvgText>
-          <SvgText
-            x={Math.max(12, layoutState.layout.frameBounds.x - 30)}
-            y={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height / 2}
-            fontSize={12}
-            textAnchor="middle"
-            fill={colors.textPrimary}
-            rotation="-90"
-            origin={`${Math.max(12, layoutState.layout.frameBounds.x - 30)}, ${
-              layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height / 2
-            }`}
-          >
-            {design.height} mm
-          </SvgText>
-          {frameIsArch ? (
-            <DimensionLine
-              orientation="vertical"
-              x1={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 18}
-              y1={layoutState.layout.frameBounds.y}
-              x2={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 18}
-              y2={layoutState.layout.frameBounds.y + Math.min(archHeight, layoutState.layout.frameBounds.height * 0.46)}
-              label={`${Math.round(archHeight / Math.max(layoutState.layout.scale, 0.001))} mm`}
+              </Pattern>
+              {frameIsArch || frameIsTriangle || frameIsGable ? (
+                <ClipPath id="editorFrameClip">
+                  <Path d={innerFramePath} />
+                </ClipPath>
+              ) : (
+                <ClipPath id="editorFrameClip">
+                  <Rect
+                    x={layoutState.layout.frameBounds.x + profileThickness}
+                    y={layoutState.layout.frameBounds.y + profileThickness}
+                    width={Math.max(0, layoutState.layout.frameBounds.width - profileThickness * 2)}
+                    height={Math.max(
+                      0,
+                      layoutState.layout.frameBounds.height - profileThickness * 2,
+                    )}
+                  />
+                </ClipPath>
+              )}
+            </Defs>
+            <Rect x={0} y={0} width={canvasSize.width} height={canvasSize.height} fill="#F6FAF8" />
+            <Rect
+              x={0}
+              y={0}
+              width={canvasSize.width}
+              height={canvasSize.height}
+              fill="url(#canvasGrid)"
             />
-          ) : null}
-          {shutterHeight > 0 && frameNode?.rollerShutter ? (
-            <DimensionLine
-              orientation="vertical"
-              x1={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 32}
-              y1={layoutState.layout.frameBounds.y}
-              x2={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 32}
-              y2={layoutState.layout.frameBounds.y + shutterHeight}
-              label={`Panjur ${frameNode.rollerShutter.height} mm`}
-            />
-          ) : null}
-          {selectedPanel ? (
-            <>
-              <DimensionLine
-                orientation="horizontal"
-                x1={selectedPanel.x}
-                y1={selectedPanel.y + selectedPanel.height + 12}
-                x2={selectedPanel.x + selectedPanel.width}
-                y2={selectedPanel.y + selectedPanel.height + 12}
-                label={`${Math.round(selectedPanel.realWidth)} mm`}
-              />
+            {frameIsArch ? (
               <DimensionLine
                 orientation="vertical"
-                x1={selectedPanel.x - 12}
-                y1={selectedPanel.y}
-                x2={selectedPanel.x - 12}
-                y2={selectedPanel.y + selectedPanel.height}
-                label={`${Math.round(selectedPanel.realHeight)} mm`}
+                x1={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 18}
+                y1={layoutState.layout.frameBounds.y}
+                x2={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 18}
+                y2={
+                  layoutState.layout.frameBounds.y +
+                  Math.min(archHeight, layoutState.layout.frameBounds.height * 0.46)
+                }
+                label={`${Math.round(archHeight / Math.max(layoutState.layout.scale, 0.001))} mm`}
               />
-            </>
-          ) : null}
-          {!frameIsArch && !frameIsTriangle && !frameIsGable ? (
-            <MountingFrameBackdrop
-              frame={layoutState.layout.frameBounds}
-              thickness={profileThickness}
-              profilePalette={profilePalette}
-            />
-          ) : null}
-          {frameIsArch || frameIsTriangle || frameIsGable ? (
-            <>
-              <Path
-                d={framePath}
-                fill={profilePalette.mid}
-                stroke={colors.textPrimary}
-                strokeWidth={2.4}
+            ) : null}
+            {shutterHeight > 0 && frameNode?.rollerShutter ? (
+              <DimensionLine
+                orientation="vertical"
+                x1={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 32}
+                y1={layoutState.layout.frameBounds.y}
+                x2={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 32}
+                y2={layoutState.layout.frameBounds.y + shutterHeight}
+                label={`Panjur ${frameNode.rollerShutter.height} mm`}
               />
-              <Path
-                d={innerFramePath}
-                fill={colors.surface}
-                stroke={profilePalette.stroke}
-                strokeWidth={2.4}
+            ) : null}
+            {!frameIsArch && !frameIsTriangle && !frameIsGable ? (
+              <MountingFrameBackdrop
+                frame={layoutState.layout.frameBounds}
+                thickness={profileThickness}
+                profilePalette={profilePalette}
               />
-              {frameIsArch ? (
-                <Circle
-                  cx={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width / 2}
-                  cy={layoutState.layout.frameBounds.y}
-                  r={5}
-                  fill={colors.primary}
+            ) : null}
+            {frameIsArch || frameIsTriangle || frameIsGable ? (
+              <>
+                <Path
+                  d={framePath}
+                  fill={profilePalette.mid}
+                  stroke={colors.textPrimary}
+                  strokeWidth={2.4}
                 />
-              ) : null}
-            </>
-          ) : (
-            <>
-              <Rect
+                <Path
+                  d={innerFramePath}
+                  fill={colors.surface}
+                  stroke={profilePalette.stroke}
+                  strokeWidth={2.4}
+                />
+                {frameIsArch ? (
+                  <Circle
+                    cx={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width / 2}
+                    cy={layoutState.layout.frameBounds.y}
+                    r={5}
+                    fill={colors.primary}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Rect
+                  x={layoutState.layout.frameBounds.x}
+                  y={layoutState.layout.frameBounds.y}
+                  width={layoutState.layout.frameBounds.width}
+                  height={layoutState.layout.frameBounds.height}
+                  fill={colors.surface}
+                  stroke={colors.textPrimary}
+                  strokeWidth={2.4}
+                />
+                <Rect
+                  x={layoutState.layout.frameBounds.x + DESIGN_FRAME_INSET}
+                  y={layoutState.layout.frameBounds.y + DESIGN_FRAME_INSET}
+                  width={layoutState.layout.frameBounds.width - DESIGN_FRAME_INSET * 2}
+                  height={layoutState.layout.frameBounds.height - DESIGN_FRAME_INSET * 2}
+                  fill="none"
+                  stroke={colors.border}
+                  strokeWidth={2.4}
+                />
+              </>
+            )}
+            {shutterHeight > 0 ? (
+              <RollerShutterBox
                 x={layoutState.layout.frameBounds.x}
                 y={layoutState.layout.frameBounds.y}
                 width={layoutState.layout.frameBounds.width}
-                height={layoutState.layout.frameBounds.height}
-                fill={colors.surface}
-                stroke={colors.textPrimary}
-                strokeWidth={2.4}
+                height={shutterHeight}
               />
-              <Rect
-                x={layoutState.layout.frameBounds.x + DESIGN_FRAME_INSET}
-                y={layoutState.layout.frameBounds.y + DESIGN_FRAME_INSET}
-                width={layoutState.layout.frameBounds.width - DESIGN_FRAME_INSET * 2}
-                height={layoutState.layout.frameBounds.height - DESIGN_FRAME_INSET * 2}
-                fill="none"
-                stroke={colors.border}
-                strokeWidth={2.4}
+            ) : null}
+            {isSingleTrianglePanel ? (
+              <TriangleFixedPanel
+                frame={layoutState.layout.frameBounds}
+                peakRatio={trianglePeakRatio}
+                thickness={profileThickness}
+                selected={layoutState.layout.panelBounds.some(
+                  (panel) => panel.nodeId === selectedNodeId,
+                )}
+                hasInsectScreen={Boolean(
+                  panelNodeById.get(layoutState.layout.panelBounds[0]?.nodeId ?? '')?.insectScreen,
+                )}
+                profilePalette={profilePalette}
               />
-            </>
-          )}
-          {shutterHeight > 0 ? (
-            <RollerShutterBox
-              x={layoutState.layout.frameBounds.x}
-              y={layoutState.layout.frameBounds.y}
-              width={layoutState.layout.frameBounds.width}
-              height={shutterHeight}
-            />
-          ) : null}
-          {isSingleTrianglePanel ? (
-            <TriangleFixedPanel
-              frame={layoutState.layout.frameBounds}
-              peakRatio={trianglePeakRatio}
-              thickness={profileThickness}
-              selected={layoutState.layout.panelBounds.some((panel) => panel.nodeId === selectedNodeId)}
-              hasInsectScreen={
-                Boolean(panelNodeById.get(layoutState.layout.panelBounds[0]?.nodeId ?? '')?.insectScreen)
-              }
-              profilePalette={profilePalette}
-            />
-          ) : frameIsTriangle ? (
-            <TrianglePanelSet
-              frame={layoutState.layout.frameBounds}
-              peakRatio={trianglePeakRatio}
-              frameThickness={profileThickness}
-              splitThickness={splitThickness}
-              panelBounds={layoutState.layout.panelBounds}
-              splitBounds={layoutState.layout.splitBounds}
-              selectedNodeId={selectedNodeId}
-              panelNodeById={panelNodeById}
-              profilePalette={profilePalette}
-            />
-          ) : (
-            <>
-              {layoutState.layout.panelBounds.map((panel, index) => (
-                <G key={panel.nodeId} clipPath="url(#editorFrameClip)">
-                  <DesignPanel
-                    panel={getDrawablePanelBounds(
-                      panel,
-                      layoutState.layout.frameBounds,
-                      profileThickness,
-                      splitThickness,
-                    )}
-                    index={index}
-                    selected={panel.nodeId === selectedNodeId}
-                    profilePalette={profilePalette}
-                    infillType={
-                      panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel'
-                        ? 'pvc_panel'
-                        : 'glass'
-                    }
-                  />
-                </G>
-              ))}
-              <G clipPath="url(#editorFrameClip)">
-                {layoutState.layout.splitBounds.map((split) => (
-                  <SplitProfile
-                    key={split.nodeId}
-                    split={split}
-                    thickness={splitThickness}
-                    profilePalette={profilePalette}
-                  />
-                ))}
-                {layoutState.layout.panelBounds.map((panel) => (
-                  doorAssemblyPanelIds.has(panel.nodeId) ||
-                  panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel' ? null : (
-                    <OpeningSymbol
-                      key={`${panel.nodeId}-opening`}
-                      bounds={getOpeningSymbolBounds(
-                        getDrawablePanelBounds(panel, layoutState.layout.frameBounds, profileThickness, splitThickness),
+            ) : frameIsTriangle ? (
+              <TrianglePanelSet
+                frame={layoutState.layout.frameBounds}
+                peakRatio={trianglePeakRatio}
+                frameThickness={profileThickness}
+                splitThickness={splitThickness}
+                panelBounds={layoutState.layout.panelBounds}
+                splitBounds={layoutState.layout.splitBounds}
+                selectedNodeId={selectedNodeId}
+                panelNodeById={panelNodeById}
+                profilePalette={profilePalette}
+              />
+            ) : (
+              <>
+                {layoutState.layout.panelBounds.map((panel, index) => (
+                  <G key={panel.nodeId} clipPath="url(#editorFrameClip)">
+                    <DesignPanel
+                      panel={getDrawablePanelBounds(
+                        panel,
+                        layoutState.layout.frameBounds,
+                        profileThickness,
+                        splitThickness,
                       )}
-                      openingType={panel.openingType}
+                      index={index}
+                      selected={panel.nodeId === selectedNodeId}
+                      profilePalette={profilePalette}
+                      infillType={
+                        panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel'
+                          ? 'pvc_panel'
+                          : 'glass'
+                      }
                     />
-                  )
+                  </G>
                 ))}
-                {doorAssemblies.map((assembly) => (
-                  <OpeningSymbol
-                    key={`door-assembly-${assembly.panelIds.join('-')}`}
-                    bounds={getOpeningSymbolBounds(assembly.bounds)}
-                    openingType={assembly.openingType}
-                  />
-                ))}
-              </G>
-            </>
-          )}
-          <FrameProfileOverlay
-            frame={layoutState.layout.frameBounds}
-            framePath={framePath}
-            innerFramePath={innerFramePath}
-            usesPath={frameIsArch || frameIsTriangle || frameIsGable}
-            thickness={profileThickness}
-            profilePalette={profilePalette}
-          />
-          {frameIsArch || frameIsTriangle || frameIsGable ? (
-            <>
-              <Path d={framePath} fill="none" stroke={colors.textPrimary} strokeWidth={2.4} />
-              <Path d={innerFramePath} fill="none" stroke={profilePalette.stroke} strokeWidth={2.2} />
-            </>
-          ) : null}
-        </Svg>
-        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-          {layoutState.layout.panelBounds.map((panel, index) => (
-            <PanelPressTarget
-              key={`${panel.nodeId}-press`}
-              panel={panel}
-              index={index}
-              selected={panel.nodeId === selectedNodeId}
-              onPress={onPanelPress}
+                <G clipPath="url(#editorFrameClip)">
+                  {layoutState.layout.splitBounds.map((split) => (
+                    <SplitProfile
+                      key={split.nodeId}
+                      split={split}
+                      thickness={splitThickness}
+                      profilePalette={profilePalette}
+                    />
+                  ))}
+                  {layoutState.layout.panelBounds.map((panel) =>
+                    doorAssemblyPanelIds.has(panel.nodeId) ||
+                    panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel' ? null : (
+                      <OpeningSymbol
+                        key={`${panel.nodeId}-opening`}
+                        bounds={getOpeningSymbolBounds(
+                          getDrawablePanelBounds(
+                            panel,
+                            layoutState.layout.frameBounds,
+                            profileThickness,
+                            splitThickness,
+                          ),
+                        )}
+                        openingType={panel.openingType}
+                      />
+                    ),
+                  )}
+                  {doorAssemblies.map((assembly) => (
+                    <OpeningSymbol
+                      key={`door-assembly-${assembly.panelIds.join('-')}`}
+                      bounds={getOpeningSymbolBounds(assembly.bounds)}
+                      openingType={assembly.openingType}
+                    />
+                  ))}
+                </G>
+              </>
+            )}
+            <FrameProfileOverlay
+              frame={layoutState.layout.frameBounds}
+              framePath={framePath}
+              innerFramePath={innerFramePath}
+              usesPath={frameIsArch || frameIsTriangle || frameIsGable}
+              thickness={profileThickness}
+              profilePalette={profilePalette}
             />
-          ))}
-        </View>
+            {frameIsArch || frameIsTriangle || frameIsGable ? (
+              <>
+                <Path d={framePath} fill="none" stroke={colors.textPrimary} strokeWidth={2.4} />
+                <Path
+                  d={innerFramePath}
+                  fill="none"
+                  stroke={profilePalette.stroke}
+                  strokeWidth={2.2}
+                />
+              </>
+            ) : null}
+            <DimensionLine
+              orientation="horizontal"
+              x1={layoutState.layout.frameBounds.x}
+              y1={Math.min(
+                layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height + 12,
+                canvasSize.height - 14,
+              )}
+              x2={layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width}
+              y2={Math.min(
+                layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height + 12,
+                canvasSize.height - 14,
+              )}
+              label={`${design.width} mm`}
+            />
+            <DimensionLine
+              orientation="vertical"
+              x1={layoutState.layout.frameBounds.x - 12}
+              y1={layoutState.layout.frameBounds.y}
+              x2={layoutState.layout.frameBounds.x - 12}
+              y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+              label={`${design.height} mm`}
+            />
+            {selectedPanel ? (
+              <>
+                <DimensionLine
+                  orientation="horizontal"
+                  x1={selectedPanel.x}
+                  y1={Math.min(selectedPanel.y + selectedPanel.height + 12, canvasSize.height - 14)}
+                  x2={selectedPanel.x + selectedPanel.width}
+                  y2={Math.min(selectedPanel.y + selectedPanel.height + 12, canvasSize.height - 14)}
+                  label={`${Math.round(selectedPanel.realWidth)} mm`}
+                />
+                <DimensionLine
+                  orientation="vertical"
+                  x1={selectedPanel.x - 12}
+                  y1={selectedPanel.y}
+                  x2={selectedPanel.x - 12}
+                  y2={selectedPanel.y + selectedPanel.height}
+                  label={`${Math.round(selectedPanel.realHeight)} mm`}
+                />
+              </>
+            ) : null}
+          </Svg>
+          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+            {layoutState.layout.panelBounds.map((panel, index) => (
+              <PanelPressTarget
+                key={`${panel.nodeId}-press`}
+                panel={panel}
+                index={index}
+                selected={panel.nodeId === selectedNodeId}
+                onPress={onPanelPress}
+              />
+            ))}
+          </View>
         </>
       ) : null}
     </View>
   );
 });
 
-function getReferenceWindowPanels(design: DesignProject): { leftPanelId: string; rightPanelId: string } | null {
+function getReferenceWindowPanels(
+  design: DesignProject,
+): { leftPanelId: string; rightPanelId: string } | null {
   const rootChild = design.rootNode.type === 'frame' ? design.rootNode.child : design.rootNode;
 
   if (design.width !== 1400 || design.height !== 1400 || rootChild.type !== 'split') {
@@ -585,7 +688,9 @@ function getDoorOpeningAssemblies({
       const panels = panelIds
         .map((panelId) => panelBoundsById.get(panelId))
         .filter((panel): panel is PanelBounds => Boolean(panel));
-      const openingType = panels.find((panel) => isDoorAssemblyOpening(panel.openingType))?.openingType;
+      const openingType = panels.find((panel) =>
+        isDoorAssemblyOpening(panel.openingType),
+      )?.openingType;
 
       if (panels.length < 2 || !openingType) {
         return null;
@@ -613,7 +718,10 @@ function collectDoorAssemblyPanelIds(node: DesignNode): string[][] {
     return collectDoorAssemblyPanelIds(node.child);
   }
 
-  const childGroups = [...collectDoorAssemblyPanelIds(node.first), ...collectDoorAssemblyPanelIds(node.second)];
+  const childGroups = [
+    ...collectDoorAssemblyPanelIds(node.first),
+    ...collectDoorAssemblyPanelIds(node.second),
+  ];
   if (node.direction !== 'horizontal') {
     return childGroups;
   }
@@ -621,7 +729,10 @@ function collectDoorAssemblyPanelIds(node: DesignNode): string[][] {
   const panels = collectPanels(node);
   const isDoorAssembly =
     panels.length > 1 &&
-    panels.some((panel) => isDoorAssemblyOpening(panel.openingType) || panel.glass?.glassTypeId === 'pvc-panel');
+    panels.some(
+      (panel) =>
+        isDoorAssemblyOpening(panel.openingType) || panel.glass?.glassTypeId === 'pvc-panel',
+    );
 
   return isDoorAssembly ? [...childGroups, panels.map((panel) => panel.id)] : childGroups;
 }
@@ -784,21 +895,42 @@ function TriangleFixedPanel({
   return (
     <G>
       <Path
-        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, firstInset)}
+        d={getInsetTriangleFramePath(
+          frame.x,
+          frame.y,
+          frame.width,
+          frame.height,
+          peakRatio,
+          firstInset,
+        )}
         fill="none"
         stroke={profilePalette.mid}
         strokeWidth={Math.max(4, thickness * 0.35)}
         strokeLinejoin="round"
       />
       <Path
-        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, beadInset)}
+        d={getInsetTriangleFramePath(
+          frame.x,
+          frame.y,
+          frame.width,
+          frame.height,
+          peakRatio,
+          beadInset,
+        )}
         fill="none"
         stroke={profilePalette.highlight}
         strokeWidth={2}
         strokeLinejoin="round"
       />
       <Path
-        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, gasketInset)}
+        d={getInsetTriangleFramePath(
+          frame.x,
+          frame.y,
+          frame.width,
+          frame.height,
+          peakRatio,
+          gasketInset,
+        )}
         fill="none"
         stroke={profilePalette.gasket}
         strokeWidth={1.8}
@@ -812,7 +944,14 @@ function TriangleFixedPanel({
         strokeLinejoin="round"
       />
       <Path
-        d={getInsetTriangleFramePath(frame.x, frame.y, frame.width, frame.height, peakRatio, glassInset + 7)}
+        d={getInsetTriangleFramePath(
+          frame.x,
+          frame.y,
+          frame.width,
+          frame.height,
+          peakRatio,
+          glassInset + 7,
+        )}
         fill="none"
         stroke={profilePalette.profileLine}
         strokeOpacity={0.34}
@@ -820,11 +959,7 @@ function TriangleFixedPanel({
         strokeLinejoin="round"
       />
       {hasInsectScreen ? (
-        <TriangleInsectScreenOverlay
-          frame={frame}
-          peakRatio={peakRatio}
-          inset={glassInset + 12}
-        />
+        <TriangleInsectScreenOverlay frame={frame} peakRatio={peakRatio} inset={glassInset + 12} />
       ) : null}
       <Line
         x1={glassBounds.x + glassBounds.width * 0.18}
@@ -846,8 +981,18 @@ function TriangleFixedPanel({
       />
       {selected ? (
         <>
-          <Circle cx={frame.x + frame.width * peakRatio} cy={frame.y + firstInset} r={3} fill={colors.primary} />
-          <Circle cx={frame.x + firstInset} cy={frame.y + frame.height - firstInset} r={3} fill={colors.primary} />
+          <Circle
+            cx={frame.x + frame.width * peakRatio}
+            cy={frame.y + firstInset}
+            r={3}
+            fill={colors.primary}
+          />
+          <Circle
+            cx={frame.x + firstInset}
+            cy={frame.y + frame.height - firstInset}
+            r={3}
+            fill={colors.primary}
+          />
           <Circle
             cx={frame.x + frame.width - firstInset}
             cy={frame.y + frame.height - firstInset}
@@ -888,10 +1033,42 @@ function TriangleInsectScreenOverlay({
         strokeWidth={1.5}
         strokeLinejoin="round"
       />
-      <Line x1={meshA} y1={bottom - 4} x2={peakX} y2={top + 4} stroke={colors.primary} strokeOpacity={0.28} strokeWidth={1} />
-      <Line x1={meshB} y1={bottom - 4} x2={peakX} y2={top + 4} stroke={colors.primary} strokeOpacity={0.28} strokeWidth={1} />
-      <Line x1={left + 4} y1={bottom - height * 0.32} x2={left + width - 4} y2={bottom - height * 0.32} stroke={colors.primary} strokeOpacity={0.22} strokeWidth={1} />
-      <Line x1={left + 4} y1={bottom - height * 0.58} x2={left + width - 4} y2={bottom - height * 0.58} stroke={colors.primary} strokeOpacity={0.18} strokeWidth={1} />
+      <Line
+        x1={meshA}
+        y1={bottom - 4}
+        x2={peakX}
+        y2={top + 4}
+        stroke={colors.primary}
+        strokeOpacity={0.28}
+        strokeWidth={1}
+      />
+      <Line
+        x1={meshB}
+        y1={bottom - 4}
+        x2={peakX}
+        y2={top + 4}
+        stroke={colors.primary}
+        strokeOpacity={0.28}
+        strokeWidth={1}
+      />
+      <Line
+        x1={left + 4}
+        y1={bottom - height * 0.32}
+        x2={left + width - 4}
+        y2={bottom - height * 0.32}
+        stroke={colors.primary}
+        strokeOpacity={0.22}
+        strokeWidth={1}
+      />
+      <Line
+        x1={left + 4}
+        y1={bottom - height * 0.58}
+        x2={left + width - 4}
+        y2={bottom - height * 0.58}
+        stroke={colors.primary}
+        strokeOpacity={0.18}
+        strokeWidth={1}
+      />
     </G>
   );
 }
@@ -919,7 +1096,10 @@ function TrianglePanelSet({
   panelBounds: PanelBounds[];
   splitBounds: SplitBounds[];
   selectedNodeId: string | null;
-  panelNodeById: Map<string, { glass: { glassTypeId: string } | null; insectScreen?: string | null }>;
+  panelNodeById: Map<
+    string,
+    { glass: { glassTypeId: string } | null; insectScreen?: string | null }
+  >;
   profilePalette: ProfilePalette;
 }) {
   const innerTriangle = getTrianglePoints(
@@ -959,9 +1139,27 @@ function TrianglePanelSet({
               strokeOpacity={0.34}
               strokeWidth={0.9}
             />
-            {isPvcPanel ? <TrianglePvcPanelLines bounds={polygonBounds} /> : <TriangleGlassShine bounds={polygonBounds} />}
-            {panelNode?.insectScreen ? <Polygon points={toPointsAttribute(polygon)} fill="none" stroke={colors.primary} strokeDasharray="5 4" strokeWidth={1.5} /> : null}
-            {isPvcPanel ? null : <TriangleOpeningSymbol panel={panel} bounds={polygonBounds} openingType={panel.openingType} />}
+            {isPvcPanel ? (
+              <TrianglePvcPanelLines bounds={polygonBounds} />
+            ) : (
+              <TriangleGlassShine bounds={polygonBounds} />
+            )}
+            {panelNode?.insectScreen ? (
+              <Polygon
+                points={toPointsAttribute(polygon)}
+                fill="none"
+                stroke={colors.primary}
+                strokeDasharray="5 4"
+                strokeWidth={1.5}
+              />
+            ) : null}
+            {isPvcPanel ? null : (
+              <TriangleOpeningSymbol
+                panel={panel}
+                bounds={polygonBounds}
+                openingType={panel.openingType}
+              />
+            )}
             {selected ? <TriangleSelectionDots points={polygon} /> : null}
             <SvgText
               x={polygonBounds.x + 8}
@@ -1032,7 +1230,12 @@ function TriangleOpeningSymbol({
   if (openingType === 'tilt' || openingType === 'tilt-top') {
     return (
       <>
-        <Path d={`M ${x1} ${y2} L ${midX} ${y1} L ${x2} ${y2}`} stroke={stroke} strokeWidth={1.6} fill="none" />
+        <Path
+          d={`M ${x1} ${y2} L ${midX} ${y1} L ${x2} ${y2}`}
+          stroke={stroke}
+          strokeWidth={1.6}
+          fill="none"
+        />
         <TriangleHandle x={midX} y={y2 - 7} vertical={false} />
       </>
     );
@@ -1041,7 +1244,12 @@ function TriangleOpeningSymbol({
   if (openingType === 'tilt-bottom') {
     return (
       <>
-        <Path d={`M ${x1} ${y1} L ${midX} ${y2} L ${x2} ${y1}`} stroke={stroke} strokeWidth={1.6} fill="none" />
+        <Path
+          d={`M ${x1} ${y1} L ${midX} ${y2} L ${x2} ${y1}`}
+          stroke={stroke}
+          strokeWidth={1.6}
+          fill="none"
+        />
         <TriangleHandle x={midX} y={y1 + 7} vertical={false} />
       </>
     );
@@ -1053,7 +1261,12 @@ function TriangleOpeningSymbol({
     return (
       <>
         <TriangleOpeningSymbol panel={panel} bounds={bounds} openingType={sideOpening} />
-        <Path d={`M ${x1} ${y2} L ${midX} ${y1} L ${x2} ${y2}`} stroke={stroke} strokeWidth={1.35} fill="none" />
+        <Path
+          d={`M ${x1} ${y2} L ${midX} ${y1} L ${x2} ${y2}`}
+          stroke={stroke}
+          strokeWidth={1.35}
+          fill="none"
+        />
       </>
     );
   }
@@ -1063,9 +1276,27 @@ function TriangleOpeningSymbol({
 
 function TriangleHandle({ x, y, vertical }: { x: number; y: number; vertical: boolean }) {
   return vertical ? (
-    <Rect x={x - 2.5} y={y - 12} width={5} height={24} rx={2.5} fill="#B6BBB8" stroke={colors.surface} strokeWidth={1} />
+    <Rect
+      x={x - 2.5}
+      y={y - 12}
+      width={5}
+      height={24}
+      rx={2.5}
+      fill="#B6BBB8"
+      stroke={colors.surface}
+      strokeWidth={1}
+    />
   ) : (
-    <Rect x={x - 12} y={y - 2.5} width={24} height={5} rx={2.5} fill="#B6BBB8" stroke={colors.surface} strokeWidth={1} />
+    <Rect
+      x={x - 12}
+      y={y - 2.5}
+      width={24}
+      height={5}
+      rx={2.5}
+      fill="#B6BBB8"
+      stroke={colors.surface}
+      strokeWidth={1}
+    />
   );
 }
 
@@ -1073,7 +1304,13 @@ function TriangleSelectionDots({ points }: { points: Point[] }) {
   return (
     <>
       {points.map((point, index) => (
-        <Circle key={`triangle-selection-${index}-${point.x}-${point.y}`} cx={point.x} cy={point.y} r={3} fill={colors.primary} />
+        <Circle
+          key={`triangle-selection-${index}-${point.x}-${point.y}`}
+          cx={point.x}
+          cy={point.y}
+          r={3}
+          fill={colors.primary}
+        />
       ))}
     </>
   );
@@ -1107,13 +1344,33 @@ function TriangleGlassShine({ bounds }: { bounds: LayoutBounds }) {
 function TrianglePvcPanelLines({ bounds }: { bounds: LayoutBounds }) {
   return (
     <>
-      <Line x1={bounds.x + 5} y1={bounds.y + bounds.height * 0.42} x2={bounds.x + bounds.width - 5} y2={bounds.y + bounds.height * 0.42} stroke="#C8D0CC" strokeWidth={1.1} />
-      <Line x1={bounds.x + 5} y1={bounds.y + bounds.height * 0.68} x2={bounds.x + bounds.width - 5} y2={bounds.y + bounds.height * 0.68} stroke="#C8D0CC" strokeWidth={1.1} />
+      <Line
+        x1={bounds.x + 5}
+        y1={bounds.y + bounds.height * 0.42}
+        x2={bounds.x + bounds.width - 5}
+        y2={bounds.y + bounds.height * 0.42}
+        stroke="#C8D0CC"
+        strokeWidth={1.1}
+      />
+      <Line
+        x1={bounds.x + 5}
+        y1={bounds.y + bounds.height * 0.68}
+        x2={bounds.x + bounds.width - 5}
+        y2={bounds.y + bounds.height * 0.68}
+        stroke="#C8D0CC"
+        strokeWidth={1.1}
+      />
     </>
   );
 }
 
-function getTrianglePoints(x: number, y: number, width: number, height: number, peakRatio: number): Point[] {
+function getTrianglePoints(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+): Point[] {
   const safePeakRatio = Math.min(0.8, Math.max(0.2, peakRatio));
 
   return [
@@ -1288,7 +1545,10 @@ function RollerShutterBox({
   height: number;
 }) {
   const lineCount = Math.max(3, Math.floor(height / 9));
-  const lines = Array.from({ length: lineCount }, (_, index) => y + ((index + 1) * height) / (lineCount + 1));
+  const lines = Array.from(
+    { length: lineCount },
+    (_, index) => y + ((index + 1) * height) / (lineCount + 1),
+  );
 
   return (
     <G>
@@ -1449,7 +1709,9 @@ function getInsetTrianglePoints(
     offsetLineTowardPoint(point, outer[(index + 1) % outer.length]!, centroid, inset),
   );
 
-  return lines.map((line, index) => intersectLines(line, lines[(index + lines.length - 1) % lines.length]!));
+  return lines.map((line, index) =>
+    intersectLines(line, lines[(index + lines.length - 1) % lines.length]!),
+  );
 }
 
 type OffsetLine = {
@@ -1458,7 +1720,12 @@ type OffsetLine = {
   c: number;
 };
 
-function offsetLineTowardPoint(start: Point, end: Point, target: Point, distance: number): OffsetLine {
+function offsetLineTowardPoint(
+  start: Point,
+  end: Point,
+  target: Point,
+  distance: number,
+): OffsetLine {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
@@ -1494,7 +1761,10 @@ function polygonToPath(points: Point[]): string {
     .join(' ');
 }
 
-function getPanelDrawingInsets(panel: PanelBounds, hasSash: boolean): { profileInset: number; glassInset: number } {
+function getPanelDrawingInsets(
+  panel: PanelBounds,
+  hasSash: boolean,
+): { profileInset: number; glassInset: number } {
   const shortestSide = Math.max(1, Math.min(panel.width, panel.height));
   const maxGlassInset = Math.max(4, Math.min(18, panel.width * 0.27, panel.height * 0.27));
   const wantedProfileInset = hasSash
@@ -1682,7 +1952,10 @@ function InsectScreenOverlay({ panel, inset }: { panel: PanelBounds; inset: numb
   const width = Math.max(0, panel.width - (inset + 2) * 2);
   const height = Math.max(0, panel.height - (inset + 2) * 2);
   const meshCount = Math.max(2, Math.min(7, Math.floor(width / 14)));
-  const meshLines = Array.from({ length: meshCount }, (_, index) => x + ((index + 1) * width) / (meshCount + 1));
+  const meshLines = Array.from(
+    { length: meshCount },
+    (_, index) => x + ((index + 1) * width) / (meshCount + 1),
+  );
   const arrowY = y + height / 2;
   const arrowX = x + width / 2;
 
@@ -1836,15 +2109,48 @@ function DimensionLine({
   const midX = (x1 + x2) / 2;
   const midY = (y1 + y2) / 2;
   const tick = 4;
+  const labelWidth = Math.max(50, label.length * 6.3);
+  const labelHeight = 18;
+  const verticalLabelX = Math.max(x1, labelWidth / 2 + 4);
 
   if (orientation === 'horizontal') {
     return (
       <>
         <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.textSecondary} strokeWidth={1} />
-        <Line x1={x1} y1={y1 - tick} x2={x1} y2={y1 + tick} stroke={colors.textSecondary} strokeWidth={1} />
-        <Line x1={x2} y1={y2 - tick} x2={x2} y2={y2 + tick} stroke={colors.textSecondary} strokeWidth={1} />
-        <Rect x={midX - 22} y={y1 - 8} width={44} height={16} rx={4} fill={colors.surface} />
-        <SvgText x={midX} y={y1 + 4} fontSize={10} textAnchor="middle" fill={colors.textSecondary}>
+        <Line
+          x1={x1}
+          y1={y1 - tick}
+          x2={x1}
+          y2={y1 + tick}
+          stroke={colors.textSecondary}
+          strokeWidth={1}
+        />
+        <Line
+          x1={x2}
+          y1={y2 - tick}
+          x2={x2}
+          y2={y2 + tick}
+          stroke={colors.textSecondary}
+          strokeWidth={1}
+        />
+        <Rect
+          x={midX - labelWidth / 2}
+          y={y1 - labelHeight / 2}
+          width={labelWidth}
+          height={labelHeight}
+          rx={4}
+          fill="#FFFFFF"
+          stroke="#D5E1DC"
+          strokeWidth={0.8}
+        />
+        <SvgText
+          x={midX}
+          y={y1 + 4}
+          fontSize={10.5}
+          fontWeight="700"
+          textAnchor="middle"
+          fill="#24352F"
+        >
           {label}
         </SvgText>
       </>
@@ -1854,10 +2160,40 @@ function DimensionLine({
   return (
     <>
       <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.textSecondary} strokeWidth={1} />
-      <Line x1={x1 - tick} y1={y1} x2={x1 + tick} y2={y1} stroke={colors.textSecondary} strokeWidth={1} />
-      <Line x1={x2 - tick} y1={y2} x2={x2 + tick} y2={y2} stroke={colors.textSecondary} strokeWidth={1} />
-      <Rect x={x1 - 22} y={midY - 8} width={44} height={16} rx={4} fill={colors.surface} />
-      <SvgText x={x1} y={midY + 4} fontSize={10} textAnchor="middle" fill={colors.textSecondary}>
+      <Line
+        x1={x1 - tick}
+        y1={y1}
+        x2={x1 + tick}
+        y2={y1}
+        stroke={colors.textSecondary}
+        strokeWidth={1}
+      />
+      <Line
+        x1={x2 - tick}
+        y1={y2}
+        x2={x2 + tick}
+        y2={y2}
+        stroke={colors.textSecondary}
+        strokeWidth={1}
+      />
+      <Rect
+        x={verticalLabelX - labelWidth / 2}
+        y={midY - labelHeight / 2}
+        width={labelWidth}
+        height={labelHeight}
+        rx={4}
+        fill="#FFFFFF"
+        stroke="#D5E1DC"
+        strokeWidth={0.8}
+      />
+      <SvgText
+        x={verticalLabelX}
+        y={midY + 4}
+        fontSize={10.5}
+        fontWeight="700"
+        textAnchor="middle"
+        fill="#24352F"
+      >
         {label}
       </SvgText>
     </>
@@ -1882,10 +2218,34 @@ function FrameProfileOverlay({
   if (usesPath) {
     return (
       <>
-        <Path d={framePath} fill="none" stroke={profilePalette.outer} strokeWidth={thickness} strokeLinejoin="round" />
-        <Path d={framePath} fill="none" stroke={profilePalette.mid} strokeWidth={Math.max(1, thickness * 0.62)} strokeLinejoin="round" />
-        <Path d={framePath} fill="none" stroke={profilePalette.stroke} strokeWidth={2.6} strokeLinejoin="round" />
-        <Path d={innerFramePath} fill="none" stroke={profilePalette.highlight} strokeWidth={2} strokeLinejoin="round" />
+        <Path
+          d={framePath}
+          fill="none"
+          stroke={profilePalette.outer}
+          strokeWidth={thickness}
+          strokeLinejoin="round"
+        />
+        <Path
+          d={framePath}
+          fill="none"
+          stroke={profilePalette.mid}
+          strokeWidth={Math.max(1, thickness * 0.62)}
+          strokeLinejoin="round"
+        />
+        <Path
+          d={framePath}
+          fill="none"
+          stroke={profilePalette.stroke}
+          strokeWidth={2.6}
+          strokeLinejoin="round"
+        />
+        <Path
+          d={innerFramePath}
+          fill="none"
+          stroke={profilePalette.highlight}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
       </>
     );
   }
@@ -1972,9 +2332,30 @@ function SplitProfile({
           stroke={profilePalette.stroke}
           strokeWidth={1.2}
         />
-        <Line x1={x + 3} y1={y + 4} x2={x + 3} y2={split.dividerY2 - 4} stroke={profilePalette.highlight} strokeWidth={1.1} />
-        <Line x1={x + thickness - 3} y1={y + 4} x2={x + thickness - 3} y2={split.dividerY2 - 4} stroke={profilePalette.shadow} strokeWidth={1.1} />
-        <Line x1={split.dividerX1} y1={y + 5} x2={split.dividerX1} y2={split.dividerY2 - 5} stroke={profilePalette.profileLine} strokeWidth={0.8} />
+        <Line
+          x1={x + 3}
+          y1={y + 4}
+          x2={x + 3}
+          y2={split.dividerY2 - 4}
+          stroke={profilePalette.highlight}
+          strokeWidth={1.1}
+        />
+        <Line
+          x1={x + thickness - 3}
+          y1={y + 4}
+          x2={x + thickness - 3}
+          y2={split.dividerY2 - 4}
+          stroke={profilePalette.shadow}
+          strokeWidth={1.1}
+        />
+        <Line
+          x1={split.dividerX1}
+          y1={y + 5}
+          x2={split.dividerX1}
+          y2={split.dividerY2 - 5}
+          stroke={profilePalette.profileLine}
+          strokeWidth={0.8}
+        />
       </G>
     );
   }
@@ -1993,9 +2374,30 @@ function SplitProfile({
         stroke={profilePalette.stroke}
         strokeWidth={1.2}
       />
-      <Line x1={x + 4} y1={y + 3} x2={split.dividerX2 - 4} y2={y + 3} stroke={profilePalette.highlight} strokeWidth={1.1} />
-      <Line x1={x + 4} y1={y + thickness - 3} x2={split.dividerX2 - 4} y2={y + thickness - 3} stroke={profilePalette.shadow} strokeWidth={1.1} />
-      <Line x1={x + 5} y1={split.dividerY1} x2={split.dividerX2 - 5} y2={split.dividerY1} stroke={profilePalette.profileLine} strokeWidth={0.8} />
+      <Line
+        x1={x + 4}
+        y1={y + 3}
+        x2={split.dividerX2 - 4}
+        y2={y + 3}
+        stroke={profilePalette.highlight}
+        strokeWidth={1.1}
+      />
+      <Line
+        x1={x + 4}
+        y1={y + thickness - 3}
+        x2={split.dividerX2 - 4}
+        y2={y + thickness - 3}
+        stroke={profilePalette.shadow}
+        strokeWidth={1.1}
+      />
+      <Line
+        x1={x + 5}
+        y1={split.dividerY1}
+        x2={split.dividerX2 - 5}
+        y2={split.dividerY1}
+        stroke={profilePalette.profileLine}
+        strokeWidth={0.8}
+      />
     </G>
   );
 }
@@ -2035,12 +2437,12 @@ function PanelPressTarget({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#ECEFED',
-    borderColor: colors.border,
-    borderRadius: radius.md,
+    backgroundColor: '#F6FAF8',
+    borderColor: '#CBDDD5',
+    borderRadius: radius.sm,
     borderWidth: 1,
     flex: 1,
-    minHeight: 280,
+    minHeight: 0,
     overflow: 'hidden',
   },
   errorState: {

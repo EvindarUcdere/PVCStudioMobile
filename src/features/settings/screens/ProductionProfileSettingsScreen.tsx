@@ -149,6 +149,7 @@ export function ProductionProfileSettingsScreen() {
   const [showExpertFields, setShowExpertFields] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSeedingDemo, setIsSeedingDemo] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
@@ -737,6 +738,40 @@ export function ProductionProfileSettingsScreen() {
     );
   }
 
+  async function seedDemoProductionProfiles() {
+    if (isSeedingDemo) {
+      return;
+    }
+
+    setIsSeedingDemo(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await ensureFirebaseUser();
+      const demoProfiles = createDemoProductionProfiles(companyId);
+
+      for (const profile of demoProfiles) {
+        const saved = await saveProductionProfileSystemToCloud(profile);
+        if (!saved) {
+          throw new Error('DEMO_PROFILE_SAVE_FAILED');
+        }
+      }
+
+      const nextProfiles = await listProductionProfileSystemsFromCloud(companyId);
+      const demoCase = nextProfiles.find((profile) => profile.id === 'demo-case-70') ?? demoProfiles[0] ?? null;
+      setProfiles(nextProfiles);
+      setSelectedProfile(demoCase);
+      setValues(demoCase ? toProductionProfileFormValues(demoCase) : emptyProductionProfileFormValues);
+      setIsDirty(false);
+      setMessage('Demo uretim profil verisi yuklendi. Tasarimda "Demo 70 Kasa Sistemi" profilini secip PDF alabilirsiniz.');
+    } catch (demoError) {
+      logger.error('Demo production profile seed failed', demoError);
+      setError('Demo profil verisi yuklenemedi. Firma/lisans ve internet baglantisini kontrol edin.');
+    } finally {
+      setIsSeedingDemo(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <AppScreen centered>
@@ -754,6 +789,13 @@ export function ProductionProfileSettingsScreen() {
             selectedId={selectedProfile?.id ?? null}
             onCreate={startNewProfile}
             onSelect={selectProfile}
+          />
+          <AppButton
+            label="Demo Uretim Verisi Yukle"
+            variant="secondary"
+            loading={isSeedingDemo}
+            disabled={isSeedingDemo || isSaving}
+            onPress={() => void seedDemoProductionProfiles()}
           />
           {profiles.length === 0 ? <EmptyProfileState onCreate={startNewProfile} /> : null}
           {message ? <Text style={styles.success}>{message}</Text> : null}
@@ -1668,9 +1710,11 @@ function MobileProfileEditor({
   }
 
   function openNewCutRule() {
+    const resultProfileType = getDefaultCutRuleProfileType(values.profileType);
     setEditingCutRule(createDraftCutRule({
       companyId: selectedProfile?.companyId ?? 'draft-company',
       productionProfileSystemId: selectedProfile?.id ?? 'draft-profile',
+      resultProfileType,
     }));
     setCutRuleModalVisible(true);
   }
@@ -1681,7 +1725,7 @@ function MobileProfileEditor({
   }
 
   function saveCutRuleFromModal(rule: CompanyProductionRule) {
-    onSaveCutRule(rule);
+    onSaveCutRule(normalizeCutRuleForProductionEngine(rule));
     closeCutRuleModal();
   }
 
@@ -3072,24 +3116,320 @@ function AccessoryRuleEditorModal({
   );
 }
 
-function createDraftCutRule(input: { companyId: string; productionProfileSystemId: string }): CompanyProductionRule {
+function createDraftCutRule(input: {
+  companyId: string;
+  productionProfileSystemId: string;
+  resultProfileType?: ProductionProfileType | undefined;
+}): CompanyProductionRule {
   const now = new Date().toISOString();
+  const resultProfileType = input.resultProfileType ?? 'SASH';
   return {
     id: `draft-rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     companyId: input.companyId,
     productionProfileSystemId: input.productionProfileSystemId,
     ruleType: 'CUT',
-    resultProfileType: 'SASH',
+    resultProfileType,
     resultProfileId: null,
     sourceProfileId: null,
     targetProfileId: null,
-    referenceContext: 'OUTER_DIMENSION',
+    referenceContext: getDefaultCutRuleReferenceContext(resultProfileType),
     operation: 'SUBTRACT',
     valueMm: 0,
     sourceType: 'MANUAL',
     verificationStatus: 'DRAFT',
     status: 'ACTIVE',
     note: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function getDefaultCutRuleProfileType(profileType: ProductionProfileType): ProductionProfileType {
+  if (profileType === 'CASE' || profileType === 'SASH' || profileType === 'DOOR_SASH' || profileType === 'MULLION') {
+    return profileType;
+  }
+
+  return 'SASH';
+}
+
+function normalizeCutRuleForProductionEngine(rule: CompanyProductionRule): CompanyProductionRule {
+  const resultProfileType = rule.resultProfileType ?? 'SASH';
+  return {
+    ...rule,
+    ruleType: 'CUT',
+    resultProfileType,
+    resultProfileId: null,
+    referenceContext: getDefaultCutRuleReferenceContext(resultProfileType),
+    status: rule.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+  };
+}
+
+function getDefaultCutRuleReferenceContext(profileType: ProductionProfileType): CutReferenceContext {
+  const references: Partial<Record<ProductionProfileType, CutReferenceContext>> = {
+    CASE: 'OUTER_DIMENSION',
+    SASH: 'SASH',
+    DOOR_SASH: 'DOOR_SASH',
+    MULLION: 'MULLION',
+  };
+
+  return references[profileType] ?? 'OUTER_DIMENSION';
+}
+
+function createDemoProductionProfiles(companyId: string): ProductionProfileSystem[] {
+  const now = new Date().toISOString();
+  const ids = {
+    case: 'demo-case-70',
+    sash: 'demo-sash-70',
+    doorSash: 'demo-door-sash-70',
+    mullion: 'demo-mullion-70',
+    glazingBead: 'demo-glazing-bead-24',
+    reinforcement: 'demo-reinforcement-40',
+  };
+  const caseProfile = demoProfile({
+    id: ids.case,
+    companyId,
+    now,
+    stockCode: 'DEMO-KASA-70',
+    displayName: 'Demo 70 Kasa Sistemi',
+    profileType: 'CASE',
+    compatibilities: [
+      demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.sash, compatibilityType: 'SASH' }),
+      demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.doorSash, compatibilityType: 'DOOR_SASH' }),
+      demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.mullion, compatibilityType: 'MULLION' }),
+      demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.glazingBead, compatibilityType: 'GLAZING_BEAD' }),
+      demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.reinforcement, compatibilityType: 'REINFORCEMENT' }),
+    ],
+    rules: [
+      demoCutRule({ companyId, now, productionProfileSystemId: ids.case, resultProfileType: 'CASE', referenceContext: 'OUTER_DIMENSION', valueMm: 60 }),
+      demoCutRule({ companyId, now, productionProfileSystemId: ids.case, resultProfileType: 'SASH', referenceContext: 'SASH', valueMm: 120 }),
+      demoCutRule({ companyId, now, productionProfileSystemId: ids.case, resultProfileType: 'DOOR_SASH', referenceContext: 'DOOR_SASH', valueMm: 140 }),
+      demoCutRule({ companyId, now, productionProfileSystemId: ids.case, resultProfileType: 'MULLION', referenceContext: 'MULLION', valueMm: 80 }),
+      demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'FIXED_GLAZING_OPENING', valueMm: 100 }),
+      demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'SASH_INNER_OPENING', valueMm: 150 }),
+      demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR_GLAZING_OPENING', valueMm: 170 }),
+      demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'MULLION_OPENING', valueMm: 120 }),
+    ],
+  });
+
+  return [
+    caseProfile,
+    demoProfile({ id: ids.sash, companyId, now, stockCode: 'DEMO-KANAT-70', displayName: 'Demo 70 Kanat', profileType: 'SASH' }),
+    demoProfile({ id: ids.doorSash, companyId, now, stockCode: 'DEMO-KAPI-KANAT-70', displayName: 'Demo 70 Kapi Kanadi', profileType: 'DOOR_SASH' }),
+    demoProfile({ id: ids.mullion, companyId, now, stockCode: 'DEMO-ORTA-70', displayName: 'Demo 70 Orta Kayit', profileType: 'MULLION' }),
+    demoProfile({ id: ids.glazingBead, companyId, now, stockCode: 'DEMO-CITA-24', displayName: 'Demo 24 Cam Citasi', profileType: 'GLAZING_BEAD' }),
+    demoProfile({ id: ids.reinforcement, companyId, now, stockCode: 'DEMO-SAC-40', displayName: 'Demo Destek Saci', profileType: 'REINFORCEMENT', materialType: 'STEEL' }),
+  ];
+}
+
+function demoProfile({
+  id,
+  companyId,
+  now,
+  stockCode,
+  displayName,
+  profileType,
+  materialType = 'PVC',
+  compatibilities = [],
+  rules = [],
+}: {
+  id: string;
+  companyId: string;
+  now: string;
+  stockCode: string;
+  displayName: string;
+  profileType: ProductionProfileType;
+  materialType?: ProductionProfileSystem['materialType'];
+  compatibilities?: CompanyProfileCompatibility[] | undefined;
+  rules?: CompanyProductionRule[] | undefined;
+}): ProductionProfileSystem {
+  return {
+    id,
+    companyId,
+    catalogProfileId: id,
+    stockCode,
+    manufacturerCode: null,
+    displayName,
+    brand: 'Demo Marka',
+    seriesName: 'Demo 70',
+    version: '1.0.0',
+    profileType,
+    materialType,
+    color: 'white',
+    status: 'VERIFIED',
+    verificationStatus: 'measured',
+    sourceReferences: [{ manufacturer: 'Demo', catalogName: 'Atolye test verisi', note: 'Gercek katalog verisi degildir.' }],
+    profileCatalog: [],
+    frameProfileCode: stockCode,
+    sectionImageUrl: null,
+    technicalSourceType: 'MANUAL',
+    technicalSourceUrl: null,
+    technicalSourcePage: null,
+    technicalSourceNote: 'Demo/test uretim verisi',
+    productionOverrides: {
+      weldingAllowanceMethod: 'ADD_TO_CUT',
+      weldingAllowanceMm: 4,
+      weldingAllowanceScope: 'PER_PIECE_TOTAL',
+      sawKerfMm: 3,
+      kerfStrategy: 'PER_PIECE_CUT',
+      stockLengthMm: 6000,
+      trimmingAllowanceMm: 0,
+      horizontalCutAngleDeg: 45,
+      verticalCutAngleDeg: 45,
+    },
+    companyProductionRules: rules,
+    companyCompatibilities: compatibilities,
+    weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
+    technicalValues: demoTechnicalValues(now),
+    cuttingRules: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function demoTechnicalValues(now: string): ProfileSystemTechnicalValues {
+  return {
+    stockLengthMm: demoTechnicalValue(6000, 'MM', now),
+    horizontalFrameAdjustmentMm: demoTechnicalValue(0, 'MM', now),
+    verticalFrameAdjustmentMm: demoTechnicalValue(0, 'MM', now),
+    horizontalCutAngleDeg: demoTechnicalValue(45, 'DEGREE', now),
+    verticalCutAngleDeg: demoTechnicalValue(45, 'DEGREE', now),
+    sawKerfMm: demoTechnicalValue(3, 'MM', now),
+    startTrimMm: demoTechnicalValue(0, 'MM', now),
+    endTrimMm: demoTechnicalValue(0, 'MM', now),
+    weldingAllowanceMmPerEnd: demoTechnicalValue(2, 'MM', now),
+    fixedGlassDeductionLeftMm: demoTechnicalValue(50, 'MM', now),
+    fixedGlassDeductionRightMm: demoTechnicalValue(50, 'MM', now),
+    fixedGlassDeductionTopMm: demoTechnicalValue(50, 'MM', now),
+    fixedGlassDeductionBottomMm: demoTechnicalValue(50, 'MM', now),
+    glazingBeadHorizontalDeductionMm: demoTechnicalValue(30, 'MM', now),
+    glazingBeadVerticalDeductionMm: demoTechnicalValue(30, 'MM', now),
+    steelFrameDeductionMm: demoTechnicalValue(100, 'MM', now),
+    steelSashDeductionMm: demoTechnicalValue(120, 'MM', now),
+    mullionDeductionMm: demoTechnicalValue(80, 'MM', now),
+    transomDeductionMm: demoTechnicalValue(80, 'MM', now),
+    sectionWidthMm: demoTechnicalValue(70, 'MM', now),
+    sectionHeightMm: demoTechnicalValue(70, 'MM', now),
+    wallThicknessMm: demoTechnicalValue(2, 'MM', now),
+    weightKgPerMeter: demoTechnicalValue(1.6, 'KG_PER_METER', now),
+  };
+}
+
+function demoTechnicalValue(
+  value: number,
+  unit: ProfileSystemTechnicalValues['stockLengthMm']['unit'],
+  now: string,
+): ProfileSystemTechnicalValues['stockLengthMm'] {
+  return {
+    value,
+    unit,
+    status: 'VERIFIED',
+    source: 'Demo/test verisi',
+    note: 'Gercek katalog verisi degildir.',
+    verifiedAt: now,
+  };
+}
+
+function demoCompatibility({
+  companyId,
+  now,
+  sourceProfileId,
+  targetProfileId,
+  compatibilityType,
+}: {
+  companyId: string;
+  now: string;
+  sourceProfileId: string;
+  targetProfileId: string;
+  compatibilityType: ProductionProfileType;
+}): CompanyProfileCompatibility {
+  return {
+    id: `${sourceProfileId}__${targetProfileId}__${compatibilityType}`,
+    companyId,
+    productionProfileSystemId: sourceProfileId,
+    sourceProfileId,
+    targetProfileId,
+    compatibilityType,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    status: 'ACTIVE',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function demoCutRule({
+  companyId,
+  now,
+  productionProfileSystemId,
+  resultProfileType,
+  referenceContext,
+  valueMm,
+}: {
+  companyId: string;
+  now: string;
+  productionProfileSystemId: string;
+  resultProfileType: ProductionProfileType;
+  referenceContext: CutReferenceContext;
+  valueMm: number;
+}): CompanyProductionRule {
+  return {
+    id: `${productionProfileSystemId}-cut-${resultProfileType}`,
+    companyId,
+    productionProfileSystemId,
+    ruleType: 'CUT',
+    resultProfileType,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext,
+    operation: 'SUBTRACT',
+    valueMm,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    verifiedAt: now,
+    status: 'ACTIVE',
+    note: 'Demo/test kesim hesabi',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function demoGlazingRule({
+  companyId,
+  now,
+  productionProfileSystemId,
+  targetContext,
+  valueMm,
+}: {
+  companyId: string;
+  now: string;
+  productionProfileSystemId: string;
+  targetContext: GlazingContext;
+  valueMm: number;
+}): CompanyProductionRule {
+  return {
+    id: `${productionProfileSystemId}-glass-${targetContext}`,
+    companyId,
+    productionProfileSystemId,
+    ruleType: 'GLAZING',
+    resultProfileType: 'GLAZING_BEAD',
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'GLASS_OPENING',
+    operation: 'SUBTRACT',
+    valueMm,
+    targetContext,
+    widthOperation: 'SUBTRACT',
+    widthValueMm: valueMm,
+    heightOperation: 'SUBTRACT',
+    heightValueMm: valueMm,
+    glazingBeadProfileId: null,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    verifiedAt: now,
+    status: 'ACTIVE',
+    note: 'Demo/test cam hesabi',
     createdAt: now,
     updatedAt: now,
   };

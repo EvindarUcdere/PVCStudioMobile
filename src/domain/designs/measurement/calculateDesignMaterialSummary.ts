@@ -5,6 +5,7 @@ import { OpeningType } from '../enums/OpeningType';
 import { getDesignProfileColor } from '../colors/profileColorOptions';
 import { collectPanels } from '../utils/findNodeById';
 import { getArchHeight, isArchTopFrame } from '../utils/frameShape';
+import { isRollerShutterOnlyDesign } from '../utils/designProductType';
 import { calculatePanelMeasurements, PanelMeasurementResult } from './calculatePanelMeasurements';
 import { getProfileMeasurementSettings } from './profileMeasurementDefaults';
 
@@ -45,7 +46,8 @@ export type DesignMaterialSummary = {
 };
 
 export function calculateDesignMaterialSummary(design: DesignProject): DesignMaterialSummary {
-  const panels = collectPanels(design.rootNode);
+  const shutterOnly = isRollerShutterOnlyDesign(design);
+  const panels = shutterOnly ? [] : collectPanels(design.rootNode);
   const profile = getProfileMeasurementSettings(design.profileSystem);
   const profileColor = getDesignProfileColor(design.profileSystem);
   const panelSummaries = panels
@@ -67,7 +69,9 @@ export function calculateDesignMaterialSummary(design: DesignProject): DesignMat
       : null;
   const rollerShutterHeight =
     design.rootNode.type === 'frame' && design.rootNode.rollerShutter?.enabled
-      ? design.rootNode.rollerShutter.height
+      ? shutterOnly
+        ? design.height
+        : design.rootNode.rollerShutter.height
       : null;
 
   return {

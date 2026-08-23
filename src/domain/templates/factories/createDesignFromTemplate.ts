@@ -5,6 +5,7 @@ import { ProfileSystemSelection } from '../../designs/entities/ProfileSystemSele
 import { DomainValidationError } from '../../designs/errors';
 import { designProjectSchema } from '../../designs/schemas/designProjectSchema';
 import { createIsoTimestamp } from '../../designs/utils/date';
+import { isRollerShutterOnlyDesign } from '../../designs/utils/designProductType';
 import { createId } from '../../designs/utils/id';
 import {
   maxDesignMeasurementMm,
@@ -71,6 +72,21 @@ export function createDesignFromTemplate({
     syncStatus: 'local',
     version: 1,
   };
+
+  if (isRollerShutterOnlyDesign(project) && project.rootNode.type === 'frame') {
+    project.rootNode = {
+      ...project.rootNode,
+      rollerShutter: {
+        ...project.rootNode.rollerShutter,
+        enabled: true,
+        height: Math.max(100, Math.min(800, height)),
+        colorId: project.rootNode.rollerShutter?.colorId ?? 'white',
+        colorName: project.rootNode.rollerShutter?.colorName ?? 'Beyaz',
+        qualityId: project.rootNode.rollerShutter?.qualityId ?? 'standard',
+        qualityName: project.rootNode.rollerShutter?.qualityName ?? 'Standart',
+      },
+    };
+  }
 
   const parsed = designProjectSchema.safeParse(project);
   if (!parsed.success) {

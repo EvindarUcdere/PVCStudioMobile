@@ -32,12 +32,16 @@ export function DesignSpecificationPicker({
       <Text style={styles.title}>Kalite ve cam</Text>
       <View style={styles.group}>
         <Text style={styles.caption}>Profil kalitesi</Text>
-        <View style={styles.optionGrid}>
+        <View style={styles.table}>
+          <View style={styles.tableHeader}>
+            <Text style={[styles.headerCell, styles.nameCell]}>Profil</Text>
+            <Text style={[styles.headerCell, styles.sizeCell]}>Seri</Text>
+            <Text style={[styles.headerCell, styles.priceCell]}>TL/m</Text>
+          </View>
           {rates.profileSystems.map((option) => (
-            <OptionButton
+            <ProfileTableRow
               key={option.id}
-              title={option.name}
-              subtitle={`${option.profileWidth} mm - ${formatCurrency(option.meterPrice)} / m`}
+              option={option}
               selected={selectedProfileId === option.id}
               onPress={() => onSelectProfileSystem(option)}
             />
@@ -46,12 +50,16 @@ export function DesignSpecificationPicker({
       </View>
       <View style={styles.group}>
         <Text style={styles.caption}>Cam tipi</Text>
-        <View style={styles.optionGrid}>
+        <View style={styles.table}>
+          <View style={styles.tableHeader}>
+            <Text style={[styles.headerCell, styles.nameCell]}>Cam</Text>
+            <Text style={[styles.headerCell, styles.sizeCell]}>Formul</Text>
+            <Text style={[styles.headerCell, styles.priceCell]}>TL/m2</Text>
+          </View>
           {rates.glassTypes.map((option) => (
-            <OptionButton
+            <GlassTableRow
               key={option.id}
-              title={option.name}
-              subtitle={`${option.formula ?? 'Ozel'} - ${formatCurrency(option.squareMeterPrice)} / m2`}
+              option={option}
               selected={selectedGlassId === option.id}
               onPress={() => onSelectGlassType(option)}
             />
@@ -62,14 +70,12 @@ export function DesignSpecificationPicker({
   );
 }
 
-function OptionButton({
-  title,
-  subtitle,
+function ProfileTableRow({
+  option,
   selected,
   onPress,
 }: {
-  title: string;
-  subtitle: string;
+  option: ProfileSystemPriceOption;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -77,13 +83,44 @@ function OptionButton({
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={[styles.option, selected ? styles.optionSelected : null]}
+      style={[styles.tableRow, selected ? styles.tableRowSelected : null]}
     >
-      <Text numberOfLines={1} style={[styles.optionTitle, selected ? styles.optionTitleSelected : null]}>
-        {title}
+      <Text numberOfLines={1} style={[styles.nameText, selected ? styles.selectedText : null]}>
+        {option.name}
       </Text>
-      <Text numberOfLines={1} style={styles.optionSubtitle}>
-        {subtitle}
+      <Text numberOfLines={1} style={styles.sizeText}>
+        {option.profileWidth} mm
+      </Text>
+      <Text numberOfLines={1} style={styles.priceText}>
+        {formatCurrency(option.meterPrice)}
+      </Text>
+    </Pressable>
+  );
+}
+
+function GlassTableRow({
+  option,
+  selected,
+  onPress,
+}: {
+  option: GlassPriceOption;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.tableRow, selected ? styles.tableRowSelected : null]}
+    >
+      <Text numberOfLines={1} style={[styles.nameText, selected ? styles.selectedText : null]}>
+        {option.name}
+      </Text>
+      <Text numberOfLines={1} style={styles.sizeText}>
+        {option.formula ?? 'Ozel'}
+      </Text>
+      <Text numberOfLines={1} style={styles.priceText}>
+        {formatCurrency(option.squareMeterPrice)}
       </Text>
     </Pressable>
   );
@@ -109,37 +146,75 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
   },
-  optionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  option: {
+  table: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
-    minHeight: 58,
+    overflow: 'hidden',
+  },
+  tableHeader: {
+    backgroundColor: '#EEF6F2',
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    minHeight: 32,
     paddingHorizontal: spacing.sm,
+  },
+  headerCell: {
+    ...typography.caption,
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '800',
     paddingVertical: spacing.xs,
-    width: '47.5%',
   },
-  optionSelected: {
-    borderColor: colors.primary,
-    borderWidth: 2,
+  tableRow: {
+    alignItems: 'center',
+    borderBottomColor: '#E8EFEC',
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    minHeight: 38,
+    paddingHorizontal: spacing.sm,
   },
-  optionTitle: {
+  tableRowSelected: {
+    backgroundColor: '#E7F3EF',
+    borderLeftColor: colors.primary,
+    borderLeftWidth: 3,
+  },
+  nameCell: {
+    flex: 1.4,
+  },
+  sizeCell: {
+    flex: 0.75,
+    textAlign: 'right',
+  },
+  priceCell: {
+    flex: 0.85,
+    textAlign: 'right',
+  },
+  nameText: {
     ...typography.body,
     color: colors.textPrimary,
-    fontSize: 13,
+    flex: 1.4,
+    fontSize: 12,
     fontWeight: '700',
   },
-  optionTitleSelected: {
+  selectedText: {
     color: colors.primary,
   },
-  optionSubtitle: {
+  sizeText: {
     ...typography.caption,
     color: colors.textSecondary,
+    flex: 0.75,
     fontSize: 11,
+    textAlign: 'right',
+  },
+  priceText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    flex: 0.85,
+    fontSize: 11,
+    fontWeight: '800',
+    textAlign: 'right',
   },
 });

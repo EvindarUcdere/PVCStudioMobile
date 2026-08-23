@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ComponentProps, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -12,10 +13,10 @@ import {
   Text,
   TextInput,
   View,
+  ViewStyle,
 } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
-import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { routes } from '../../../constants/routes';
@@ -45,6 +46,11 @@ import {
 import { collectPanels, findNodeById } from '../../../domain/designs/utils/findNodeById';
 import { getPanelRealDimensions } from '../../../domain/designs/utils/getPanelDimensions';
 import { isArchTopFrame } from '../../../domain/designs/utils/frameShape';
+import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
+import {
+  rollerShutterColorOptions,
+  rollerShutterQualityOptions,
+} from '../../../domain/designs/rollerShutterOptions';
 import { consumeDesignStock } from '../../../domain/inventory/consumeDesignStock';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
 import { logger } from '../../../services/logger';
@@ -90,6 +96,8 @@ export function DesignEditorScreen() {
     updateSelectedProfileColor,
     updateProfileSystem,
     updateDefaultGlass,
+    updateDesignRollerShutterColor,
+    updateDesignRollerShutterQuality,
     updateCustomerId,
     updateJobStatus,
     updateJobName,
@@ -144,8 +152,12 @@ export function DesignEditorScreen() {
   );
 
   useEffect(() => {
-    const showSubscription = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
-    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () =>
+      setKeyboardVisible(true),
+    );
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () =>
+      setKeyboardVisible(false),
+    );
 
     return () => {
       showSubscription.remove();
@@ -276,15 +288,21 @@ export function DesignEditorScreen() {
           description={error ?? 'Tasarim bulunamadi.'}
           action={<AppButton label="Tekrar Dene" onPress={() => void reload()} />}
         />
-        <AppButton label="Tasarimlara Don" variant="ghost" onPress={() => router.replace(routes.designs)} />
+        <AppButton
+          label="Tasarimlara Don"
+          variant="ghost"
+          onPress={() => router.replace(routes.designs)}
+        />
       </AppScreen>
     );
   }
 
   const selectedNode = selectedNodeId ? findNodeById(design.rootNode, selectedNodeId) : null;
   const selectedOpeningType = selectedNode?.type === 'panel' ? selectedNode.openingType : null;
-  const selectedInsectScreen = selectedNode?.type === 'panel' ? (selectedNode.insectScreen ?? null) : null;
-  const selectedIsPvcPanel = selectedNode?.type === 'panel' && selectedNode.glass?.glassTypeId === 'pvc-panel';
+  const selectedInsectScreen =
+    selectedNode?.type === 'panel' ? (selectedNode.insectScreen ?? null) : null;
+  const selectedIsPvcPanel =
+    selectedNode?.type === 'panel' && selectedNode.glass?.glassTypeId === 'pvc-panel';
   const selectedDimensions = selectedNodeId
     ? getPanelRealDimensions({
         rootNode: design.rootNode,
@@ -293,16 +311,23 @@ export function DesignEditorScreen() {
         designHeight: design.height,
       })
     : null;
-  const selectedSplitSize = splitDirection === 'vertical' ? selectedDimensions?.width : selectedDimensions?.height;
+  const selectedSplitSize =
+    splitDirection === 'vertical' ? selectedDimensions?.width : selectedDimensions?.height;
   const keyboardMode = keyboardVisible || inputFocused;
   const visibleOpeningOptions = getOpeningOptionsForDesign(design);
-  const hasRollerShutter = design.rootNode.type === 'frame' && Boolean(design.rootNode.rollerShutter?.enabled);
+  const shutterOnly = isRollerShutterOnlyDesign(design);
+  const hasRollerShutter =
+    design.rootNode.type === 'frame' && Boolean(design.rootNode.rollerShutter?.enabled);
   const profileInfo = getEditorProfileInfo(design);
   const parsedSplitPieceCount = Number(sanitizeIntegerInput(splitPieceCount));
   const canApplySplit = Boolean(selectedNodeId && selectedSplitSize && parsedSplitPieceCount >= 2);
 
   function applyEqualMeasuredSplit() {
-    if (!selectedSplitSize || !Number.isInteger(parsedSplitPieceCount) || parsedSplitPieceCount < 2) {
+    if (
+      !selectedSplitSize ||
+      !Number.isInteger(parsedSplitPieceCount) ||
+      parsedSplitPieceCount < 2
+    ) {
       return;
     }
 
@@ -325,398 +350,515 @@ export function DesignEditorScreen() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboard}>
-    <AppScreen scroll={false} contentStyle={styles.content}>
-      <AppHeader
-        title={design.name}
-        subtitle={isDirty ? 'Degisiklikler kaydedilmedi' : 'Tasarim editoru'}
-        rightAction={
-          <View style={styles.headerActions}>
-            <AppButton
-              label="Kaydet"
-              disabled={!isDirty}
-              loading={isSaving}
-              onPress={() => void saveAndLeaveEditor()}
-              style={styles.headerSaveButton}
-            />
-            <AppButton label="Geri" variant="ghost" onPress={handleBack} style={styles.headerBackButton} />
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={styles.keyboard}
+    >
+      <AppScreen scroll={false} contentStyle={styles.content}>
+        <View style={styles.compactHeader}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleBack}
+            style={styles.headerIconButton}
+          >
+            <Ionicons name="arrow-back-outline" size={22} color={colors.primary} />
+          </Pressable>
+          <View style={styles.compactHeaderText}>
+            <Text numberOfLines={1} style={styles.compactTitle}>
+              {design.name}
+            </Text>
+            <Text style={styles.compactSubtitle}>
+              {isDirty ? 'Degisiklikler kaydedilmedi' : 'Tasarim editoru'}
+            </Text>
           </View>
-        }
-      />
-      <View style={styles.editorBody}>
-        {keyboardMode ? (
           <AppButton
-            label="Cizime Don"
-            variant="secondary"
-            onPress={exitEditorInputMode}
+            label="Kaydet"
+            disabled={!isDirty}
+            loading={isSaving}
+            onPress={() => void saveAndLeaveEditor()}
+            style={styles.headerSaveButton}
           />
-        ) : null}
-        {!keyboardMode ? (
-          <View style={styles.canvasWrap}>
-            <DesignCanvas
-              design={design}
-              selectedNodeId={selectedNodeId}
-              onPanelPress={selectPanelById}
-              onClearSelection={clearEditorSelection}
-            />
-          </View>
-        ) : null}
-        <ScrollView
-          ref={sidePanelRef}
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode="interactive"
-          style={[styles.sidePanel, keyboardMode ? styles.sidePanelKeyboard : null]}
-          contentContainerStyle={styles.sidePanelContent}
-          keyboardShouldPersistTaps="always"
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={styles.meta}>
-            Toplam olcu: {design.width} x {design.height} mm
-          </Text>
-          <View style={styles.profileInfoCard}>
-            <View style={styles.profileInfoRow}>
-              <Text style={styles.profileInfoLabel}>Profil sistemi</Text>
-              <Text numberOfLines={1} style={styles.profileInfoValue}>
-                {profileInfo.system}
-              </Text>
+        </View>
+        <View style={styles.editorBody}>
+          {!keyboardMode ? (
+            <View style={styles.previewCard}>
+              <View style={styles.previewHeader}>
+                <View style={styles.eyebrowRow}>
+                  <Ionicons name="scan-outline" size={14} color={colors.primary} />
+                  <Text style={styles.eyebrow}>Onizleme ve Olculer</Text>
+                </View>
+                <View style={styles.dirtyBadge}>
+                  <Text style={styles.dirtyBadgeText}>{isDirty ? 'Taslak' : 'Kayitli'}</Text>
+                </View>
+              </View>
+              <View style={styles.canvasWrap}>
+                <DesignCanvas
+                  design={design}
+                  selectedNodeId={selectedNodeId}
+                  onPanelPress={selectPanelById}
+                  onClearSelection={clearEditorSelection}
+                />
+              </View>
             </View>
-            <View style={styles.profileInfoRow}>
-              <Text style={styles.profileInfoLabel}>Ana kasa</Text>
-              <Text numberOfLines={1} style={styles.profileInfoValue}>
-                {profileInfo.frame}
-              </Text>
+          ) : null}
+          <ScrollView
+            ref={sidePanelRef}
+            automaticallyAdjustKeyboardInsets
+            keyboardDismissMode="interactive"
+            style={styles.sidePanel}
+            contentContainerStyle={styles.sidePanelContent}
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+          >
+            {keyboardMode ? (
+              <AppButton label="Cizime Don" variant="secondary" onPress={exitEditorInputMode} />
+            ) : null}
+            <View style={styles.profileInfoCard}>
+              <View style={styles.profileInfoRow}>
+                <Text style={styles.profileInfoLabel}>Profil sistemi</Text>
+                <Text numberOfLines={1} style={styles.profileInfoValue}>
+                  {profileInfo.system}
+                </Text>
+              </View>
+              <View style={styles.profileInfoRow}>
+                <Text style={styles.profileInfoLabel}>Ana kasa</Text>
+                <Text numberOfLines={1} style={styles.profileInfoValue}>
+                  {profileInfo.frame}
+                </Text>
+              </View>
             </View>
-          </View>
-          <View style={styles.tools}>
-            <ToolSection title="Is, musteri ve adet">
-              <CustomerSelector
-                customers={customers}
-                selectedCustomerId={design.customerId}
-                onSelectCustomer={updateCustomerId}
-              />
-              <TextInput
-                accessibilityLabel="Is adi"
-                onFocus={() => enterEditorInputMode(0)}
-                onBlur={leaveEditorInputMode}
-                onChangeText={(value) => updateJobName(nullableTrim(value))}
-                placeholder="Is adi"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.jobNameInput}
-                value={design.jobName ?? ''}
-              />
-              <JobSelector
-                jobs={jobs}
-                selectedJobId={design.jobId}
-                onInputBlur={leaveEditorInputMode}
-                onInputFocus={() => enterEditorInputMode(0)}
-                onSelectJob={updateJobId}
-              />
-              <TextInput
-                accessibilityLabel="Adet"
-                keyboardType="numeric"
-                onFocus={() => enterEditorInputMode(0)}
-                onBlur={leaveEditorInputMode}
-                onChangeText={(value) => {
-                  const parsed = Number(sanitizeIntegerInput(value));
-                  if (Number.isInteger(parsed) && parsed > 0 && parsed <= maxDesignQuantity) {
-                    updateQuantity(parsed);
-                  }
-                }}
-                placeholder="Adet"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.jobNameInput}
-                value={String(design.quantity)}
-              />
-              <Text style={styles.caption}>
-                Ayni tasarimdan kac adet uretilecekse buraya yazin. Ornek: bu pencereden 5 tane varsa adet 5.
-              </Text>
-              <JobStatusSelector value={design.jobStatus} onChange={handleJobStatusChange} />
-              <AppButton
-                label={hasRollerShutter ? 'Panjur alanini kaldir' : 'Panjur alani ekle'}
-                variant="secondary"
-                onPress={toggleDesignRollerShutter}
-              />
-              <View style={styles.row}>
-                <AppButton
-                  label="Geri al"
-                  variant="secondary"
-                  disabled={!canUndo}
-                  onPress={undoLastChange}
-                  style={styles.flexButton}
+            <View style={styles.tools}>
+              <ToolSection step="1" icon="briefcase-outline" title="Is, musteri ve adet">
+                <CustomerSelector
+                  customers={customers}
+                  selectedCustomerId={design.customerId}
+                  onSelectCustomer={updateCustomerId}
                 />
-                <AppButton
-                  label="Ileri al"
-                  variant="secondary"
-                  disabled={!canRedo}
-                  onPress={redoLastChange}
-                  style={styles.flexButton}
-                />
-              </View>
-              <AppButton
-                label="Teklif / Odeme Olustur"
-                variant="secondary"
-                disabled={isSaving}
-                onPress={() => void openQuote()}
-              />
-            </ToolSection>
-            <ToolSection title="Bol ve kaldir">
-              <View style={styles.row}>
-                <AppButton
-                  label="Dikey"
-                  variant={splitDirection === 'vertical' ? 'primary' : 'secondary'}
-                  disabled={!selectedNodeId}
-                  onPress={() => setSplitDirection('vertical')}
-                  style={styles.flexButton}
-                />
-                <AppButton
-                  label="Yatay"
-                  variant={splitDirection === 'horizontal' ? 'primary' : 'secondary'}
-                  disabled={!selectedNodeId}
-                  onPress={() => setSplitDirection('horizontal')}
-                  style={styles.flexButton}
-                />
-              </View>
-              <Text style={styles.caption}>
-                Secili alan: {selectedDimensions ? `${Math.round(selectedDimensions.width)} x ${Math.round(selectedDimensions.height)} mm` : 'Yok'}
-              </Text>
-              <View style={styles.addSizeRow}>
                 <TextInput
-                  accessibilityLabel="Esit bol parca sayisi"
-                  keyboardType="numeric"
-                  onFocus={() => enterEditorInputMode(40)}
+                  accessibilityLabel="Is adi"
+                  onFocus={() => enterEditorInputMode(0)}
                   onBlur={leaveEditorInputMode}
-                  onChangeText={(value) => setSplitPieceCount(sanitizeIntegerInput(value))}
-                  placeholder="2"
+                  onChangeText={(value) => updateJobName(nullableTrim(value))}
+                  placeholder="Is adi"
                   placeholderTextColor={colors.textSecondary}
-                  style={styles.addSizeInput}
-                  value={splitPieceCount}
+                  style={styles.jobNameInput}
+                  value={design.jobName ?? ''}
                 />
-                <Text style={styles.addSizeSuffix}>parca</Text>
-              </View>
-              <AppButton
-                label="Esit Bol"
-                variant="secondary"
-                disabled={!canApplySplit}
-                onPress={applyEqualMeasuredSplit}
-              />
-              <TextInput
-                accessibilityLabel="Bolme olculeri"
-                keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
-                onFocus={() => enterEditorInputMode(80)}
-                onBlur={leaveEditorInputMode}
-                onChangeText={setSplitSizesText}
-                placeholder={splitDirection === 'horizontal' ? '1585,635' : '733,734,733'}
-                placeholderTextColor={colors.textSecondary}
-                style={styles.jobNameInput}
-                value={splitSizesText}
-              />
-              <AppButton
-                label="Olcu Girerek Bol"
-                disabled={!selectedNodeId || splitSizesText.trim().length === 0}
-                onPress={applyCustomMeasuredSplit}
-              />
-              <AppButton
-                label="Secili alani kaldir"
-                variant="ghost"
-                disabled={!selectedNodeId}
-                onPress={removeSelectedPanel}
-              />
-            </ToolSection>
-            <ToolSection title="Birlestir">
-              <View style={styles.row}>
-                <AppButton
-                  label="Solla"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => mergeSelectedPanel('left')}
-                  style={styles.flexButton}
+                <JobSelector
+                  jobs={jobs}
+                  selectedJobId={design.jobId}
+                  onInputBlur={leaveEditorInputMode}
+                  onInputFocus={() => enterEditorInputMode(0)}
+                  onSelectJob={updateJobId}
                 />
-                <AppButton
-                  label="Sagla"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => mergeSelectedPanel('right')}
-                  style={styles.flexButton}
-                />
-              </View>
-              <View style={styles.row}>
-                <AppButton
-                  label="Ustle"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => mergeSelectedPanel('top')}
-                  style={styles.flexButton}
-                />
-                <AppButton
-                  label="Altla"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => mergeSelectedPanel('bottom')}
-                  style={styles.flexButton}
-                />
-              </View>
-            </ToolSection>
-            <ToolSection title="Alan ekle">
-              <View style={styles.addSizeRow}>
                 <TextInput
-                  accessibilityLabel="Eklenecek alan olcusu"
+                  accessibilityLabel="Adet"
                   keyboardType="numeric"
-                  onFocus={() => enterEditorInputMode(160)}
+                  onFocus={() => enterEditorInputMode(0)}
                   onBlur={leaveEditorInputMode}
-                  onChangeText={(value) => setAddPanelSize(sanitizeIntegerInput(value))}
-                  placeholder="Secili alan kadar"
+                  onChangeText={(value) => {
+                    const parsed = Number(sanitizeIntegerInput(value));
+                    if (Number.isInteger(parsed) && parsed > 0 && parsed <= maxDesignQuantity) {
+                      updateQuantity(parsed);
+                    }
+                  }}
+                  placeholder="Adet"
                   placeholderTextColor={colors.textSecondary}
-                  style={styles.addSizeInput}
-                  value={addPanelSize}
+                  style={styles.jobNameInput}
+                  value={String(design.quantity)}
                 />
-                <Text style={styles.addSizeSuffix}>mm</Text>
-              </View>
-              <Text style={styles.caption}>
-                Yeni alan dis olcuyu buyutmaz; mevcut toplam olcu icinde pay acilir.
-              </Text>
-              <View style={styles.row}>
-                <AppButton
-                  label="Cam"
-                  variant={addPanelInfillType === 'glass' ? 'primary' : 'secondary'}
-                  onPress={() => setAddPanelInfillType('glass')}
-                  style={styles.flexButton}
-                />
-                <AppButton
-                  label="PVC dolgu"
-                  variant={addPanelInfillType === 'pvc_panel' ? 'primary' : 'secondary'}
-                  onPress={() => setAddPanelInfillType('pvc_panel')}
-                  style={styles.flexButton}
-                />
-              </View>
-              <View style={styles.row}>
-                <AppButton
-                  label="Sola ekle"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => addPanelAtEdge('left', parsedAddPanelSize, addPanelInfillType)}
-                  style={styles.flexButton}
-                />
-                <AppButton
-                  label="Saga ekle"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => addPanelAtEdge('right', parsedAddPanelSize, addPanelInfillType)}
-                  style={styles.flexButton}
-                />
-              </View>
-              <View style={styles.row}>
-                <AppButton
-                  label="Uste ekle"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => addPanelAtEdge('top', parsedAddPanelSize, addPanelInfillType)}
-                  style={styles.flexButton}
-                />
-                <AppButton
-                  label="Alta ekle"
-                  variant="secondary"
-                  disabled={!selectedNodeId}
-                  onPress={() => addPanelAtEdge('bottom', parsedAddPanelSize, addPanelInfillType)}
-                  style={styles.flexButton}
-                />
-              </View>
-            </ToolSection>
-            {canAdjustArch ? (
-              <ToolSection title="Kavis">
-                <View style={styles.row}>
+                <Text style={styles.caption}>
+                  Ayni tasarimdan kac adet uretilecekse buraya yazin. Ornek: bu pencereden 5 tane
+                  varsa adet 5.
+                </Text>
+                <JobStatusSelector value={design.jobStatus} onChange={handleJobStatusChange} />
+                {!shutterOnly ? (
                   <AppButton
-                    label="Kavis -150"
+                    label={hasRollerShutter ? 'Panjur alanini kaldir' : 'Panjur alani ekle'}
                     variant="secondary"
-                    onPress={() => adjustSelectedArchHeight(-150)}
+                    onPress={toggleDesignRollerShutter}
+                  />
+                ) : null}
+                <View style={styles.row}>
+                  <EditorActionButton
+                    label="Geri al"
+                    icon="arrow-undo-outline"
+                    disabled={!canUndo}
+                    onPress={undoLastChange}
                     style={styles.flexButton}
                   />
-                  <AppButton
-                    label="Kavis +150"
-                    variant="secondary"
-                    onPress={() => adjustSelectedArchHeight(150)}
+                  <EditorActionButton
+                    label="Ileri al"
+                    icon="arrow-redo-outline"
+                    disabled={!canRedo}
+                    onPress={redoLastChange}
+                    style={styles.flexButton}
+                  />
+                </View>
+                <AppButton
+                  label="Teklif / Odeme Olustur"
+                  disabled={isSaving}
+                  onPress={() => void openQuote()}
+                />
+              </ToolSection>
+              {!shutterOnly ? (
+                <>
+              <ToolSection step="2" icon="git-branch-outline" title="Bol ve kaldir">
+                <View style={styles.row}>
+                  <EditorActionButton
+                    label="Dikey"
+                    icon="resize-outline"
+                    active={splitDirection === 'vertical'}
+                    disabled={!selectedNodeId}
+                    onPress={() => setSplitDirection('vertical')}
+                    style={styles.flexButton}
+                  />
+                  <EditorActionButton
+                    label="Yatay"
+                    icon="swap-vertical-outline"
+                    active={splitDirection === 'horizontal'}
+                    disabled={!selectedNodeId}
+                    onPress={() => setSplitDirection('horizontal')}
+                    style={styles.flexButton}
+                  />
+                </View>
+                <Text style={styles.caption}>
+                  Secili alan:{' '}
+                  {selectedDimensions
+                    ? `${Math.round(selectedDimensions.width)} x ${Math.round(selectedDimensions.height)} mm`
+                    : 'Yok'}
+                </Text>
+                <View style={styles.addSizeRow}>
+                  <TextInput
+                    accessibilityLabel="Esit bol parca sayisi"
+                    keyboardType="numeric"
+                    onFocus={() => enterEditorInputMode(40)}
+                    onBlur={leaveEditorInputMode}
+                    onChangeText={(value) => setSplitPieceCount(sanitizeIntegerInput(value))}
+                    placeholder="2"
+                    placeholderTextColor={colors.textSecondary}
+                    style={styles.addSizeInput}
+                    value={splitPieceCount}
+                  />
+                  <Text style={styles.addSizeSuffix}>parca</Text>
+                </View>
+                <AppButton
+                  label="Esit Bol"
+                  variant="secondary"
+                  disabled={!canApplySplit}
+                  onPress={applyEqualMeasuredSplit}
+                />
+                <TextInput
+                  accessibilityLabel="Bolme olculeri"
+                  keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
+                  onFocus={() => enterEditorInputMode(80)}
+                  onBlur={leaveEditorInputMode}
+                  onChangeText={setSplitSizesText}
+                  placeholder={splitDirection === 'horizontal' ? '1585,635' : '733,734,733'}
+                  placeholderTextColor={colors.textSecondary}
+                  style={styles.jobNameInput}
+                  value={splitSizesText}
+                />
+                <AppButton
+                  label="Olcu Girerek Bol"
+                  disabled={!selectedNodeId || splitSizesText.trim().length === 0}
+                  onPress={applyCustomMeasuredSplit}
+                />
+                <AppButton
+                  label="Secili alani kaldir"
+                  variant="ghost"
+                  disabled={!selectedNodeId}
+                  onPress={removeSelectedPanel}
+                />
+              </ToolSection>
+              <ToolSection step="3" icon="contract-outline" title="Birlestir">
+                <View style={styles.row}>
+                  <EditorActionButton
+                    label="Solla"
+                    icon="arrow-back-outline"
+                    disabled={!selectedNodeId}
+                    onPress={() => mergeSelectedPanel('left')}
+                    style={styles.flexButton}
+                  />
+                  <EditorActionButton
+                    label="Sagla"
+                    icon="arrow-forward-outline"
+                    disabled={!selectedNodeId}
+                    onPress={() => mergeSelectedPanel('right')}
+                    style={styles.flexButton}
+                  />
+                </View>
+                <View style={styles.row}>
+                  <EditorActionButton
+                    label="Ustle"
+                    icon="arrow-up-outline"
+                    disabled={!selectedNodeId}
+                    onPress={() => mergeSelectedPanel('top')}
+                    style={styles.flexButton}
+                  />
+                  <EditorActionButton
+                    label="Altla"
+                    icon="arrow-down-outline"
+                    disabled={!selectedNodeId}
+                    onPress={() => mergeSelectedPanel('bottom')}
                     style={styles.flexButton}
                   />
                 </View>
               </ToolSection>
-            ) : null}
-            <ToolSection title="Acilim tipi">
-              <View style={styles.optionGrid}>
-                {visibleOpeningOptions.map((option) => (
-                  <AppButton
-                    key={option.value}
-                    label={option.label}
-                    variant={selectedOpeningType === option.value ? 'primary' : 'secondary'}
+              <ToolSection step="4" icon="add-circle-outline" title="Alan ekle">
+                <View style={styles.addSizeRow}>
+                  <TextInput
+                    accessibilityLabel="Eklenecek alan olcusu"
+                    keyboardType="numeric"
+                    onFocus={() => enterEditorInputMode(160)}
+                    onBlur={leaveEditorInputMode}
+                    onChangeText={(value) => setAddPanelSize(sanitizeIntegerInput(value))}
+                    placeholder="Secili alan kadar"
+                    placeholderTextColor={colors.textSecondary}
+                    style={styles.addSizeInput}
+                    value={addPanelSize}
+                  />
+                  <Text style={styles.addSizeSuffix}>mm</Text>
+                </View>
+                <Text style={styles.caption}>
+                  Yeni alan dis olcuyu buyutmaz; mevcut toplam olcu icinde pay acilir.
+                </Text>
+                <View style={styles.row}>
+                  <EditorActionButton
+                    label="Cam"
+                    icon="tablet-portrait-outline"
+                    active={addPanelInfillType === 'glass'}
+                    onPress={() => setAddPanelInfillType('glass')}
+                    style={styles.flexButton}
+                  />
+                  <EditorActionButton
+                    label="PVC dolgu"
+                    icon="albums-outline"
+                    active={addPanelInfillType === 'pvc_panel'}
+                    onPress={() => setAddPanelInfillType('pvc_panel')}
+                    style={styles.flexButton}
+                  />
+                </View>
+                <View style={styles.row}>
+                  <EditorActionButton
+                    label="Sola ekle"
+                    icon="arrow-back-circle-outline"
                     disabled={!selectedNodeId}
-                    onPress={() => updateSelectedOpening(option.value)}
-                    style={styles.optionButton}
+                    onPress={() => addPanelAtEdge('left', parsedAddPanelSize, addPanelInfillType)}
+                    style={styles.flexButton}
                   />
-                ))}
-              </View>
-            </ToolSection>
-            <ToolSection title="Sineklik">
-              <Text style={styles.caption}>
-                {selectedIsPvcPanel
-                  ? 'PVC dolgu alanina sineklik takilmaz. Sineklik icin camli/acilir panel secin.'
-                  : 'Once cizimden bir panel secin. Sineklik tipi panel uzerinde secilir ve acilim degisse de korunur.'}
-              </Text>
-              <View style={styles.optionGrid}>
-                {insectScreenOptions.map((option) => (
-                  <AppButton
-                    key={option.value ?? 'none'}
-                    label={option.label}
-                    variant={selectedInsectScreen === option.value ? 'primary' : 'secondary'}
-                    disabled={!selectedOpeningType || !canUseInsectScreenOption(option.value, selectedIsPvcPanel)}
-                    onPress={() => updateSelectedInsectScreen(option.value)}
-                    style={styles.optionButton}
+                  <EditorActionButton
+                    label="Saga ekle"
+                    icon="arrow-forward-circle-outline"
+                    disabled={!selectedNodeId}
+                    onPress={() => addPanelAtEdge('right', parsedAddPanelSize, addPanelInfillType)}
+                    style={styles.flexButton}
                   />
-                ))}
-              </View>
-            </ToolSection>
-            {saveMessage ? <Text style={styles.success}>{saveMessage}</Text> : null}
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-          </View>
-          <DesignSpecificationPicker
-            design={design}
-            rates={pricingRates}
-            onSelectProfileSystem={updateProfileSystem}
-            onSelectGlassType={updateDefaultGlass}
-          />
-          <ProfileColorPicker
-            customColor={customColor}
-            selectedColorId={getDesignProfileColor(design.profileSystem).id}
-            onChangeCustomColor={setCustomColor}
-            onCustomColorBlur={leaveEditorInputMode}
-            onCustomColorFocus={() => {
-              setInputFocused(true);
-              setTimeout(() => sidePanelRef.current?.scrollToEnd({ animated: true }), 120);
-            }}
-            onSelectColor={updateSelectedProfileColor}
-          />
-          <DesignMaterialSummaryCard design={design} />
-          <DesignPriceEstimateCard design={design} />
-          <DesignStockNeedsCard design={design} rates={pricingRates} />
-          <SelectedPanelSheet design={design} selectedNodeId={selectedNodeId} />
-        </ScrollView>
-      </View>
-    </AppScreen>
+                </View>
+                <View style={styles.row}>
+                  <EditorActionButton
+                    label="Uste ekle"
+                    icon="arrow-up-circle-outline"
+                    disabled={!selectedNodeId}
+                    onPress={() => addPanelAtEdge('top', parsedAddPanelSize, addPanelInfillType)}
+                    style={styles.flexButton}
+                  />
+                  <EditorActionButton
+                    label="Alta ekle"
+                    icon="arrow-down-circle-outline"
+                    disabled={!selectedNodeId}
+                    onPress={() => addPanelAtEdge('bottom', parsedAddPanelSize, addPanelInfillType)}
+                    style={styles.flexButton}
+                  />
+                </View>
+              </ToolSection>
+              {canAdjustArch ? (
+                <ToolSection step="5" icon="ellipse-outline" title="Kavis">
+                  <View style={styles.row}>
+                    <AppButton
+                      label="Kavis -150"
+                      variant="secondary"
+                      onPress={() => adjustSelectedArchHeight(-150)}
+                      style={styles.flexButton}
+                    />
+                    <AppButton
+                      label="Kavis +150"
+                      variant="secondary"
+                      onPress={() => adjustSelectedArchHeight(150)}
+                      style={styles.flexButton}
+                    />
+                  </View>
+                </ToolSection>
+              ) : null}
+              <ToolSection step={canAdjustArch ? '6' : '5'} icon="open-outline" title="Acilim tipi">
+                <View style={styles.optionGrid}>
+                  {visibleOpeningOptions.map((option) => (
+                    <EditorActionButton
+                      key={option.value}
+                      label={option.label}
+                      icon={getOpeningIcon(option.value)}
+                      active={selectedOpeningType === option.value}
+                      disabled={!selectedNodeId}
+                      onPress={() => updateSelectedOpening(option.value)}
+                      style={styles.optionButton}
+                    />
+                  ))}
+                </View>
+              </ToolSection>
+              <ToolSection step={canAdjustArch ? '7' : '6'} icon="grid-outline" title="Sineklik">
+                <Text style={styles.caption}>
+                  {selectedIsPvcPanel
+                    ? 'PVC dolgu alanina sineklik takilmaz. Sineklik icin camli/acilir panel secin.'
+                    : 'Once cizimden bir panel secin. Sineklik tipi panel uzerinde secilir ve acilim degisse de korunur.'}
+                </Text>
+                <View style={styles.optionGrid}>
+                  {insectScreenOptions.map((option) => (
+                    <EditorActionButton
+                      key={option.value ?? 'none'}
+                      label={option.label}
+                      icon={option.value ? 'reorder-four-outline' : 'close-outline'}
+                      active={selectedInsectScreen === option.value}
+                      disabled={
+                        !selectedOpeningType ||
+                        !canUseInsectScreenOption(option.value, selectedIsPvcPanel)
+                      }
+                      onPress={() => updateSelectedInsectScreen(option.value)}
+                      style={styles.optionButton}
+                    />
+                  ))}
+                </View>
+              </ToolSection>
+              </>
+              ) : null}
+              {saveMessage ? <Text style={styles.success}>{saveMessage}</Text> : null}
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+            </View>
+            {shutterOnly && design.rootNode.type === 'frame' && design.rootNode.rollerShutter?.enabled ? (
+              <ToolSection step="2" icon="color-palette-outline" title="Panjur secimi">
+                <Text style={styles.caption}>Renk</Text>
+                <View style={styles.optionGrid}>
+                  {rollerShutterColorOptions.map((option) => (
+                    <EditorActionButton
+                      key={option.id}
+                      label={option.name}
+                      icon="ellipse-outline"
+                      active={design.rootNode.type === 'frame' && design.rootNode.rollerShutter?.colorId === option.id}
+                      onPress={() => updateDesignRollerShutterColor(option.id)}
+                      style={styles.optionButton}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.caption}>Kalite</Text>
+                <View style={styles.optionGrid}>
+                  {rollerShutterQualityOptions.map((option) => (
+                    <EditorActionButton
+                      key={option.id}
+                      label={option.name}
+                      icon="ribbon-outline"
+                      active={design.rootNode.type === 'frame' && design.rootNode.rollerShutter?.qualityId === option.id}
+                      onPress={() => updateDesignRollerShutterQuality(option.id)}
+                      style={styles.optionButton}
+                    />
+                  ))}
+                </View>
+              </ToolSection>
+            ) : null}
+            {!shutterOnly ? (
+              <>
+                <DesignSpecificationPicker
+                  design={design}
+                  rates={pricingRates}
+                  onSelectProfileSystem={updateProfileSystem}
+                  onSelectGlassType={updateDefaultGlass}
+                />
+                <ProfileColorPicker
+                  customColor={customColor}
+                  selectedColorId={getDesignProfileColor(design.profileSystem).id}
+                  onChangeCustomColor={setCustomColor}
+                  onCustomColorBlur={leaveEditorInputMode}
+                  onCustomColorFocus={() => {
+                    setInputFocused(true);
+                    setTimeout(() => sidePanelRef.current?.scrollToEnd({ animated: true }), 120);
+                  }}
+                  onSelectColor={updateSelectedProfileColor}
+                />
+              </>
+            ) : null}
+            <DesignMaterialSummaryCard design={design} />
+            <DesignPriceEstimateCard design={design} />
+            <DesignStockNeedsCard design={design} rates={pricingRates} />
+            {!shutterOnly ? <SelectedPanelSheet design={design} selectedNodeId={selectedNodeId} /> : null}
+          </ScrollView>
+        </View>
+      </AppScreen>
     </KeyboardAvoidingView>
   );
 }
 
 function ToolSection({
+  step,
+  icon,
   title,
   children,
   onLayout,
 }: {
+  step: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
   title: string;
   children: ReactNode;
   onLayout?: ComponentProps<typeof View>['onLayout'];
 }) {
   return (
     <View onLayout={onLayout} style={styles.toolSection}>
-      <Text style={styles.toolTitle}>{title}</Text>
+      <View style={styles.toolHeader}>
+        <View style={styles.stepBadge}>
+          <Text style={styles.stepBadgeText}>{step}</Text>
+        </View>
+        <Ionicons name={icon} size={15} color={colors.primary} />
+        <Text style={styles.toolTitle}>{title}</Text>
+      </View>
       {children}
     </View>
+  );
+}
+
+function EditorActionButton({
+  label,
+  icon,
+  active = false,
+  disabled = false,
+  onPress,
+  style,
+}: {
+  label: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  active?: boolean;
+  disabled?: boolean;
+  onPress?: () => void;
+  style?: ViewStyle;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled, selected: active }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.editorAction,
+        active ? styles.editorActionActive : null,
+        pressed && !disabled ? styles.editorActionPressed : null,
+        disabled ? styles.editorActionDisabled : null,
+        style,
+      ]}
+    >
+      <Ionicons name={icon} size={17} color={active ? colors.surface : colors.primary} />
+      <Text
+        numberOfLines={1}
+        style={[styles.editorActionLabel, active ? styles.editorActionLabelActive : null]}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -746,7 +888,9 @@ function JobSelector({
     return (
       <View style={styles.jobSelector}>
         <Text style={styles.toolTitle}>Bagli is</Text>
-        <Text style={styles.caption}>Is yok. Diger &gt; Isler ekranindan is olusturabilirsiniz.</Text>
+        <Text style={styles.caption}>
+          Is yok. Diger &gt; Isler ekranindan is olusturabilirsiniz.
+        </Text>
       </View>
     );
   }
@@ -845,7 +989,12 @@ function ProfileColorPicker({
         ))}
       </View>
       <View style={styles.customColorRow}>
-        <View style={[styles.customColorPreview, { backgroundColor: customColorIsValid ? customColor : '#FFFFFF' }]} />
+        <View
+          style={[
+            styles.customColorPreview,
+            { backgroundColor: customColorIsValid ? customColor : '#FFFFFF' },
+          ]}
+        />
         <TextInput
           accessibilityLabel="Ozel cerceve rengi"
           autoCapitalize="characters"
@@ -898,7 +1047,30 @@ const insectScreenOptions: { label: string; value: InsectScreenType | null }[] =
   { label: 'Surme yukari', value: 'sliding-vertical' },
 ];
 
-function canUseInsectScreenOption(insectScreen: InsectScreenType | null, isPvcPanel: boolean): boolean {
+function getOpeningIcon(openingType: OpeningType): ComponentProps<typeof Ionicons>['name'] {
+  if (openingType === 'fixed') {
+    return 'square-outline';
+  }
+
+  if (openingType.includes('tilt')) {
+    return 'triangle-outline';
+  }
+
+  if (openingType.includes('sliding')) {
+    return 'swap-horizontal-outline';
+  }
+
+  if (openingType.includes('door')) {
+    return 'enter-outline';
+  }
+
+  return openingType.includes('left') ? 'arrow-back-outline' : 'arrow-forward-outline';
+}
+
+function canUseInsectScreenOption(
+  insectScreen: InsectScreenType | null,
+  isPvcPanel: boolean,
+): boolean {
   return !isPvcPanel || insectScreen === null;
 }
 
@@ -923,7 +1095,12 @@ function isDoorDesign(design: DesignProject): boolean {
     (panel) => panel.openingType === 'door-left' || panel.openingType === 'door-right',
   );
 
-  return nameLooksLikeDoor || normalizedName.includes('door') || normalizedName.includes('kapı') || hasDoorOpening;
+  return (
+    nameLooksLikeDoor ||
+    normalizedName.includes('door') ||
+    normalizedName.includes('kapı') ||
+    hasDoorOpening
+  );
 }
 
 function parseOptionalPositiveNumber(value: string): number | undefined {
@@ -934,7 +1111,9 @@ function parseOptionalPositiveNumber(value: string): number | undefined {
   }
 
   const parsed = Number(normalized);
-  return Number.isFinite(parsed) && parsed > 0 && parsed <= maxDesignMeasurementMm ? parsed : undefined;
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= maxDesignMeasurementMm
+    ? parsed
+    : undefined;
 }
 
 function parseSplitSizes(value: string): number[] {
@@ -945,7 +1124,12 @@ function parseSplitSizes(value: string): number[] {
 }
 
 function buildEqualMeasuredSplitSizes(totalSizeMm: number, pieceCount: number): number[] {
-  if (!Number.isInteger(totalSizeMm) || totalSizeMm <= 0 || !Number.isInteger(pieceCount) || pieceCount < 2) {
+  if (
+    !Number.isInteger(totalSizeMm) ||
+    totalSizeMm <= 0 ||
+    !Number.isInteger(pieceCount) ||
+    pieceCount < 2
+  ) {
     return [];
   }
 
@@ -984,7 +1168,9 @@ function getEditorProfileInfo(design: NonNullable<ReturnType<typeof useDesignEdi
 
   return {
     system,
-    frame: frameCode ? `${frameCode} / ${summary.frameWidth} mm` : `Kasa ${summary.frameWidth} mm; kod secilmedi`,
+    frame: frameCode
+      ? `${frameCode} / ${summary.frameWidth} mm`
+      : `Kasa ${summary.frameWidth} mm; kod secilmedi`,
   };
 }
 
@@ -993,49 +1179,128 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    gap: spacing.md,
+    backgroundColor: '#F3F7F5',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
   },
   editorBody: {
     flex: 1,
-    gap: spacing.md,
+    gap: spacing.sm,
   },
-  headerActions: {
+  compactHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  headerIconButton: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: '#D5E5DF',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  compactHeaderText: {
+    flex: 1,
+  },
+  compactTitle: {
+    ...typography.heading,
+    color: colors.textPrimary,
+    fontSize: 22,
+    lineHeight: 27,
+  },
+  compactSubtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  headerSaveButton: {
+    borderRadius: radius.sm,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  canvasWrap: {
+    height: 235,
+    position: 'relative',
+  },
+  previewCard: {
+    backgroundColor: colors.surface,
+    borderColor: '#D5E5DF',
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  previewHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  eyebrowRow: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: spacing.xs,
   },
-  headerSaveButton: {
-    minHeight: 38,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+  eyebrow: {
+    ...typography.caption,
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '800',
   },
-  headerBackButton: {
-    minHeight: 38,
+  dirtyBadge: {
+    backgroundColor: '#E9F6F0',
+    borderColor: '#CDE7DC',
+    borderRadius: radius.full,
+    borderWidth: 1,
     paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  canvasWrap: {
-    flex: 1,
-    minHeight: 280,
-    position: 'relative',
+  dirtyBadgeText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '800',
   },
   sidePanel: {
-    flexGrow: 1,
-    maxHeight: 420,
-  },
-  sidePanelKeyboard: {
     flex: 1,
-    maxHeight: undefined,
   },
   sidePanelContent: {
     gap: spacing.sm,
-    paddingBottom: 260,
+    paddingBottom: 180,
   },
   tools: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   toolSection: {
+    backgroundColor: colors.surface,
+    borderColor: '#E0EBE6',
+    borderRadius: radius.md,
+    borderWidth: 1,
     gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  toolHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  stepBadge: {
+    alignItems: 'center',
+    backgroundColor: '#E9F6F0',
+    borderRadius: radius.full,
+    height: 22,
+    justifyContent: 'center',
+    width: 22,
+  },
+  stepBadgeText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '800',
   },
   row: {
     flexDirection: 'row',
@@ -1050,8 +1315,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   optionButton: {
-    minHeight: 40,
+    minHeight: 42,
     paddingHorizontal: spacing.sm,
+    width: '31.5%',
   },
   addSizeRow: {
     alignItems: 'center',
@@ -1086,8 +1352,41 @@ const styles = StyleSheet.create({
   },
   toolTitle: {
     ...typography.caption,
-    color: colors.textSecondary,
-    fontWeight: '700',
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  editorAction: {
+    alignItems: 'center',
+    backgroundColor: '#FBFDFC',
+    borderColor: '#DCEAE4',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  editorActionActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  editorActionPressed: {
+    opacity: 0.84,
+  },
+  editorActionDisabled: {
+    opacity: 0.45,
+  },
+  editorActionLabel: {
+    ...typography.caption,
+    color: colors.primary,
+    flexShrink: 1,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  editorActionLabelActive: {
+    color: colors.surface,
   },
   colorPanel: {
     gap: spacing.sm,
@@ -1166,9 +1465,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   profileInfoCard: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
+    backgroundColor: '#FBFDFC',
+    borderColor: '#DCEAE4',
+    borderRadius: radius.md,
     borderWidth: 1,
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,

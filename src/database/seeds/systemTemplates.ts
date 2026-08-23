@@ -56,6 +56,24 @@ function frame(id: string, child: DesignNode, shape: FrameShape = 'rect'): Desig
   return { id, type: 'frame', shape, child };
 }
 
+function rollerShutterOnlyFrame(id: string, child: DesignNode, height: number): DesignNode {
+  return {
+    id,
+    type: 'frame',
+    shape: 'rect',
+    productType: 'roller_shutter_only',
+    rollerShutter: {
+      enabled: true,
+      height,
+      colorId: 'white',
+      colorName: 'Beyaz',
+      qualityId: 'standard',
+      qualityName: 'Standart',
+    },
+    child,
+  };
+}
+
 function verticalPanels(prefix: string, openings: OpeningType[]): DesignNode {
   if (openings.length === 1) {
     return panel(`${prefix}-panel-1`, openings[0] ?? 'fixed');
@@ -515,6 +533,26 @@ export const systemTemplates: DesignTemplate[] = [
     sortOrder: 121,
     child: panel('tpl-custom-empty-design-panel-1', 'fixed'),
   }),
+  {
+    id: 'tpl-roller-shutter-only',
+    name: 'Sadece Panjur',
+    description: 'PVC dograma olmadan, sadece panjur olcusu ve stok ihtiyaci icin.',
+    category: 'special',
+    source: 'system',
+    rootNode: rollerShutterOnlyFrame(
+      'tpl-roller-shutter-only-frame',
+      panel('tpl-roller-shutter-only-panel-1', 'fixed'),
+      800,
+    ),
+    defaultWidth: 1200,
+    defaultHeight: 1500,
+    previewAspectRatio: 1200 / 1500,
+    isFavorite: false,
+    sortOrder: 122,
+    isActive: true,
+    createdAt: seedDate,
+    updatedAt: seedDate,
+  },
   template({
     id: 'tpl-reference-1400-fixed-left-open-right',
     name: 'Referans 1400x1400 Sol Sabit Sag Acilir',
@@ -522,7 +560,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'window',
     width: 1400,
     height: 1400,
-    sortOrder: 122,
+    sortOrder: 123,
     child: verticalPanels('tpl-reference-1400-fixed-left-open-right', ['fixed', 'open-right']),
   }),
   template({
@@ -532,7 +570,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'door',
     width: 800,
     height: 2100,
-    sortOrder: 123,
+    sortOrder: 124,
     child: pvcPanel('tpl-wc-full-pvc-door-panel-1', 'door-right'),
   }),
   template({
@@ -542,7 +580,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'door',
     width: 800,
     height: 2100,
-    sortOrder: 124,
+    sortOrder: 125,
     child: split(
       'tpl-storage-half-pvc-door-split-1',
       'horizontal',
@@ -558,7 +596,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'special',
     width: 1200,
     height: 1200,
-    sortOrder: 125,
+    sortOrder: 126,
     shape: { type: 'triangle-top', peakRatio: 0.5 },
     child: panel('tpl-triangle-fixed-window-panel-1', 'fixed'),
   }),
@@ -569,7 +607,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'special',
     width: 1800,
     height: 1200,
-    sortOrder: 126,
+    sortOrder: 127,
     shape: { type: 'gable-top', peakRatio: 0.5, shoulderRatio: 0.36 },
     child: verticalPanels('tpl-gable-three-panel-window', ['fixed', 'open-right', 'fixed']),
   }),

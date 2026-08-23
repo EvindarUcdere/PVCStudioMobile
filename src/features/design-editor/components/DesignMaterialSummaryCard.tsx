@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { DesignProject } from '../../../domain/designs/entities/DesignProject';
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
+import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
 import { colors, radius, spacing, typography } from '../../../theme';
 
 type DesignMaterialSummaryCardProps = {
@@ -10,54 +11,73 @@ type DesignMaterialSummaryCardProps = {
 
 export function DesignMaterialSummaryCard({ design }: DesignMaterialSummaryCardProps) {
   const summary = calculateDesignMaterialSummary(design);
+  const shutterOnly = isRollerShutterOnlyDesign(design);
   const firstPanels = summary.panels.slice(0, 4);
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>Genel Tasarim Ozeti</Text>
-      <View style={styles.summaryGrid}>
-        <SummaryBox label="Panel" value={String(summary.panelCount)} />
-        <SummaryBox label="Cam" value={String(summary.glassCount)} />
-        <SummaryBox label="Acilir" value={String(summary.openingPanelCount)} />
-        <SummaryBox label="Sabit" value={String(summary.fixedPanelCount)} />
-      </View>
+      <Text style={styles.title}>{shutterOnly ? 'Panjur Ozeti' : 'Genel Tasarim Ozeti'}</Text>
+      {!shutterOnly ? (
+        <View style={styles.summaryGrid}>
+          <SummaryBox label="Panel" value={String(summary.panelCount)} />
+          <SummaryBox label="Cam" value={String(summary.glassCount)} />
+          <SummaryBox label="Acilir" value={String(summary.openingPanelCount)} />
+          <SummaryBox label="Sabit" value={String(summary.fixedPanelCount)} />
+        </View>
+      ) : null}
       <Info label="Dis olcu" value={`${summary.designWidth} x ${summary.designHeight} mm`} />
       <Info label="Adet" value={String(summary.quantity)} />
-      <Info label="Profil" value={summary.profileName} />
-      <View style={styles.colorRow}>
-        <Text style={styles.label}>Renk</Text>
-        <View style={styles.colorValue}>
-          <View style={[styles.colorDot, { backgroundColor: summary.profileColorHex }]} />
-          <Text style={styles.value}>{summary.profileColorName}</Text>
-        </View>
-      </View>
-      {summary.archHeight ? <Info label="Kemer yuksekligi" value={`${summary.archHeight} mm`} /> : null}
+      {!shutterOnly ? (
+        <>
+          <Info label="Profil" value={summary.profileName} />
+          <View style={styles.colorRow}>
+            <Text style={styles.label}>Renk</Text>
+            <View style={styles.colorValue}>
+              <View style={[styles.colorDot, { backgroundColor: summary.profileColorHex }]} />
+              <Text style={styles.value}>{summary.profileColorName}</Text>
+            </View>
+          </View>
+          {summary.archHeight ? <Info label="Kemer yuksekligi" value={`${summary.archHeight} mm`} /> : null}
+        </>
+      ) : null}
       {summary.rollerShutterHeight ? (
         <Info
           label="Panjur"
           value={`${summary.rollerShutterHeight} mm, ${summary.rollerShutterAreaSquareMeters} m2`}
         />
       ) : null}
-      <Info
-        label="Kasa/kanat"
-        value={`Kasa ${summary.frameWidth} mm, kanat ${summary.sashWidth} mm`}
-      />
-      <Info
-        label="Kayit/cam payi"
-        value={`Kayit ${summary.mullionWidth} mm, cam ${summary.glassRebate} mm`}
-      />
-      <View style={styles.panelList}>
-        <Text style={styles.sectionLabel}>Ilk cam olculeri</Text>
-        {firstPanels.map((panel, index) => (
+      {shutterOnly && design.rootNode.type === 'frame' && design.rootNode.rollerShutter?.enabled ? (
+        <>
+          <Info label="Panjur rengi" value={design.rootNode.rollerShutter.colorName ?? 'Beyaz'} />
+          <Info label="Panjur kalite" value={design.rootNode.rollerShutter.qualityName ?? 'Standart'} />
+        </>
+      ) : null}
+      {!shutterOnly ? (
+        <>
           <Info
-            key={panel.panelId}
-            label={`${panel.infillLabel} ${index + 1}`}
-            value={`${panel.glassWidth} x ${panel.glassHeight} mm`}
+            label="Kasa/kanat"
+            value={`Kasa ${summary.frameWidth} mm, kanat ${summary.sashWidth} mm`}
           />
-        ))}
-      </View>
+          <Info
+            label="Kayit/cam payi"
+            value={`Kayit ${summary.mullionWidth} mm, cam ${summary.glassRebate} mm`}
+          />
+          <View style={styles.panelList}>
+            <Text style={styles.sectionLabel}>Ilk cam olculeri</Text>
+            {firstPanels.map((panel, index) => (
+              <Info
+                key={panel.panelId}
+                label={`${panel.infillLabel} ${index + 1}`}
+                value={`${panel.glassWidth} x ${panel.glassHeight} mm`}
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
       <Text style={styles.description}>
-        Bu ozet teklif ve uretim listesi icin on hazirliktir; kesin kesim hesabi profil teknik kartlariyla netlesecek.
+        {shutterOnly
+          ? 'Bu ozet sadece panjur olcusu ve stok ihtiyaci icin kullanilir.'
+          : 'Bu ozet teklif ve uretim listesi icin on hazirliktir; kesin kesim hesabi profil teknik kartlariyla netlesecek.'}
       </Text>
     </View>
   );

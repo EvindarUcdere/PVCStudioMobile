@@ -48,6 +48,7 @@ import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparatio
 import {
   shareJobProductionPdf,
   shareJobProfileCutListPdf,
+  shareJobPositionsAndProfileCutListPdf,
   shareProductionOrderSnapshotPdf,
 } from '../../quotes/services/pdfService';
 
@@ -201,7 +202,14 @@ export function JobDetailsScreen() {
     try {
       if (productionOrders.length > 0) {
         for (const order of productionOrders) {
-          await shareProductionOrderSnapshotPdf(order);
+          await shareProductionOrderSnapshotPdf(order, {
+            jobName: job.name,
+            customerName: customer?.fullName ?? '',
+            customerPhone: customer?.phone ?? '',
+            customerAddress: customer?.address ?? '',
+            accountTitle: customer?.fullName ?? '',
+            quoteTotal,
+          });
         }
         return;
       }
@@ -246,6 +254,34 @@ export function JobDetailsScreen() {
     } catch (pdfError) {
       logger.error('Job profile cut list PDF share failed', pdfError);
       setError('Profil kesim PDF paylasilamadi.');
+    } finally {
+      setIsSharingPdf(false);
+    }
+  }
+
+  async function sharePositionsAndProfileCutListPdf() {
+    if (!job || !rates || designs.length === 0 || isSharingPdf) {
+      setError('Pozlar ve profil kesim PDF icin bu ise bagli en az bir tasarim olmali.');
+      return;
+    }
+
+    setIsSharingPdf(true);
+    setError(null);
+    try {
+      await shareJobPositionsAndProfileCutListPdf({
+        jobName: job.name,
+        customerName: customer?.fullName ?? '',
+        customerPhone: customer?.phone ?? '',
+        customerAddress: customer?.address ?? '',
+        accountTitle: customer?.fullName ?? '',
+        quoteTotal,
+        designs,
+        rates,
+        stockItems,
+      });
+    } catch (pdfError) {
+      logger.error('Positions and profile cut list PDF share failed', pdfError);
+      setError('Pozlar ve profil kesim PDF paylasilamadi.');
     } finally {
       setIsSharingPdf(false);
     }
@@ -348,7 +384,14 @@ export function JobDetailsScreen() {
     setIsSharingPdf(true);
     setError(null);
     try {
-      await shareProductionOrderSnapshotPdf(order);
+      await shareProductionOrderSnapshotPdf(order, {
+        jobName: job?.name ?? '',
+        customerName: customer?.fullName ?? '',
+        customerPhone: customer?.phone ?? '',
+        customerAddress: customer?.address ?? '',
+        accountTitle: customer?.fullName ?? '',
+        quoteTotal,
+      });
     } catch (pdfError) {
       logger.error('Production order snapshot PDF share failed', pdfError);
       setError('Uretim emri PDF paylasilamadi.');
@@ -612,6 +655,13 @@ export function JobDetailsScreen() {
           loading={isSharingPdf}
           disabled={isSharingPdf || designs.length === 0}
           onPress={() => void shareJobPdf()}
+        />
+        <AppButton
+          label="Pozlar ve Profil Kesim PDF"
+          variant="secondary"
+          loading={isSharingPdf}
+          disabled={isSharingPdf || designs.length === 0}
+          onPress={() => void sharePositionsAndProfileCutListPdf()}
         />
         <AppButton
           label="Profil Kesim PDF"

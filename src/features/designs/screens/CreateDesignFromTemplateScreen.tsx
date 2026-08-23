@@ -28,6 +28,11 @@ import { Customer } from '../../../domain/customers/entities/Customer';
 import { defaultProfileColorId } from '../../../domain/designs/colors/profileColorOptions';
 import { ProfileSystemSelection } from '../../../domain/designs/entities/ProfileSystemSelection';
 import { getDefaultProfileSystemPriceOption } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
+import {
+  rollerShutterColorOptions,
+  rollerShutterQualityOptions,
+} from '../../../domain/designs/rollerShutterOptions';
 import { ProductionProfileSystem } from '../../../domain/production-calculation/types';
 import { createDesignFromTemplateInputSchema } from '../../../domain/templates/factories/createDesignFromTemplate';
 import { DesignTemplate } from '../../../domain/templates/entities/DesignTemplate';
@@ -58,6 +63,8 @@ export function CreateDesignFromTemplateScreen() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [profileSystems, setProfileSystems] = useState<ProductionProfileSystem[]>([]);
   const [selectedProfileSystemId, setSelectedProfileSystemId] = useState<string | null>(null);
+  const [selectedRollerShutterColorId, setSelectedRollerShutterColorId] = useState('white');
+  const [selectedRollerShutterQualityId, setSelectedRollerShutterQualityId] = useState('standard');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -91,14 +98,15 @@ export function CreateDesignFromTemplateScreen() {
         const customerRepository = await createCustomerRepository();
         const companyProfile = await getCompanyProfile();
         const selectedTemplate = await repository.getById(templateId);
+        const shutterOnly = selectedTemplate ? isTemplateRollerShutterOnly(selectedTemplate) : false;
         const normalizedCompanyId = normalizeCompanyId(companyProfile.companyId);
-        const savedProfileSystems = normalizedCompanyId
+        const savedProfileSystems = normalizedCompanyId && !shutterOnly
           ? await listProductionProfileSystemsFromCloud(normalizedCompanyId)
           : [];
         const activeProfileSystems = savedProfileSystems.filter((profileSystem) => profileSystem.status !== 'ARCHIVED');
         setCustomers(await customerRepository.list({ limit: 100 }));
         setProfileSystems(activeProfileSystems);
-        setSelectedProfileSystemId(activeProfileSystems[0]?.id ?? null);
+        setSelectedProfileSystemId(shutterOnly ? null : activeProfileSystems[0]?.id ?? null);
         setSelectedCustomerId(customerId ?? null);
         setTemplate(selectedTemplate);
         if (selectedTemplate) {
@@ -158,12 +166,16 @@ export function CreateDesignFromTemplateScreen() {
       const templateRepository = await createTemplateRepository();
       const designRepository = await createDesignRepository();
       const service = createTemplateService(templateRepository, designRepository);
-      const selectedProfileSystem =
-        profileSystems.find((profileSystem) => profileSystem.id === selectedProfileSystemId) ?? null;
+      const shutterOnly = isTemplateRollerShutterOnly(template);
+      const selectedProfileSystem = shutterOnly
+        ? null
+        : profileSystems.find((profileSystem) => profileSystem.id === selectedProfileSystemId) ?? null;
       const project = await service.createDesign({
         templateId: template.id,
         ...parsed.data,
         profileSystem: toDesignProfileSystemSelection(selectedProfileSystem),
+        rollerShutterColorId: shutterOnly ? selectedRollerShutterColorId : null,
+        rollerShutterQualityId: shutterOnly ? selectedRollerShutterQualityId : null,
       });
       void backupDesignToCloud(project);
       router.replace(routes.designEditor(project.id));
@@ -196,6 +208,8 @@ export function CreateDesignFromTemplateScreen() {
     );
   }
 
+  const shutterOnly = isTemplateRollerShutterOnly(template);
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -210,17 +224,33 @@ export function CreateDesignFromTemplateScreen() {
         <View style={styles.form}>
           <FormField control={control} name="name" label="Tasarım Adı" keyboardType="default" />
           <FormField control={control} name="jobName" label="Is adi" keyboardType="default" />
+          {shutterOnly ? (
+            <View style={styles.selectorPanel}>
+              <Text style={styles.selectorTitle}>Panjur isi</Text>
+              <Text style={styles.selectorCaption}>
+                PVC profil ve cam sistemi secilmez; genislik, yukseklik ve adet panjur stogu icin kullanilir.
+              </Text>
+            </View>
+          ) : null}
+          {shutterOnly ? (
+            <RollerShutterSelector
+              selectedColorId={selectedRollerShutterColorId}
+              selectedQualityId={selectedRollerShutterQualityId}
+              onSelectColor={setSelectedRollerShutterColorId}
+              onSelectQuality={setSelectedRollerShutterQualityId}
+            />
+          ) : null}
           <FormField
             control={control}
             name="width"
-            label="Genişlik (mm)"
+            label={shutterOnly ? 'Panjur genisligi (mm)' : 'Genişlik (mm)'}
             keyboardType="numeric"
             sanitize={sanitizeIntegerInput}
           />
           <FormField
             control={control}
             name="height"
-            label="Yükseklik (mm)"
+            label={shutterOnly ? 'Panjur yuksekligi (mm)' : 'Yükseklik (mm)'}
             keyboardType="numeric"
             sanitize={sanitizeIntegerInput}
           />
@@ -236,11 +266,13 @@ export function CreateDesignFromTemplateScreen() {
             selectedCustomerId={selectedCustomerId}
             onSelectCustomer={setSelectedCustomerId}
           />
-          <ProfileSystemSelector
-            profileSystems={profileSystems}
-            selectedProfileSystemId={selectedProfileSystemId}
-            onSelectProfileSystem={setSelectedProfileSystemId}
-          />
+          {!shutterOnly ? (
+            <ProfileSystemSelector
+              profileSystems={profileSystems}
+              selectedProfileSystemId={selectedProfileSystemId}
+              onSelectProfileSystem={setSelectedProfileSystemId}
+            />
+          ) : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <AppButton
             label="Tasarımı Oluştur"
@@ -287,6 +319,61 @@ function FormField({ control, name, label, keyboardType, sanitize }: FormFieldPr
         </View>
       )}
     />
+  );
+}
+
+function RollerShutterSelector({
+  selectedColorId,
+  selectedQualityId,
+  onSelectColor,
+  onSelectQuality,
+}: {
+  selectedColorId: string;
+  selectedQualityId: string;
+  onSelectColor: (colorId: string) => void;
+  onSelectQuality: (qualityId: string) => void;
+}) {
+  return (
+    <View style={styles.selectorPanel}>
+      <Text style={styles.selectorTitle}>Panjur rengi</Text>
+      <View style={styles.optionGrid}>
+        {rollerShutterColorOptions.map((option) => (
+          <Pressable
+            key={option.id}
+            accessibilityRole="button"
+            onPress={() => onSelectColor(option.id)}
+            style={[styles.profileOption, selectedColorId === option.id ? styles.profileOptionSelected : null]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[styles.profileOptionTitle, selectedColorId === option.id ? styles.profileOptionTitleSelected : null]}
+            >
+              {option.name}
+            </Text>
+            <Text style={styles.selectorCaption}>x{option.priceMultiplier}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.selectorTitle}>Panjur kalite</Text>
+      <View style={styles.optionGrid}>
+        {rollerShutterQualityOptions.map((option) => (
+          <Pressable
+            key={option.id}
+            accessibilityRole="button"
+            onPress={() => onSelectQuality(option.id)}
+            style={[styles.profileOption, selectedQualityId === option.id ? styles.profileOptionSelected : null]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[styles.profileOptionTitle, selectedQualityId === option.id ? styles.profileOptionTitleSelected : null]}
+            >
+              {option.name}
+            </Text>
+            <Text style={styles.selectorCaption}>{option.squareMeterPrice.toLocaleString('tr-TR')} TL/m2</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -354,7 +441,7 @@ function toDesignProfileSystemSelection(
 
   const estimateDefault = getDefaultProfileSystemPriceOption();
 
-  return {
+  const selection: ProfileSystemSelection = {
     brandId: estimateDefault.id,
     seriesId: estimateDefault.id,
     profileWidth: estimateDefault.profileWidth,
@@ -369,14 +456,61 @@ function toDesignProfileSystemSelection(
     productionProfileSystemName: profileSystem.displayName,
     productionProfileSystemVersion: profileSystem.version,
     productionProfileSystemStatus: profileSystem.status,
-    productionFrameProfileCode: profileSystem.frameProfileCode,
-    productionSashProfileCode: profileSystem.sashProfileCode,
-    productionMullionProfileCode: profileSystem.mullionProfileCode,
-    productionTransomProfileCode: profileSystem.transomProfileCode,
-    productionGlazingBeadProfileCode: profileSystem.glazingBeadProfileCode,
-    productionGasketCode: profileSystem.gasketCode,
-    productionHardwareSetCode: profileSystem.hardwareSetCode,
   };
+
+  assignOptionalProfileCode(selection, 'productionFrameProfileCode', profileSystem.frameProfileCode);
+  assignOptionalProfileCode(selection, 'productionSashProfileCode', profileSystem.sashProfileCode);
+  assignOptionalProfileCode(selection, 'productionMullionProfileCode', profileSystem.mullionProfileCode);
+  assignOptionalProfileCode(selection, 'productionTransomProfileCode', profileSystem.transomProfileCode);
+  assignOptionalProfileCode(selection, 'productionGlazingBeadProfileCode', profileSystem.glazingBeadProfileCode);
+  assignOptionalProfileCode(selection, 'productionGasketCode', profileSystem.gasketCode);
+  assignOptionalProfileCode(selection, 'productionHardwareSetCode', profileSystem.hardwareSetCode);
+
+  return selection;
+}
+
+function assignOptionalProfileCode(
+  selection: ProfileSystemSelection,
+  key:
+    | 'productionFrameProfileCode'
+    | 'productionSashProfileCode'
+    | 'productionMullionProfileCode'
+    | 'productionTransomProfileCode'
+    | 'productionGlazingBeadProfileCode'
+    | 'productionGasketCode'
+    | 'productionHardwareSetCode',
+  value: string | null | undefined,
+) {
+  const trimmed = value?.trim();
+  if (trimmed) {
+    selection[key] = trimmed;
+  }
+}
+
+function isTemplateRollerShutterOnly(template: DesignTemplate): boolean {
+  return isRollerShutterOnlyDesign({
+    id: template.id,
+    name: template.name,
+    customerId: null,
+    templateId: template.id,
+    width: template.defaultWidth,
+    height: template.defaultHeight,
+    quantity: 1,
+    jobStatus: 'draft',
+    jobName: null,
+    jobId: null,
+    unit: 'mm',
+    rootNode: template.rootNode,
+    profileSystem: null,
+    defaultGlass: null,
+    accessories: [],
+    notes: null,
+    createdAt: template.createdAt,
+    updatedAt: template.updatedAt,
+    deletedAt: null,
+    syncStatus: 'local',
+    version: 1,
+  });
 }
 
 function confirmBack(hasUnsavedInput: boolean) {

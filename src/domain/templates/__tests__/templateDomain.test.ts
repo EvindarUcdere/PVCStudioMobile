@@ -8,9 +8,9 @@ import { templateCategories } from '../enums/TemplateCategory';
 import { systemTemplates } from '../../../database/seeds/systemTemplates';
 
 describe('system templates', () => {
-  it('contains exactly 36 active system templates with unique ids', () => {
-    expect(systemTemplates).toHaveLength(36);
-    expect(new Set(systemTemplates.map((template) => template.id)).size).toBe(36);
+  it('contains exactly 37 active system templates with unique ids', () => {
+    expect(systemTemplates).toHaveLength(37);
+    expect(new Set(systemTemplates.map((template) => template.id)).size).toBe(37);
     expect(
       systemTemplates.every((template) => template.source === 'system' && template.isActive),
     ).toBe(true);
@@ -122,6 +122,22 @@ describe('system templates', () => {
       'fixed',
     ]);
   });
+
+  it('contains a roller shutter only template', () => {
+    const rollerShutter = systemTemplates.find((template) => template.id === 'tpl-roller-shutter-only');
+
+    expect(rollerShutter?.category).toBe('special');
+    expect(rollerShutter?.rootNode.type).toBe('frame');
+    if (rollerShutter?.rootNode.type === 'frame') {
+      expect(rollerShutter.rootNode.productType).toBe('roller_shutter_only');
+      expect(rollerShutter.rootNode.rollerShutter).toMatchObject({
+        enabled: true,
+        height: 800,
+        colorId: 'white',
+        qualityId: 'standard',
+      });
+    }
+  });
 });
 
 describe('createDesignFromTemplate', () => {
@@ -175,6 +191,24 @@ describe('createDesignFromTemplate', () => {
 
     expect(project.profileSystem?.productionProfileSystemId).toBe('profile-system-1');
     expect(project.profileSystem?.productionProfileSystemVersion).toBe('1.0.0');
+    expect(() => designProjectSchema.parse(project)).not.toThrow();
+  });
+
+  it('uses the entered height as the shutter height for roller shutter only designs', () => {
+    const template = systemTemplates.find((item) => item.id === 'tpl-roller-shutter-only')!;
+    const project = createDesignFromTemplate({
+      template,
+      name: 'Sadece Panjur',
+      width: 1200,
+      height: 1500,
+      quantity: 1,
+    });
+
+    expect(project.rootNode.type).toBe('frame');
+    if (project.rootNode.type === 'frame') {
+      expect(project.rootNode.productType).toBe('roller_shutter_only');
+      expect(project.rootNode.rollerShutter?.height).toBe(800);
+    }
     expect(() => designProjectSchema.parse(project)).not.toThrow();
   });
 });

@@ -2,6 +2,10 @@ import { createDesignFromTemplate } from '../../../domain/templates/factories/cr
 import { DesignRepository } from '../../../database/repositories/DesignRepository';
 import { TemplateRepository } from '../../../database/repositories/TemplateRepository';
 import { ProfileSystemSelection } from '../../../domain/designs/entities/ProfileSystemSelection';
+import {
+  getRollerShutterColorOption,
+  getRollerShutterQualityOption,
+} from '../../../domain/designs/rollerShutterOptions';
 
 export type CreateDesignFromTemplateFormInput = {
   templateId: string;
@@ -13,6 +17,8 @@ export type CreateDesignFromTemplateFormInput = {
   jobName?: string | null | undefined;
   jobId?: string | null | undefined;
   profileSystem?: ProfileSystemSelection | null | undefined;
+  rollerShutterColorId?: string | null | undefined;
+  rollerShutterQualityId?: string | null | undefined;
 };
 
 export function createTemplateService(
@@ -35,7 +41,23 @@ export function createTemplateService(
         customerId: input.customerId ?? null,
         jobName: input.jobName ?? null,
         jobId: input.jobId ?? null,
+        profileSystem: input.profileSystem ?? null,
       });
+
+      if (project.rootNode.type === 'frame' && project.rootNode.rollerShutter?.enabled) {
+        const color = getRollerShutterColorOption(input.rollerShutterColorId);
+        const quality = getRollerShutterQualityOption(input.rollerShutterQualityId);
+        project.rootNode = {
+          ...project.rootNode,
+          rollerShutter: {
+            ...project.rootNode.rollerShutter,
+            colorId: color.id,
+            colorName: color.name,
+            qualityId: quality.id,
+            qualityName: quality.name,
+          },
+        };
+      }
 
       return designRepository.create(project);
     },

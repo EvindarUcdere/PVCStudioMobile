@@ -9,6 +9,7 @@ import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
 
@@ -19,6 +20,7 @@ type DesignPriceEstimateCardProps = {
 export function DesignPriceEstimateCard({ design }: DesignPriceEstimateCardProps) {
   const [rates, setRates] = useState<PriceEstimateRates>(defaultPriceEstimateRates);
   const estimate = calculateDesignPriceEstimate(design, rates);
+  const shutterOnly = isRollerShutterOnlyDesign(design);
 
   useFocusEffect(
     useCallback(() => {
@@ -50,22 +52,39 @@ export function DesignPriceEstimateCard({ design }: DesignPriceEstimateCardProps
         <Text style={styles.totalLabel}>Toplam</Text>
         <Text style={styles.totalValue}>{formatCurrency(estimate.total)}</Text>
       </View>
-      <Info label="Profil kalitesi" value={estimate.selectedProfileSystem.name} />
-      <Info label="Cam tipi" value={estimate.selectedGlassType.name} />
-      <Info label="Renk" value={estimate.selectedColor.name} />
+      {!shutterOnly ? (
+        <>
+          <Info label="Profil kalitesi" value={estimate.selectedProfileSystem.name} />
+          <Info label="Cam tipi" value={estimate.selectedGlassType.name} />
+          <Info label="Renk" value={estimate.selectedColor.name} />
+        </>
+      ) : null}
       <Info label="Birim tutar" value={formatCurrency(estimate.unitTotal)} />
       <Info label="Adet" value={String(estimate.summary.quantity)} />
-      <Info label="Profil" value={`${estimate.profileLengthMeters} m`} />
-      <Info label="Cam alani" value={`${estimate.glassAreaSquareMeters} m2`} />
-      <Info label="Profil tutari" value={formatCurrency(estimate.profileSubtotal)} />
-      <Info label="Cam tutari" value={formatCurrency(estimate.glassSubtotal)} />
-      <Info label="Aksam/kayit" value={formatCurrency(estimate.hardwareSubtotal)} />
+      {shutterOnly ? (
+        <>
+          <Info label="Panjur rengi" value={estimate.selectedRollerShutterColor?.name ?? '-'} />
+          <Info label="Panjur kalite" value={estimate.selectedRollerShutterQuality?.name ?? '-'} />
+          <Info label="Panjur tutari" value={formatCurrency(estimate.rollerShutterSubtotal)} />
+        </>
+      ) : null}
+      {!shutterOnly ? (
+        <>
+          <Info label="Profil" value={`${estimate.profileLengthMeters} m`} />
+          <Info label="Cam alani" value={`${estimate.glassAreaSquareMeters} m2`} />
+          <Info label="Profil tutari" value={formatCurrency(estimate.profileSubtotal)} />
+          <Info label="Cam tutari" value={formatCurrency(estimate.glassSubtotal)} />
+          <Info label="Aksam/kayit" value={formatCurrency(estimate.hardwareSubtotal)} />
+        </>
+      ) : null}
       {estimate.archSubtotal > 0 ? <Info label="Kemer farki" value={formatCurrency(estimate.archSubtotal)} /> : null}
       <Info label="Malzeme karsiligi" value={formatCurrency(estimate.materialSubtotal)} />
       <Info label={`Hizmet payi (%${estimate.rates.serviceLaborRate})`} value={formatCurrency(estimate.serviceLaborSubtotal)} />
-      <Info label="Renk katsayisi" value={`x${estimate.colorMultiplier}`} />
+      {!shutterOnly ? <Info label="Renk katsayisi" value={`x${estimate.colorMultiplier}`} /> : null}
       <Text style={styles.description}>
-        Toplam teklif, malzeme karsiligi uzerine hizmet payi eklenerek hesaplanir. Hizmet payi gider degildir.
+        {shutterOnly
+          ? 'Sadece panjur icin PVC profil ve cam kalemleri hesaplanmaz; panjur malzemesi stok ihtiyacinda takip edilir.'
+          : 'Toplam teklif, malzeme karsiligi uzerine hizmet payi eklenerek hesaplanir. Hizmet payi gider degildir.'}
       </Text>
     </View>
   );
