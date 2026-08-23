@@ -283,6 +283,11 @@ export const DesignCanvas = memo(function DesignCanvas({
         ) : layoutState.layout ? (
           <Svg pointerEvents="none" width={canvasSize.width} height={canvasSize.height}>
             <Defs>
+              <LinearGradient id="glassGradient" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor="#9DD7EE" stopOpacity="0.84" />
+                <Stop offset="0.5" stopColor="#F4FCFE" stopOpacity="0.98" />
+                <Stop offset="1" stopColor="#CBEFF8" stopOpacity="0.9" />
+              </LinearGradient>
               <Pattern id="canvasGrid" width="18" height="18" patternUnits="userSpaceOnUse">
                 <Path
                   d="M 18 0 L 0 0 0 18"
@@ -301,11 +306,10 @@ export const DesignCanvas = memo(function DesignCanvas({
               height={canvasSize.height}
               fill="url(#canvasGrid)"
             />
-            <RollerShutterBox
-              x={layoutState.layout.frameBounds.x}
-              y={layoutState.layout.frameBounds.y}
-              width={layoutState.layout.frameBounds.width}
-              height={layoutState.layout.frameBounds.height}
+            <RollerShutterSampleWindow
+              frame={layoutState.layout.frameBounds}
+              profilePalette={profilePalette}
+              shutterColorId={frameNode?.rollerShutter?.colorId ?? null}
             />
             <DimensionLine
               orientation="horizontal"
@@ -1538,11 +1542,15 @@ function RollerShutterBox({
   y,
   width,
   height,
+  fill = '#C9D0CF',
+  stroke = '#6F7B78',
 }: {
   x: number;
   y: number;
   width: number;
   height: number;
+  fill?: string;
+  stroke?: string;
 }) {
   const lineCount = Math.max(3, Math.floor(height / 9));
   const lines = Array.from(
@@ -1557,8 +1565,8 @@ function RollerShutterBox({
         y={y + 5}
         width={Math.max(0, width - 10)}
         height={Math.max(0, height - 10)}
-        fill="#C9D0CF"
-        stroke="#6F7B78"
+        fill={fill}
+        stroke={stroke}
         strokeWidth={1.5}
       />
       {lines.map((lineY, index) => (
@@ -1568,12 +1576,151 @@ function RollerShutterBox({
           y1={lineY}
           x2={x + width - 12}
           y2={lineY}
-          stroke="#8A9693"
+          stroke={stroke}
+          strokeOpacity={0.72}
           strokeWidth={1}
         />
       ))}
     </G>
   );
+}
+
+function RollerShutterSampleWindow({
+  frame,
+  profilePalette,
+  shutterColorId,
+}: {
+  frame: NodeBounds;
+  profilePalette: ProfilePalette;
+  shutterColorId?: string | null;
+}) {
+  const boxHeight = Math.max(18, Math.min(42, frame.height * 0.16));
+  const windowY = frame.y + boxHeight;
+  const windowHeight = Math.max(1, frame.height - boxHeight);
+  const frameThickness = Math.max(7, Math.min(16, Math.min(frame.width, windowHeight) * 0.07));
+  const mullionWidth = Math.max(5, Math.min(12, frameThickness * 0.72));
+  const glassInset = frameThickness + 5;
+  const shutterDropHeight = Math.max(28, windowHeight * 0.52);
+  const shutterPalette = getShutterPreviewPalette(shutterColorId);
+  const leftGlass = {
+    x: frame.x + glassInset,
+    y: windowY + glassInset,
+    width: Math.max(1, frame.width / 2 - glassInset - mullionWidth / 2),
+    height: Math.max(1, windowHeight - glassInset * 2),
+  };
+  const rightGlass = {
+    x: frame.x + frame.width / 2 + mullionWidth / 2,
+    y: windowY + glassInset,
+    width: Math.max(1, frame.width / 2 - glassInset - mullionWidth / 2),
+    height: Math.max(1, windowHeight - glassInset * 2),
+  };
+
+  return (
+    <G>
+      <Rect
+        x={frame.x}
+        y={frame.y}
+        width={frame.width}
+        height={boxHeight}
+        fill={shutterPalette.box}
+        stroke={shutterPalette.stroke}
+        strokeWidth={1.5}
+      />
+      <Line
+        x1={frame.x + 8}
+        y1={frame.y + boxHeight * 0.55}
+        x2={frame.x + frame.width - 8}
+        y2={frame.y + boxHeight * 0.55}
+        stroke={shutterPalette.stroke}
+        strokeOpacity={0.6}
+        strokeWidth={1}
+      />
+      <Rect
+        x={frame.x}
+        y={windowY}
+        width={frame.width}
+        height={windowHeight}
+        fill={profilePalette.mid}
+        stroke={profilePalette.stroke}
+        strokeWidth={2}
+      />
+      <Rect
+        x={frame.x + frameThickness}
+        y={windowY + frameThickness}
+        width={Math.max(1, frame.width - frameThickness * 2)}
+        height={Math.max(1, windowHeight - frameThickness * 2)}
+        fill={profilePalette.highlight}
+        stroke={profilePalette.innerLine}
+        strokeWidth={1}
+      />
+      {[leftGlass, rightGlass].map((glass, index) => (
+        <G key={`sample-glass-${index}`}>
+          <Rect
+            x={glass.x}
+            y={glass.y}
+            width={glass.width}
+            height={glass.height}
+            fill="url(#glassGradient)"
+            stroke="#9FB0AD"
+            strokeWidth={1.1}
+          />
+          <Line
+            x1={glass.x + glass.width * 0.18}
+            y1={glass.y + 5}
+            x2={glass.x + glass.width - 5}
+            y2={glass.y + glass.height * 0.45}
+            stroke="#FFFFFF"
+            strokeOpacity={0.58}
+            strokeWidth={1.2}
+          />
+        </G>
+      ))}
+      <Rect
+        x={frame.x + frame.width / 2 - mullionWidth / 2}
+        y={windowY + frameThickness}
+        width={mullionWidth}
+        height={Math.max(1, windowHeight - frameThickness * 2)}
+        fill={profilePalette.mid}
+        stroke={profilePalette.stroke}
+        strokeWidth={1}
+      />
+      <RollerShutterBox
+        x={frame.x + frameThickness * 0.55}
+        y={windowY + frameThickness * 0.55}
+        width={Math.max(1, frame.width - frameThickness * 1.1)}
+        height={Math.min(shutterDropHeight, windowHeight - frameThickness * 1.1)}
+        fill={shutterPalette.lamel}
+        stroke={shutterPalette.stroke}
+      />
+      <Rect
+        x={frame.x + frameThickness * 0.55}
+        y={windowY + frameThickness * 0.55 + Math.min(shutterDropHeight, windowHeight - frameThickness * 1.1) - 2}
+        width={Math.max(1, frame.width - frameThickness * 1.1)}
+        height={4}
+        fill={shutterPalette.stroke}
+        opacity={0.9}
+      />
+    </G>
+  );
+}
+
+function getShutterPreviewPalette(colorId?: string | null): {
+  box: string;
+  lamel: string;
+  stroke: string;
+} {
+  switch (colorId) {
+    case 'anthracite':
+      return { box: '#5D6665', lamel: '#737D7B', stroke: '#313A39' };
+    case 'cream':
+      return { box: '#EEE4CB', lamel: '#F5EBD4', stroke: '#B7A987' };
+    case 'golden-oak':
+      return { box: '#B88749', lamel: '#C99B5D', stroke: '#7A552E' };
+    case 'walnut':
+      return { box: '#7A563B', lamel: '#8A6548', stroke: '#4D3524' };
+    default:
+      return { box: '#DDE2E0', lamel: '#C9D0CF', stroke: '#6F7B78' };
+  }
 }
 
 function BeveledRect({

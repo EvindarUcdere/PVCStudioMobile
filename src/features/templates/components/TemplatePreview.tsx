@@ -443,6 +443,21 @@ export const TemplatePreview = memo(function TemplatePreview({
     [rootNode, viewBoxHeight],
   );
   const isSingleTrianglePanel = frameIsTriangle && panels.length === 1;
+  const shutterOnly = rootNode.type === 'frame' && rootNode.productType === 'roller_shutter_only';
+
+  if (shutterOnly) {
+    return (
+      <Svg width="100%" height="100%" viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}>
+        <PreviewRollerShutterSample
+          x={padding}
+          y={padding}
+          width={viewBoxWidth - padding * 2}
+          height={viewBoxHeight - padding * 2}
+          profilePalette={profilePalette}
+        />
+      </Svg>
+    );
+  }
 
   return (
     <Svg width="100%" height="100%" viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}>
@@ -680,6 +695,92 @@ function PreviewRollerShutter({
           strokeWidth={0.8}
         />
       ))}
+    </G>
+  );
+}
+
+function PreviewRollerShutterSample({
+  x,
+  y,
+  width,
+  height,
+  profilePalette,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  profilePalette: ProfilePalette;
+}) {
+  const boxHeight = Math.max(12, Math.min(30, height * 0.16));
+  const windowY = y + boxHeight;
+  const windowHeight = Math.max(1, height - boxHeight);
+  const frameInset = Math.max(6, Math.min(12, Math.min(width, windowHeight) * 0.07));
+  const mullionWidth = Math.max(4, frameInset * 0.7);
+  const glassInset = frameInset + 5;
+  const shutterHeight = Math.max(18, windowHeight * 0.52);
+  const glassWidth = Math.max(1, width / 2 - glassInset - mullionWidth / 2);
+  const glassHeight = Math.max(1, windowHeight - glassInset * 2);
+
+  return (
+    <G>
+      <Rect
+        x={x}
+        y={y}
+        width={width}
+        height={boxHeight}
+        fill="#DDE2E0"
+        stroke="#6F7B78"
+        strokeWidth={1.2}
+      />
+      <Rect
+        x={x}
+        y={windowY}
+        width={width}
+        height={windowHeight}
+        fill={profilePalette.outer}
+        stroke={colors.textPrimary}
+        strokeWidth={1.8}
+      />
+      <Rect
+        x={x + frameInset}
+        y={windowY + frameInset}
+        width={Math.max(1, width - frameInset * 2)}
+        height={Math.max(1, windowHeight - frameInset * 2)}
+        fill={profilePalette.inner}
+        stroke={profilePalette.stroke}
+        strokeWidth={1}
+      />
+      {[0, 1].map((index) => {
+        const glassX = index === 0 ? x + glassInset : x + width / 2 + mullionWidth / 2;
+        return (
+          <Rect
+            key={`preview-sample-glass-${index}`}
+            x={glassX}
+            y={windowY + glassInset}
+            width={glassWidth}
+            height={glassHeight}
+            fill="#D8E6F5"
+            stroke="#AEBBB7"
+            strokeWidth={1}
+          />
+        );
+      })}
+      <Rect
+        x={x + width / 2 - mullionWidth / 2}
+        y={windowY + frameInset}
+        width={mullionWidth}
+        height={Math.max(1, windowHeight - frameInset * 2)}
+        fill={profilePalette.outer}
+        stroke={profilePalette.stroke}
+        strokeWidth={1}
+      />
+      <PreviewRollerShutter
+        x={x + frameInset * 0.55}
+        y={windowY + frameInset * 0.55}
+        width={Math.max(1, width - frameInset * 1.1)}
+        height={Math.min(shutterHeight, windowHeight - frameInset * 1.1)}
+      />
     </G>
   );
 }

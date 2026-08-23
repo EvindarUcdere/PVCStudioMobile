@@ -26,6 +26,10 @@ import {
   PriceEstimateRates,
   ProfileSystemPriceOption,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import type {
+  RollerShutterColorOption,
+  RollerShutterQualityOption,
+} from '../../../domain/designs/rollerShutterOptions';
 import type { ProductionProfilePricingMethod } from '../../../domain/designs/pricing/productionProfilePricing';
 import {
   backupPricingSettingsToCloud,
@@ -47,6 +51,16 @@ type FormValues = {
   profileSystems: Record<string, string>;
   glassTypes: Record<string, string>;
   colorMultipliers: Record<string, string>;
+  rollerShutterColors: Record<string, string>;
+  rollerShutterQualities: Record<
+    string,
+    {
+      squareMeterPrice: string;
+      boxCoverMeterPrice: string;
+      bottomCoverMeterPrice: string;
+      kitPrice: string;
+    }
+  >;
 };
 
 export function PricingSettingsScreen() {
@@ -97,6 +111,38 @@ export function PricingSettingsScreen() {
       [section]: {
         ...current[section],
         [id]: value,
+      },
+    }));
+    clearStatus();
+  }
+
+  function updateRollerShutterColor(id: string, value: string) {
+    setValues((current) => ({
+      ...current,
+      rollerShutterColors: {
+        ...current.rollerShutterColors,
+        [id]: value,
+      },
+    }));
+    clearStatus();
+  }
+
+  function updateRollerShutterQuality(
+    id: string,
+    key: keyof FormValues['rollerShutterQualities'][string],
+    value: string,
+  ) {
+    setValues((current) => ({
+      ...current,
+      rollerShutterQualities: {
+        ...current.rollerShutterQualities,
+        [id]: {
+          squareMeterPrice: current.rollerShutterQualities[id]?.squareMeterPrice ?? '',
+          boxCoverMeterPrice: current.rollerShutterQualities[id]?.boxCoverMeterPrice ?? '',
+          bottomCoverMeterPrice: current.rollerShutterQualities[id]?.bottomCoverMeterPrice ?? '',
+          kitPrice: current.rollerShutterQualities[id]?.kitPrice ?? '',
+          [key]: value,
+        },
       },
     }));
     clearStatus();
@@ -284,6 +330,55 @@ export function PricingSettingsScreen() {
             />
           </Section>
 
+          <Section title="Panjur renk farklari">
+            {settings.rollerShutterColors.map((option) => (
+              <PriceRow
+                key={option.id}
+                label={option.name}
+                detail="Panjur malzeme fiyat carpanidir"
+                suffix="x"
+                value={values.rollerShutterColors[option.id] ?? ''}
+                onChangeText={(value) => updateRollerShutterColor(option.id, value)}
+              />
+            ))}
+          </Section>
+
+          <Section title="Panjur kalite fiyatlari">
+            {settings.rollerShutterQualities.map((option) => (
+              <View key={option.id} style={styles.subSection}>
+                <Text style={styles.subSectionTitle}>{option.name}</Text>
+                <PriceRow
+                  label="Lamel"
+                  detail="Panjur alanina gore hesaplanir"
+                  suffix="TL / m2"
+                  value={values.rollerShutterQualities[option.id]?.squareMeterPrice ?? ''}
+                  onChangeText={(value) => updateRollerShutterQuality(option.id, 'squareMeterPrice', value)}
+                />
+                <PriceRow
+                  label="Kutu kapagi"
+                  detail="Panjur genisligine gore hesaplanir"
+                  suffix="TL / m"
+                  value={values.rollerShutterQualities[option.id]?.boxCoverMeterPrice ?? ''}
+                  onChangeText={(value) => updateRollerShutterQuality(option.id, 'boxCoverMeterPrice', value)}
+                />
+                <PriceRow
+                  label="Alt kapak"
+                  detail="Panjur genisligine gore hesaplanir"
+                  suffix="TL / m"
+                  value={values.rollerShutterQualities[option.id]?.bottomCoverMeterPrice ?? ''}
+                  onChangeText={(value) => updateRollerShutterQuality(option.id, 'bottomCoverMeterPrice', value)}
+                />
+                <PriceRow
+                  label="Kit"
+                  detail="Motor, aksesuar ve sabit panjur seti"
+                  suffix="TL"
+                  value={values.rollerShutterQualities[option.id]?.kitPrice ?? ''}
+                  onChangeText={(value) => updateRollerShutterQuality(option.id, 'kitPrice', value)}
+                />
+              </View>
+            ))}
+          </Section>
+
           <Section title="Gercek profil fiyatlandirmasi">
             <ChoiceRow
               label="Musteriye hesaplama"
@@ -444,6 +539,20 @@ function toFormValues(settings: PriceEstimateRates): FormValues {
     colorMultipliers: Object.fromEntries(
       settings.colorMultipliers.map((option) => [option.id, String(option.multiplier)]),
     ),
+    rollerShutterColors: Object.fromEntries(
+      settings.rollerShutterColors.map((option) => [option.id, String(option.priceMultiplier)]),
+    ),
+    rollerShutterQualities: Object.fromEntries(
+      settings.rollerShutterQualities.map((option) => [
+        option.id,
+        {
+          squareMeterPrice: String(option.squareMeterPrice),
+          boxCoverMeterPrice: String(option.boxCoverMeterPrice),
+          bottomCoverMeterPrice: String(option.bottomCoverMeterPrice),
+          kitPrice: String(option.kitPrice),
+        },
+      ]),
+    ),
   };
 }
 
@@ -470,8 +579,13 @@ function parseFormValues(settings: PriceEstimateRates, values: FormValues): Pric
   const profileSystems = parseProfileSystems(settings.profileSystems, values.profileSystems);
   const glassTypes = parseGlassTypes(settings.glassTypes, values.glassTypes);
   const colorMultipliers = parseColorMultipliers(settings.colorMultipliers, values.colorMultipliers);
+  const rollerShutterColors = parseRollerShutterColors(settings.rollerShutterColors, values.rollerShutterColors);
+  const rollerShutterQualities = parseRollerShutterQualities(
+    settings.rollerShutterQualities,
+    values.rollerShutterQualities,
+  );
 
-  if (!profileSystems || !glassTypes || !colorMultipliers) {
+  if (!profileSystems || !glassTypes || !colorMultipliers || !rollerShutterColors || !rollerShutterQualities) {
     return null;
   }
 
@@ -495,6 +609,8 @@ function parseFormValues(settings: PriceEstimateRates, values: FormValues): Pric
     profileSystems,
     glassTypes,
     colorMultipliers,
+    rollerShutterColors,
+    rollerShutterQualities,
   };
 }
 
@@ -534,6 +650,50 @@ function parseColorMultipliers(
   return parsed.every(Boolean) ? (parsed as ColorPriceOption[]) : null;
 }
 
+function parseRollerShutterColors(
+  options: RollerShutterColorOption[],
+  values: Record<string, string>,
+): RollerShutterColorOption[] | null {
+  const parsed = options.map((option) => {
+    const priceMultiplier = parseNumber(values[option.id] ?? '');
+    return priceMultiplier === null ? null : { ...option, priceMultiplier };
+  });
+
+  return parsed.every(Boolean) ? (parsed as RollerShutterColorOption[]) : null;
+}
+
+function parseRollerShutterQualities(
+  options: RollerShutterQualityOption[],
+  values: FormValues['rollerShutterQualities'],
+): RollerShutterQualityOption[] | null {
+  const parsed = options.map((option) => {
+    const value = values[option.id];
+    const squareMeterPrice = parseNumber(value?.squareMeterPrice ?? '');
+    const boxCoverMeterPrice = parseNumber(value?.boxCoverMeterPrice ?? '');
+    const bottomCoverMeterPrice = parseNumber(value?.bottomCoverMeterPrice ?? '');
+    const kitPrice = parseNumber(value?.kitPrice ?? '');
+
+    if (
+      squareMeterPrice === null ||
+      boxCoverMeterPrice === null ||
+      bottomCoverMeterPrice === null ||
+      kitPrice === null
+    ) {
+      return null;
+    }
+
+    return {
+      ...option,
+      squareMeterPrice,
+      boxCoverMeterPrice,
+      bottomCoverMeterPrice,
+      kitPrice,
+    };
+  });
+
+  return parsed.every(Boolean) ? (parsed as RollerShutterQualityOption[]) : null;
+}
+
 function parseNumber(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
   const parsed = Number(normalized);
@@ -556,6 +716,14 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 18,
     lineHeight: 24,
+  },
+  subSection: {
+    gap: spacing.sm,
+  },
+  subSectionTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
   },
   field: {
     alignItems: 'center',

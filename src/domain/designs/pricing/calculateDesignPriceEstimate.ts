@@ -7,6 +7,8 @@ import {
   getRollerShutterQualityOption,
   RollerShutterColorOption,
   RollerShutterQualityOption,
+  rollerShutterColorOptions,
+  rollerShutterQualityOptions,
 } from '../rollerShutterOptions';
 import {
   calculateDesignMaterialSummary,
@@ -50,6 +52,8 @@ export type PriceEstimateRates = {
   profileSystems: ProfileSystemPriceOption[];
   glassTypes: GlassPriceOption[];
   colorMultipliers: ColorPriceOption[];
+  rollerShutterColors: RollerShutterColorOption[];
+  rollerShutterQualities: RollerShutterQualityOption[];
   customColorMultiplier: number;
   productionProfilePricingPolicy: ProductionProfilePricingPolicy;
 };
@@ -176,6 +180,8 @@ export const defaultPriceEstimateRates: PriceEstimateRates = {
     { id: 'gray', name: 'Gri', multiplier: 1.12 },
     { id: 'silver', name: 'Gumus', multiplier: 1.1 },
   ],
+  rollerShutterColors: rollerShutterColorOptions,
+  rollerShutterQualities: rollerShutterQualityOptions,
 };
 
 export function calculateDesignPriceEstimate(
@@ -189,10 +195,10 @@ export function calculateDesignPriceEstimate(
   const selectedColor = getSelectedColor(design.profileSystem, rates);
   const rootFrame = design.rootNode.type === 'frame' ? design.rootNode : null;
   const selectedRollerShutterColor = rootFrame?.rollerShutter?.enabled
-    ? getRollerShutterColorOption(rootFrame.rollerShutter.colorId)
+    ? getSelectedRollerShutterColor(rootFrame.rollerShutter.colorId, rates)
     : null;
   const selectedRollerShutterQuality = rootFrame?.rollerShutter?.enabled
-    ? getRollerShutterQualityOption(rootFrame.rollerShutter.qualityId)
+    ? getSelectedRollerShutterQuality(rootFrame.rollerShutter.qualityId, rates)
     : null;
   const profileLengthMeters = roundMoney(calculateProfileLengthMeters(summary));
   const glassAreaSquareMeters = roundMoney(calculateGlassAreaSquareMeters(summary));
@@ -258,10 +264,29 @@ export function normalizePriceEstimateRates(
     profileSystems: inputRates.profileSystems ?? defaultPriceEstimateRates.profileSystems,
     glassTypes: inputRates.glassTypes ?? defaultPriceEstimateRates.glassTypes,
     colorMultipliers: inputRates.colorMultipliers ?? defaultPriceEstimateRates.colorMultipliers,
+    rollerShutterColors: inputRates.rollerShutterColors ?? defaultPriceEstimateRates.rollerShutterColors,
+    rollerShutterQualities: inputRates.rollerShutterQualities ?? defaultPriceEstimateRates.rollerShutterQualities,
     customColorMultiplier: inputRates.customColorMultiplier ?? defaultPriceEstimateRates.customColorMultiplier,
     productionProfilePricingPolicy:
       inputRates.productionProfilePricingPolicy ?? defaultPriceEstimateRates.productionProfilePricingPolicy,
   };
+}
+
+function getSelectedRollerShutterColor(
+  colorId: string | null | undefined,
+  rates: PriceEstimateRates,
+): RollerShutterColorOption {
+  return rates.rollerShutterColors.find((option) => option.id === colorId) ?? getRollerShutterColorOption(colorId);
+}
+
+function getSelectedRollerShutterQuality(
+  qualityId: string | null | undefined,
+  rates: PriceEstimateRates,
+): RollerShutterQualityOption {
+  return (
+    rates.rollerShutterQualities.find((option) => option.id === qualityId) ??
+    getRollerShutterQualityOption(qualityId)
+  );
 }
 
 function calculateProfileLengthMeters(summary: DesignMaterialSummary): number {

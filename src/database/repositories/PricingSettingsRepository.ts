@@ -50,6 +50,23 @@ const priceEstimateRatesSchema: z.ZodType<PriceEstimateRates> = z.object({
       multiplier: z.number().nonnegative(),
     }),
   ),
+  rollerShutterColors: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      priceMultiplier: z.number().nonnegative(),
+    }),
+  ),
+  rollerShutterQualities: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      squareMeterPrice: z.number().nonnegative(),
+      boxCoverMeterPrice: z.number().nonnegative(),
+      bottomCoverMeterPrice: z.number().nonnegative(),
+      kitPrice: z.number().nonnegative(),
+    }),
+  ),
   productionProfilePricingPolicy: productionProfilePricingPolicySchema,
 });
 
@@ -170,6 +187,14 @@ function mergeWithDefaults(value: unknown): PriceEstimateRates {
     profileSystems: mergeOptionList(defaultPriceEstimateRates.profileSystems, legacyPartial.profileSystems),
     glassTypes: mergeOptionList(defaultPriceEstimateRates.glassTypes, legacyPartial.glassTypes),
     colorMultipliers: mergeOptionList(defaultPriceEstimateRates.colorMultipliers, legacyPartial.colorMultipliers),
+    rollerShutterColors: mergeOptionList(
+      defaultPriceEstimateRates.rollerShutterColors,
+      legacyPartial.rollerShutterColors,
+    ),
+    rollerShutterQualities: mergeOptionList(
+      defaultPriceEstimateRates.rollerShutterQualities,
+      legacyPartial.rollerShutterQualities,
+    ),
     productionProfilePricingPolicy:
       legacyPartial.productionProfilePricingPolicy ?? defaultPriceEstimateRates.productionProfilePricingPolicy,
   };

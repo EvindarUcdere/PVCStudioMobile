@@ -4,10 +4,6 @@ import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../designs/pricing/calculateDesignPriceEstimate';
-import {
-  getRollerShutterColorOption,
-  getRollerShutterQualityOption,
-} from '../designs/rollerShutterOptions';
 import { collectPanels } from '../designs/utils/findNodeById';
 import { StockItem, StockItemType, StockUnit } from './entities/StockItem';
 
@@ -72,6 +68,8 @@ export function calculateDesignStockNeeds(
       quantity,
       rollerShutterHeight: estimate.summary.rollerShutterHeight,
       rollerShutterAreaSquareMeters: estimate.summary.rollerShutterAreaSquareMeters,
+      rollerShutterColorName: estimate.selectedRollerShutterColor?.name ?? 'Beyaz',
+      rollerShutterQualityName: estimate.selectedRollerShutterQuality?.name ?? 'Standart',
       stockItems,
     }),
     createNeed({
@@ -122,12 +120,16 @@ function createRollerShutterNeeds({
   quantity,
   rollerShutterHeight,
   rollerShutterAreaSquareMeters,
+  rollerShutterColorName,
+  rollerShutterQualityName,
   stockItems,
 }: {
   design: DesignProject;
   quantity: number;
   rollerShutterHeight: number | null;
   rollerShutterAreaSquareMeters: number;
+  rollerShutterColorName: string;
+  rollerShutterQualityName: string;
   stockItems: StockItem[];
 }): DesignStockNeed[] {
   if (!rollerShutterHeight || rollerShutterAreaSquareMeters <= 0) {
@@ -136,11 +138,7 @@ function createRollerShutterNeeds({
 
   const boxSize = selectRollerShutterBoxSize(rollerShutterHeight);
   const widthMeters = (design.width / 1000) * quantity;
-  const rootFrame = design.rootNode.type === 'frame' ? design.rootNode : null;
-  const shutter = rootFrame?.rollerShutter ?? null;
-  const color = getRollerShutterColorOption(shutter?.colorId);
-  const quality = getRollerShutterQualityOption(shutter?.qualityId);
-  const selectionDetail = `Renk: ${color.name}, kalite: ${quality.name}`;
+  const selectionDetail = `Renk: ${rollerShutterColorName}, kalite: ${rollerShutterQualityName}`;
 
   return [
     createNeed({
