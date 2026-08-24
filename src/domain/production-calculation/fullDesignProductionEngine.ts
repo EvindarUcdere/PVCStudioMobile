@@ -3,6 +3,12 @@ import { OpeningType } from '../designs/enums/OpeningType';
 import { calculateDesignLayout } from '../designs/layout/calculateDesignLayout';
 import { PanelBounds, SplitBounds } from '../designs/layout/layoutTypes';
 import {
+  getSlopedHighSide,
+  getSlopedShoulderRatio,
+  isSlopedTopFrame,
+} from '../designs/utils/frameShape';
+import { isGlasslessProductionDesign } from '../designs/utils/designProductType';
+import {
   calculateCutWithCompanyRule,
   createMissingCutRuleResult,
   getOverallCutStatus,
@@ -80,11 +86,16 @@ export function calculateFullDesignProduction(
     ...layoutResult.splitBounds.map((split) => mullionPlan(split, layoutResult.scale, profileSystem)),
     ...layoutResult.panelBounds.flatMap((panel) => sashPlans(panel, profileSystem)),
   ];
-  const frameCuts = plans.flatMap((plan) => createCutPieces(plan, profileSystem));
+  const frameCuts = plans.flatMap((plan) =>
+    plan.component === 'OUTER_FRAME'
+      ? createOuterFrameCutPieces(design, plan, profileSystem)
+      : createCutPieces(plan, profileSystem),
+  );
   const cutResults = frameCuts.map((piece) => piece.cutResult).filter((result): result is CalculatedCutResult => Boolean(result));
   const overallCutStatus = getOverallCutStatus(cutResults);
   const cutIssues = cutResults.flatMap((result) => (result.status === 'SUCCESS' ? [] : result.errors));
-  const openings = layoutResult.panelBounds.map((panel) => glazingOpening(panel, design));
+  const glasslessProduction = isGlasslessProductionDesign(design);
+  const openings = glasslessProduction ? [] : layoutResult.panelBounds.map((panel) => glazingOpening(panel, design));
   const glazingRules = (profileSystem.companyProductionRules ?? []).flatMap((rule): CompanyGlazingRule[] => {
     if (
       rule.ruleType !== 'GLAZING'
@@ -118,13 +129,15 @@ export function calculateFullDesignProduction(
       updatedAt: rule.updatedAt,
     }];
   });
-  const glassCalculation = calculateGlassForOpenings({
-    companyId: profileSystem.companyId,
-    productionProfileSystemId: profileSystem.id,
-    openings,
-    companyRules: glazingRules,
-    profileSystem,
-  });
+  const glassCalculation = glasslessProduction
+    ? emptyGlassCalculation()
+    : calculateGlassForOpenings({
+        companyId: profileSystem.companyId,
+        productionProfileSystemId: profileSystem.id,
+        openings,
+        companyRules: glazingRules,
+        profileSystem,
+      });
   const reinforcementRules = profileSystem.companyProductionRules?.filter((rule) => rule.ruleType === 'REINFORCEMENT') ?? [];
   const reinforcementProfileId = reinforcementRules.find((rule) => rule.reinforcementProfileId)?.reinforcementProfileId ?? null;
   const reinforcementCalculation = calculateReinforcementsForCuts({
@@ -271,6 +284,63 @@ function createCutPieces(plan: ProfileCutPlan, profileSystem: ProductionProfileS
     createCutPiece(plan, profileSystem, 'HORIZONTAL', plan.widthMm, 2),
     createCutPiece(plan, profileSystem, 'VERTICAL', plan.heightMm, 2),
   ];
+}
+
+function createOuterFrameCutPieces(
+  design: DesignProject,
+  plan: ProfileCutPlan,
+  profileSystem: ProductionProfileSystem,
+): FrameCutPiece[] {
+  const frame = design.rootNode.type === 'frame' ? design.rootNode : null;
+  if (!frame || !isSlopedTopFrame(frame)) {
+    return createCutPieces(plan, profileSystem);
+  }
+
+  const highSide = getSlopedHighSide(frame);
+  const drop = design.height * getSlopedShoulderRatio(frame);
+  const topLength = Math.sqrt(design.width ** 2 + drop ** 2);
+  const lowSideHeight = Math.max(1, design.height - drop);
+  const slopeAngle = Math.round((Math.atan2(drop, design.width) * 180) / Math.PI);
+  const highVertical = createCutPiece(plan, profileSystem, 'VERTICAL', design.height, 1);
+  const lowVertical = createCutPiece(plan, profileSystem, 'VERTICAL', lowSideHeight, 1);
+
+  return [
+    withTraceLabel(createCutPiece(plan, profileSystem, 'HORIZONTAL', design.width, 1), 'Alt kasa profili'),
+    withTraceLabel(
+      withAngles(
+        createCutPiece(plan, profileSystem, 'HORIZONTAL', topLength, 1),
+        45 + slopeAngle,
+        Math.max(1, 45 - slopeAngle),
+      ),
+      `Ust egimli kasa profili (${slopeAngle} derece egim)`,
+    ),
+    withTraceLabel(
+      highSide === 'left' ? highVertical : lowVertical,
+      highSide === 'left' ? 'Sol uzun dik kasa profili' : 'Sol kisa dik kasa profili',
+    ),
+    withTraceLabel(
+      highSide === 'left' ? lowVertical : highVertical,
+      highSide === 'left' ? 'Sag kisa dik kasa profili' : 'Sag uzun dik kasa profili',
+    ),
+  ];
+}
+
+function withAngles(piece: FrameCutPiece, angleStartDeg: number, angleEndDeg: number): FrameCutPiece {
+  return {
+    ...piece,
+    angleStartDeg,
+    angleEndDeg,
+  };
+}
+
+function withTraceLabel(piece: FrameCutPiece, label: string): FrameCutPiece {
+  return {
+    ...piece,
+    calculationTrace: [
+      { label: 'Parca', operation: 'INPUT', value: label, unit: 'TEXT' },
+      ...piece.calculationTrace,
+    ],
+  };
 }
 
 function createCutPiece(

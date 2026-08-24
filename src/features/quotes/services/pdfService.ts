@@ -21,11 +21,15 @@ import { collectPanels } from '../../../domain/designs/utils/findNodeById';
 import {
   getArchHeight,
   getGableShoulderRatio,
+  getSlopedHighSide,
+  getSlopedShoulderRatio,
   getTrianglePeakRatio,
   isArchTopFrame,
   isGableTopFrame,
+  isSlopedTopFrame,
   isTriangleTopFrame,
 } from '../../../domain/designs/utils/frameShape';
+import { isGlasslessProductionDesign } from '../../../domain/designs/utils/designProductType';
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
 import { StockItem, stockItemTypeLabels, stockUnitLabels } from '../../../domain/inventory/entities/StockItem';
 import { buildQuotePdfData, QuotePdfData, WorkshopPdfData } from '../../../domain/pdf/pdfViewModels';
@@ -182,6 +186,7 @@ function buildCustomerQuoteHtml({
 }: QuotePdfInput, companyProfile: CompanyProfile): string {
   const resolvedQuotePdfData = quotePdfData ?? buildQuotePdfData({ estimate });
   const displayedTotal = resolvedQuotePdfData.grandTotal ?? estimate.total;
+  const glasslessProduction = isGlasslessProductionDesign(design);
   return pageTemplate({
     title: 'PVC Teklif Formu',
     subtitle: design.name,
@@ -194,7 +199,7 @@ function buildCustomerQuoteHtml({
         ['Adet', String(design.quantity)],
         ['Profil kalitesi', estimate.selectedProfileSystem.name],
         ['Renk', estimate.selectedColor.name],
-        ['Cam tipi', estimate.selectedGlassType.name],
+        ...(glasslessProduction ? [] : [['Cam tipi', estimate.selectedGlassType.name] as [string, string]]),
         ['Birim fiyat', formatCurrency(estimate.unitTotal)],
         ['Toplam', formatCurrency(estimate.total)],
       ])}
@@ -206,7 +211,7 @@ function buildCustomerQuoteHtml({
             resolvedQuotePdfData.currency,
           ),
         ],
-        ['Cam tutari', formatCurrency(estimate.glassSubtotal)],
+        ...(glasslessProduction ? [] : [['Cam tutari', formatCurrency(estimate.glassSubtotal)] as [string, string]]),
         ['Aksam/kayit', formatCurrency(estimate.hardwareSubtotal)],
         ['Kemer farki', formatCurrency(estimate.archSubtotal)],
         ['Malzeme karsiligi', formatCurrency(estimate.materialSubtotal)],
@@ -302,6 +307,7 @@ function buildProductionHtml(
   companyProfile: CompanyProfile,
 ): string {
   const summary = workshopPdfData?.materialSummary;
+  const glasslessProduction = isGlasslessProductionDesign(design);
   if (!summary) {
     return pageTemplate({
       title: 'PVC Imalat Formu',
@@ -322,7 +328,13 @@ function buildProductionHtml(
           <td>${index + 1}</td>
           <td>${openingLabel(panel.openingType)}</td>
           <td>${panel.panelWidth} x ${panel.panelHeight}</td>
-          <td>${panel.infillType === 'pvc_panel' ? `PVC dolgu ${panel.glassWidth} x ${panel.glassHeight}` : `${panel.glassWidth} x ${panel.glassHeight}`}</td>
+          <td>${
+            glasslessProduction
+              ? 'Camsiz'
+              : panel.infillType === 'pvc_panel'
+                ? `PVC dolgu ${panel.glassWidth} x ${panel.glassHeight}`
+                : `${panel.glassWidth} x ${panel.glassHeight}`
+          }</td>
           <td>${panel.estimatedCutWidth} x ${panel.estimatedCutHeight}</td>
           <td>${panel.usesSash ? 'Kanatli' : 'Sabit'}</td>
           <td>${panel.insectScreen ? insectScreenLabel(panel.insectScreen) : 'Yok'}</td>
@@ -355,7 +367,7 @@ function buildProductionHtml(
           <div class="kv"><span>Kanat</span><strong>${escapeHtml(profileParts.sash)}</strong></div>
           <div class="kv"><span>Kayit</span><strong>${escapeHtml(profileParts.mullion)}</strong></div>
           <div class="kv"><span>Renk</span><strong>${escapeHtml(estimate.selectedColor.name)}</strong></div>
-          <div class="kv"><span>Cam</span><strong>${escapeHtml(estimate.selectedGlassType.name)}</strong></div>
+          ${glasslessProduction ? '<div class="kv"><span>Uretim tipi</span><strong>Camsiz PVC uretim</strong></div>' : `<div class="kv"><span>Cam</span><strong>${escapeHtml(estimate.selectedGlassType.name)}</strong></div>`}
           <div class="kv"><span>Acilim</span><strong>${summary.openingPanelCount} acilir / ${summary.fixedPanelCount} sabit</strong></div>
           <div class="kv"><span>Sineklik</span><strong>${screenCount > 0 ? `${screenCount} panel` : 'Yok'}</strong></div>
           <div class="kv"><span>Panjur</span><strong>${formatRollerShutter(summary)}</strong></div>
@@ -374,9 +386,9 @@ function buildProductionHtml(
         ['Profil sistemi', profileParts.system],
         ['Fiyat profili', estimate.selectedProfileSystem.name],
         ['Profil rengi', `${estimate.selectedColor.name} (${summary.profileColorHex})`],
-        ['Cam tipi', `${estimate.selectedGlassType.name} - ${estimate.selectedGlassType.formula}`],
+        ...(glasslessProduction ? [['Uretim tipi', 'Camsiz PVC uretim'] as [string, string]] : [['Cam tipi', `${estimate.selectedGlassType.name} - ${estimate.selectedGlassType.formula}`] as [string, string]]),
         ['Kasa/kanat payi', `Kasa ${summary.frameWidth} mm, kanat ${summary.sashWidth} mm`],
-        ['Kayit/cam payi', `Kayit ${summary.mullionWidth} mm, cam ${summary.glassRebate} mm`],
+        ...(glasslessProduction ? [['Kayit payi', `Kayit ${summary.mullionWidth} mm`] as [string, string]] : [['Kayit/cam payi', `Kayit ${summary.mullionWidth} mm, cam ${summary.glassRebate} mm`] as [string, string]]),
         ['Panjur alani', formatRollerShutter(summary)],
         ['Kemer yuksekligi', summary.archHeight ? `${summary.archHeight} mm` : 'Yok'],
       ])}
@@ -387,14 +399,14 @@ function buildProductionHtml(
       ${workshopPdfData ? workshopCutTable(workshopPdfData) : ''}
       ${workshopPdfData ? workshopStockPlanSection(workshopPdfData) : ''}
       ${workshopPdfData ? positionDrawingsSection(design, workshopPdfData) : ''}
-      <h2>Panel ve Cam Kesim Listesi</h2>
+      <h2>${glasslessProduction ? 'Panel Listesi' : 'Panel ve Cam Kesim Listesi'}</h2>
       <table>
         <thead>
           <tr>
             <th>#</th>
             <th>Acilim</th>
             <th>Panel mm</th>
-            <th>Cam mm</th>
+            <th>${glasslessProduction ? 'Dolgu' : 'Cam mm'}</th>
             <th>Tahmini kesim mm</th>
             <th>Tip</th>
             <th>Sineklik</th>
@@ -404,7 +416,7 @@ function buildProductionHtml(
       </table>
       ${section('Uretim Notlari', [
         ['Toplam profil', `${estimate.profileLengthMeters} m`],
-        ['Toplam cam alani', `${estimate.glassAreaSquareMeters} m2`],
+        ...(glasslessProduction ? [] : [['Toplam cam alani', `${estimate.glassAreaSquareMeters} m2`] as [string, string]]),
         ['Malzeme karsiligi', formatCurrency(estimate.materialSubtotal)],
         [`Hizmet payi (%${estimate.rates.serviceLaborRate})`, formatCurrency(estimate.serviceLaborSubtotal)],
         ['Tahmini teklif', formatCurrency(estimate.total)],
@@ -444,6 +456,7 @@ function buildJobProductionHtml(
       const prepared = preparedPdfDataByDesignId?.[design.id] ?? null;
       const workshopPdfData = prepared?.workshopPdfData;
       const summary = workshopPdfData?.materialSummary ?? calculateDesignMaterialSummary(design);
+      const glasslessProduction = isGlasslessProductionDesign(design);
       const profileParts = productionPartSummary(design, summary);
       const screenCount = summary.panels.filter((panel) => panel.insectScreen).length;
       const panelRows = summary.panels
@@ -453,7 +466,13 @@ function buildJobProductionHtml(
               <td>${panelIndex + 1}</td>
               <td>${openingLabel(panel.openingType)}</td>
               <td>${panel.panelWidth} x ${panel.panelHeight}</td>
-              <td>${panel.infillType === 'pvc_panel' ? `PVC dolgu ${panel.glassWidth} x ${panel.glassHeight}` : `${panel.glassWidth} x ${panel.glassHeight}`}</td>
+              <td>${
+                glasslessProduction
+                  ? 'Camsiz'
+                  : panel.infillType === 'pvc_panel'
+                    ? `PVC dolgu ${panel.glassWidth} x ${panel.glassHeight}`
+                    : `${panel.glassWidth} x ${panel.glassHeight}`
+              }</td>
               <td>${panel.estimatedCutWidth} x ${panel.estimatedCutHeight}</td>
               <td>${panel.usesSash ? 'Kanatli' : 'Sabit'}</td>
               <td>${panel.insectScreen ? insectScreenLabel(panel.insectScreen) : 'Yok'}</td>
@@ -479,7 +498,7 @@ function buildJobProductionHtml(
               <div class="kv"><span>Kanat</span><strong>${escapeHtml(profileParts.sash)}</strong></div>
               <div class="kv"><span>Kayit</span><strong>${escapeHtml(profileParts.mullion)}</strong></div>
               <div class="kv"><span>Renk</span><strong>${escapeHtml(estimate.selectedColor.name)}</strong></div>
-              <div class="kv"><span>Cam</span><strong>${escapeHtml(estimate.selectedGlassType.name)} - ${escapeHtml(estimate.selectedGlassType.formula ?? '-')}</strong></div>
+              ${glasslessProduction ? '<div class="kv"><span>Uretim tipi</span><strong>Camsiz PVC uretim</strong></div>' : `<div class="kv"><span>Cam</span><strong>${escapeHtml(estimate.selectedGlassType.name)} - ${escapeHtml(estimate.selectedGlassType.formula ?? '-')}</strong></div>`}
               <div class="kv"><span>Acilim</span><strong>${summary.openingPanelCount} acilir / ${summary.fixedPanelCount} sabit</strong></div>
               <div class="kv"><span>Sineklik</span><strong>${screenCount > 0 ? `${screenCount} panel` : 'Yok'}</strong></div>
               <div class="kv"><span>Panjur</span><strong>${formatRollerShutter(summary)}</strong></div>
@@ -1891,28 +1910,51 @@ function buildDesignSvg(design: DesignProject): string {
   const isArch = rootFrame ? isArchTopFrame(rootFrame) : false;
   const isTriangle = rootFrame ? isTriangleTopFrame(rootFrame) : false;
   const isGable = rootFrame ? isGableTopFrame(rootFrame) : false;
+  const isSloped = rootFrame ? isSlopedTopFrame(rootFrame) : false;
   const archHeight = isArch && rootFrame ? getArchHeight(rootFrame, design.height) * layout.scale : 0;
   const trianglePeakRatio = rootFrame ? getTrianglePeakRatio(rootFrame) : 0.5;
   const gableShoulderRatio = rootFrame ? getGableShoulderRatio(rootFrame) : 0.34;
+  const slopedHighSide = rootFrame ? getSlopedHighSide(rootFrame) : 'left';
+  const slopedShoulderRatio = rootFrame ? getSlopedShoulderRatio(rootFrame) : 0.24;
   const framePath = isTriangle
     ? buildTriangleFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio)
     : isGable
       ? buildGableFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio, gableShoulderRatio)
+      : isSloped
+        ? buildSlopedTopFramePath(frame.x, frame.y, frame.width, frame.height, slopedHighSide, slopedShoulderRatio)
     : isArch
       ? buildArchFramePath(frame.x, frame.y, frame.width, frame.height, archHeight)
       : '';
+  const isShapedFrame = isArch || isTriangle || isGable || isSloped;
   const frameStroke = 8;
   const frameProfileThickness = getSafePdfFrameThickness(summary.frameWidth, layout.scale, frame, 24);
   const splitProfileThickness = getSafePdfSplitThickness(summary.mullionWidth, layout.scale, frame, 24);
   const panelNodes = new Map(collectPanels(design.rootNode).map((panel) => [panel.id, panel]));
   const panelMeasurements = new Map(summary.panels.map((panel) => [panel.panelId, panel]));
   const isSingleTrianglePanel = isTriangle && layout.panelBounds.length === 1 && layout.splitBounds.length === 0;
+  const isSingleSlopedPanel = isSloped && layout.panelBounds.length === 1 && layout.splitBounds.length === 0;
   const shutterHeight =
     rootFrame?.rollerShutter?.enabled
       ? Math.min(frame.height * 0.34, Math.max(16, rootFrame.rollerShutter.height * layout.scale))
       : 0;
 
-  const panels = isSingleTrianglePanel
+  const panels = isSingleSlopedPanel
+    ? buildSlopedFixedPanelSvg(
+        frame.x,
+        frame.y,
+        frame.width,
+        frame.height,
+        slopedHighSide,
+        slopedShoulderRatio,
+        frameProfileThickness,
+        profileColor,
+        panelMeasurements.get(layout.panelBounds[0]?.nodeId ?? '')?.glassWidth && panelMeasurements.get(layout.panelBounds[0]?.nodeId ?? '')?.glassHeight
+          ? `${panelMeasurements.get(layout.panelBounds[0]?.nodeId ?? '')?.glassWidth} * ${panelMeasurements.get(layout.panelBounds[0]?.nodeId ?? '')?.glassHeight}`
+          : '',
+        Boolean(panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.insectScreen),
+        panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.glass?.glassTypeId === 'pvc-panel',
+      )
+    : isSingleTrianglePanel
     ? buildTriangleFixedPanelSvg(
         frame.x,
         frame.y,
@@ -1975,7 +2017,7 @@ function buildDesignSvg(design: DesignProject): string {
         .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
         .join('');
   const innerFramePath =
-    isArch || isTriangle
+    isArch || isTriangle || isSloped
       ? isTriangle
         ? buildTriangleFramePath(
             frame.x + frameProfileThickness,
@@ -1984,6 +2026,15 @@ function buildDesignSvg(design: DesignProject): string {
             frame.height - frameProfileThickness * 2,
             trianglePeakRatio,
           )
+        : isSloped
+          ? buildSlopedTopFramePath(
+              frame.x + frameProfileThickness,
+              frame.y + frameProfileThickness,
+              frame.width - frameProfileThickness * 2,
+              frame.height - frameProfileThickness * 2,
+              slopedHighSide,
+              slopedShoulderRatio,
+            )
         : buildArchFramePath(
             frame.x + frameProfileThickness,
             frame.y + frameProfileThickness,
@@ -2014,9 +2065,9 @@ function buildDesignSvg(design: DesignProject): string {
         ${shapedInnerFramePath ? `<clipPath id="pdfFrameClip"><path d="${shapedInnerFramePath}" /></clipPath>` : ''}
       </defs>
       <rect x="0" y="0" width="${canvasWidth}" height="${canvasHeight}" rx="10" fill="#eef3f0" />
-      ${!isArch && !isTriangle && !isGable ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
+      ${!isShapedFrame ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
       ${
-        isArch || isTriangle || isGable
+        isShapedFrame
           ? `<path d="${framePath}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="${frameStroke}" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="${frameStroke}" />`
       }
@@ -2025,9 +2076,13 @@ function buildDesignSvg(design: DesignProject): string {
         ${panels}
         ${splits}
       </g>
-      ${buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isArch || isTriangle || isGable ? framePath : null, shapedInnerFramePath)}
       ${
-        isArch || isTriangle || isGable
+        isSloped
+          ? buildSlopedFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, slopedHighSide, slopedShoulderRatio)
+          : buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isShapedFrame ? framePath : null, shapedInnerFramePath)
+      }
+      ${
+        isShapedFrame
           ? `<path d="${framePath}" fill="none" stroke="#24302c" stroke-width="2" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="none" stroke="#24302c" stroke-width="2" />`
       }
@@ -2037,6 +2092,7 @@ function buildDesignSvg(design: DesignProject): string {
       <text x="${round(frame.x - 34)}" y="${round(frame.y + frame.height / 2)}" transform="rotate(-90 ${round(frame.x - 34)} ${round(frame.y + frame.height / 2)})" text-anchor="middle" font-size="12" fill="#16211d">${design.height} mm</text>
       ${shutterHeight > 0 && rootFrame?.rollerShutter ? buildVerticalDimension(frame.x + frame.width + 28, frame.y, frame.y + shutterHeight, `Panjur ${rootFrame.rollerShutter.height} mm`) : ''}
       ${isArch ? buildVerticalDimension(frame.x + frame.width + 48, frame.y, frame.y + Math.min(archHeight, frame.height * 0.46), `Kemer ${Math.round(archHeight / Math.max(layout.scale, 0.001))} mm`) : ''}
+      ${isSloped ? buildSlopedTopDimensions(frame, design.width, design.height, slopedHighSide, slopedShoulderRatio) : ''}
       ${buildPanelHeightDimensions(layout.panelBounds, frame.x - 52)}
     </svg>
   `;
@@ -2065,26 +2121,47 @@ function buildDesignPreviewSvg(design: DesignProject): string {
   const isArch = rootFrame ? isArchTopFrame(rootFrame) : false;
   const isTriangle = rootFrame ? isTriangleTopFrame(rootFrame) : false;
   const isGable = rootFrame ? isGableTopFrame(rootFrame) : false;
+  const isSloped = rootFrame ? isSlopedTopFrame(rootFrame) : false;
   const archHeight = isArch && rootFrame ? getArchHeight(rootFrame, design.height) * layout.scale : 0;
   const trianglePeakRatio = rootFrame ? getTrianglePeakRatio(rootFrame) : 0.5;
   const gableShoulderRatio = rootFrame ? getGableShoulderRatio(rootFrame) : 0.34;
+  const slopedHighSide = rootFrame ? getSlopedHighSide(rootFrame) : 'left';
+  const slopedShoulderRatio = rootFrame ? getSlopedShoulderRatio(rootFrame) : 0.24;
   const framePath = isTriangle
     ? buildTriangleFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio)
     : isGable
       ? buildGableFramePath(frame.x, frame.y, frame.width, frame.height, trianglePeakRatio, gableShoulderRatio)
+      : isSloped
+        ? buildSlopedTopFramePath(frame.x, frame.y, frame.width, frame.height, slopedHighSide, slopedShoulderRatio)
     : isArch
       ? buildArchFramePath(frame.x, frame.y, frame.width, frame.height, archHeight)
       : '';
+  const isShapedFrame = isArch || isTriangle || isGable || isSloped;
   const frameProfileThickness = getSafePdfFrameThickness(summary.frameWidth, layout.scale, frame, 22);
   const splitProfileThickness = getSafePdfSplitThickness(summary.mullionWidth, layout.scale, frame, 22);
   const panelNodes = new Map(collectPanels(design.rootNode).map((panel) => [panel.id, panel]));
   const isSingleTrianglePanel = isTriangle && layout.panelBounds.length === 1 && layout.splitBounds.length === 0;
+  const isSingleSlopedPanel = isSloped && layout.panelBounds.length === 1 && layout.splitBounds.length === 0;
   const shutterHeight =
     rootFrame?.rollerShutter?.enabled
       ? Math.min(frame.height * 0.34, Math.max(16, rootFrame.rollerShutter.height * layout.scale))
       : 0;
 
-  const panels = isSingleTrianglePanel
+  const panels = isSingleSlopedPanel
+    ? buildSlopedFixedPanelSvg(
+        frame.x,
+        frame.y,
+        frame.width,
+        frame.height,
+        slopedHighSide,
+        slopedShoulderRatio,
+        frameProfileThickness,
+        profileColor,
+        '',
+        Boolean(panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.insectScreen),
+        panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.glass?.glassTypeId === 'pvc-panel',
+      )
+    : isSingleTrianglePanel
     ? buildTriangleFixedPanelSvg(
         frame.x,
         frame.y,
@@ -2126,7 +2203,7 @@ function buildDesignPreviewSvg(design: DesignProject): string {
         .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
         .join('');
   const innerFramePath =
-    isArch || isTriangle
+    isArch || isTriangle || isSloped
       ? isTriangle
         ? buildTriangleFramePath(
             frame.x + frameProfileThickness,
@@ -2135,6 +2212,15 @@ function buildDesignPreviewSvg(design: DesignProject): string {
             frame.height - frameProfileThickness * 2,
             trianglePeakRatio,
           )
+        : isSloped
+          ? buildSlopedTopFramePath(
+              frame.x + frameProfileThickness,
+              frame.y + frameProfileThickness,
+              frame.width - frameProfileThickness * 2,
+              frame.height - frameProfileThickness * 2,
+              slopedHighSide,
+              slopedShoulderRatio,
+            )
         : buildArchFramePath(
             frame.x + frameProfileThickness,
             frame.y + frameProfileThickness,
@@ -2160,9 +2246,9 @@ function buildDesignPreviewSvg(design: DesignProject): string {
         ${shapedInnerFramePath ? `<clipPath id="pdfPreviewFrameClip"><path d="${shapedInnerFramePath}" /></clipPath>` : ''}
       </defs>
       <rect x="0" y="0" width="${canvasWidth}" height="${canvasHeight}" rx="10" fill="#eef3f0" />
-      ${!isArch && !isTriangle && !isGable ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
+      ${!isShapedFrame ? buildGenericMountingFrameSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor) : ''}
       ${
-        isArch || isTriangle || isGable
+        isShapedFrame
           ? `<path d="${framePath}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="9" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="#f8fbf9" stroke="${profileColor}" stroke-width="9" />`
       }
@@ -2171,9 +2257,13 @@ function buildDesignPreviewSvg(design: DesignProject): string {
         ${panels}
         ${splits}
       </g>
-      ${buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isArch || isTriangle || isGable ? framePath : null, shapedInnerFramePath)}
       ${
-        isArch || isTriangle || isGable
+        isSloped
+          ? buildSlopedFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, slopedHighSide, slopedShoulderRatio)
+          : buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isShapedFrame ? framePath : null, shapedInnerFramePath)
+      }
+      ${
+        isShapedFrame
           ? `<path d="${framePath}" fill="none" stroke="#24302c" stroke-width="2" />`
           : `<rect x="${round(frame.x)}" y="${round(frame.y)}" width="${round(frame.width)}" height="${round(frame.height)}" fill="none" stroke="#24302c" stroke-width="2" />`
       }
@@ -2219,6 +2309,90 @@ function buildInsectScreenSymbol(panel: PanelBounds, inset: number): string {
     <rect x="${x}" y="${y}" width="${width}" height="${height}" fill="none" stroke="#166e61" stroke-width="1.6" stroke-dasharray="5 4" />
     <line x1="${meshOne}" y1="${round(y + 3)}" x2="${meshOne}" y2="${round(y + height - 3)}" stroke="#166e61" stroke-width="1" opacity="0.35" />
     <line x1="${meshTwo}" y1="${round(y + 3)}" x2="${meshTwo}" y2="${round(y + height - 3)}" stroke="#166e61" stroke-width="1" opacity="0.35" />
+  `;
+}
+
+function buildSlopedFixedPanelSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right',
+  shoulderRatio: number,
+  frameThickness: number,
+  profileColor: string,
+  glassLabel: string,
+  hasInsectScreen: boolean,
+  isPvcPanel: boolean,
+): string {
+  const sashInset = Math.max(12, frameThickness + 10);
+  const beadInset = sashInset + Math.max(8, frameThickness * 0.42);
+  const gasketInset = beadInset + Math.max(5, frameThickness * 0.22);
+  const glassInset = gasketInset + Math.max(8, frameThickness * 0.34);
+  const sashPath = buildSlopedTopFramePath(
+    x + sashInset,
+    y + sashInset,
+    Math.max(1, width - sashInset * 2),
+    Math.max(1, height - sashInset * 2),
+    highSide,
+    shoulderRatio,
+  );
+  const beadPath = buildSlopedTopFramePath(
+    x + beadInset,
+    y + beadInset,
+    Math.max(1, width - beadInset * 2),
+    Math.max(1, height - beadInset * 2),
+    highSide,
+    shoulderRatio,
+  );
+  const gasketPath = buildSlopedTopFramePath(
+    x + gasketInset,
+    y + gasketInset,
+    Math.max(1, width - gasketInset * 2),
+    Math.max(1, height - gasketInset * 2),
+    highSide,
+    shoulderRatio,
+  );
+  const glassPoints = getSlopedTopPointsForPdf(
+    x + glassInset,
+    y + glassInset,
+    Math.max(1, width - glassInset * 2),
+    Math.max(1, height - glassInset * 2),
+    highSide,
+    shoulderRatio,
+  );
+  const glassPath = pdfPolygonToPath(glassPoints);
+  const center = getPdfPolygonCenter(glassPoints);
+  const base = mixHexForPdf(profileColor, '#ffffff', 0.24);
+  const sash = mixHexForPdf(base, '#d9dedc', 0.38);
+  const bead = mixHexForPdf(base, '#ffffff', 0.72);
+  const gasket = mixHexForPdf('#17211e', profileColor, 0.18);
+  const fill = isPvcPanel ? '#f3f5f1' : 'url(#pdfGlassGradient)';
+  const mesh = hasInsectScreen
+    ? `<path d="${glassPath}" fill="none" stroke="#166e61" stroke-width="1.6" stroke-dasharray="5 4" stroke-linejoin="round" />`
+    : '';
+
+  return `
+    <path d="${sashPath}" fill="none" stroke="${sash}" stroke-width="${round(Math.max(5, frameThickness * 0.38))}" stroke-linejoin="round" />
+    <path d="${beadPath}" fill="none" stroke="${bead}" stroke-width="2" stroke-linejoin="round" />
+    <path d="${gasketPath}" fill="none" stroke="${gasket}" stroke-width="1.8" stroke-linejoin="round" />
+    <path d="${glassPath}" fill="${fill}" stroke="#aebbb7" stroke-width="1.2" stroke-linejoin="round" />
+    ${isPvcPanel ? `<path d="${glassPath}" fill="none" stroke="#d8ddd9" stroke-width="5" stroke-linejoin="round" opacity="0.55" />` : buildSlopedGlassHighlights(glassPoints)}
+    ${mesh}
+    ${glassLabel ? `<text x="${round(center.x)}" y="${round(center.y - 8)}" text-anchor="middle" font-size="10" font-weight="700" fill="#16211d">${escapeHtml(glassLabel)}</text>` : ''}
+    <text x="${round(center.x)}" y="${round(center.y + 10)}" text-anchor="middle" font-size="10" font-weight="700" fill="#16211d">P1</text>
+  `;
+}
+
+function buildSlopedGlassHighlights(points: PdfPoint[]): string {
+  const [bottomLeft, topLeft, topRight, bottomRight] = points;
+  if (!bottomLeft || !topLeft || !topRight || !bottomRight) {
+    return '';
+  }
+
+  return `
+    <line x1="${round(topLeft.x + (topRight.x - topLeft.x) * 0.18)}" y1="${round(topLeft.y + (bottomLeft.y - topLeft.y) * 0.18)}" x2="${round(topLeft.x + (topRight.x - topLeft.x) * 0.72)}" y2="${round(topLeft.y + (bottomRight.y - topRight.y) * 0.72)}" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2" />
+    <line x1="${round(topLeft.x + (topRight.x - topLeft.x) * 0.32)}" y1="${round(topLeft.y + (bottomLeft.y - topLeft.y) * 0.72)}" x2="${round(topLeft.x + (topRight.x - topLeft.x) * 0.88)}" y2="${round(topRight.y + (bottomRight.y - topRight.y) * 0.28)}" stroke="#ffffff" stroke-opacity="0.36" stroke-width="1" />
   `;
 }
 
@@ -2324,6 +2498,85 @@ function buildGableFramePath(
     `L ${round(x + width)} ${round(y + height)}`,
     'Z',
   ].join(' ');
+}
+
+function buildSlopedTopFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right',
+  shoulderRatio = 0.24,
+): string {
+  return pdfPolygonToPath(getSlopedTopPointsForPdf(x, y, width, height, highSide, shoulderRatio));
+}
+
+function getSlopedTopPointsForPdf(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right',
+  shoulderRatio = 0.24,
+): PdfPoint[] {
+  const drop = height * Math.min(0.55, Math.max(0.08, shoulderRatio));
+  const leftTopY = highSide === 'left' ? y : y + drop;
+  const rightTopY = highSide === 'right' ? y : y + drop;
+
+  return [
+    { x, y: y + height },
+    { x, y: leftTopY },
+    { x: x + width, y: rightTopY },
+    { x: x + width, y: y + height },
+  ];
+}
+
+function pdfPolygonToPath(points: PdfPoint[]): string {
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${round(point.x)} ${round(point.y)}`)
+    .concat('Z')
+    .join(' ');
+}
+
+function getPdfPolygonCenter(points: PdfPoint[]): PdfPoint {
+  return {
+    x: points.reduce((sum, point) => sum + point.x, 0) / Math.max(1, points.length),
+    y: points.reduce((sum, point) => sum + point.y, 0) / Math.max(1, points.length),
+  };
+}
+
+function buildSlopedTopDimensions(
+  frame: NodeBounds,
+  designWidth: number,
+  designHeight: number,
+  highSide: 'left' | 'right',
+  shoulderRatio: number,
+): string {
+  const dropMm = designHeight * Math.min(0.55, Math.max(0.08, shoulderRatio));
+  const lowSideHeightMm = Math.round(designHeight - dropMm);
+  const topLengthMm = Math.round(Math.sqrt(designWidth * designWidth + dropMm * dropMm));
+  const points = getSlopedTopPointsForPdf(frame.x, frame.y, frame.width, frame.height, highSide, shoulderRatio);
+  const highTop = highSide === 'left' ? points[1]! : points[2]!;
+  const lowTop = highSide === 'left' ? points[2]! : points[1]!;
+  const topCenter = {
+    x: (points[1]!.x + points[2]!.x) / 2,
+    y: (points[1]!.y + points[2]!.y) / 2,
+  };
+  const lowDimensionX = highSide === 'left' ? frame.x + frame.width + 34 : frame.x - 34;
+  const lowTextX = highSide === 'left' ? lowDimensionX + 10 : lowDimensionX - 10;
+  const lowTextAnchor = highSide === 'left' ? 'start' : 'end';
+  const angle = Math.atan2(points[2]!.y - points[1]!.y, points[2]!.x - points[1]!.x) * (180 / Math.PI);
+
+  return `
+    <line x1="${round(points[1]!.x)}" y1="${round(points[1]!.y - 14)}" x2="${round(points[2]!.x)}" y2="${round(points[2]!.y - 14)}" stroke="#16211d" stroke-width="1" stroke-dasharray="4 3" />
+    <text x="${round(topCenter.x)}" y="${round(topCenter.y - 20)}" transform="rotate(${round(angle)} ${round(topCenter.x)} ${round(topCenter.y - 20)})" text-anchor="middle" font-size="11" font-weight="700" fill="#16211d">Ust egimli profil ${topLengthMm} mm</text>
+    <line x1="${round(lowTop.x)}" y1="${round(lowTop.y)}" x2="${round(lowTop.x)}" y2="${round(frame.y + frame.height)}" stroke="#16211d" stroke-width="1" stroke-dasharray="4 3" />
+    <line x1="${round(lowDimensionX)}" y1="${round(lowTop.y)}" x2="${round(lowDimensionX)}" y2="${round(frame.y + frame.height)}" stroke="#16211d" stroke-width="1" />
+    <text x="${round(lowTextX)}" y="${round(lowTop.y + (frame.y + frame.height - lowTop.y) / 2)}" text-anchor="${lowTextAnchor}" font-size="11" font-weight="700" fill="#16211d">${lowSideHeightMm} mm alcak yan</text>
+    <circle cx="${round(highTop.x)}" cy="${round(highTop.y)}" r="2.8" fill="#16211d" />
+    <circle cx="${round(lowTop.x)}" cy="${round(lowTop.y)}" r="2.8" fill="#16211d" />
+    <text x="${round(topCenter.x)}" y="${round(frame.y + frame.height + 58)}" text-anchor="middle" font-size="10.5" fill="#42504b">Sag-sol kasa boylari esit degil; ust profil egimli kesilir.</text>
+  `;
 }
 
 type PdfPoint = {
@@ -2778,6 +3031,55 @@ function buildFrameProfileSvg(
   return buildBeveledFrameSvg(x, y, width, height, thickness, light, mid, shadow, stroke);
 }
 
+function buildSlopedFrameProfileSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  thickness: number,
+  profileColor: string,
+  highSide: 'left' | 'right',
+  shoulderRatio: number,
+): string {
+  const base = mixHexForPdf(profileColor, '#ffffff', 0.24);
+  const light = mixHexForPdf(base, '#ffffff', 0.72);
+  const mid = mixHexForPdf(base, '#d9dedc', 0.38);
+  const shadow = mixHexForPdf(base, '#7f8985', 0.28);
+  const stroke = mixHexForPdf(profileColor, '#17211e', 0.35);
+  const inset = Math.min(thickness, Math.min(width, height) * 0.18);
+  const outer = getSlopedTopPointsForPdf(x, y, width, height, highSide, shoulderRatio);
+  const inner = getSlopedTopPointsForPdf(
+    x + inset,
+    y + inset,
+    Math.max(1, width - inset * 2),
+    Math.max(1, height - inset * 2),
+    highSide,
+    shoulderRatio,
+  );
+  const outerBottomLeft = outer[0]!;
+  const outerTopLeft = outer[1]!;
+  const outerTopRight = outer[2]!;
+  const outerBottomRight = outer[3]!;
+  const innerBottomLeft = inner[0]!;
+  const innerTopLeft = inner[1]!;
+  const innerTopRight = inner[2]!;
+  const innerBottomRight = inner[3]!;
+
+  return `
+    <polygon points="${pdfPointsAttribute([outerTopLeft, outerTopRight, innerTopRight, innerTopLeft])}" fill="${light}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerTopRight, outerBottomRight, innerBottomRight, innerTopRight])}" fill="${mid}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerBottomLeft, outerBottomRight, innerBottomRight, innerBottomLeft])}" fill="${shadow}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerTopLeft, innerTopLeft, innerBottomLeft, outerBottomLeft])}" fill="${mid}" stroke="${stroke}" stroke-width="1.2" />
+    <path d="${pdfPolygonToPath(inner)}" fill="none" stroke="${light}" stroke-width="1.5" stroke-linejoin="round" />
+    <path d="${pdfPolygonToPath(outer)}" fill="none" stroke="#24302c" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="${pdfPolygonToPath(getSlopedTopPointsForPdf(x + inset * 0.34, y + inset * 0.34, Math.max(1, width - inset * 0.68), Math.max(1, height - inset * 0.68), highSide, shoulderRatio))}" fill="none" stroke="${mixHexForPdf(stroke, '#ffffff', 0.18)}" stroke-opacity="0.68" stroke-width="0.8" stroke-linejoin="round" />
+  `;
+}
+
+function pdfPointsAttribute(points: PdfPoint[]): string {
+  return points.map((point) => `${round(point.x)},${round(point.y)}`).join(' ');
+}
+
 function buildBeveledFrameSvg(
   x: number,
   y: number,
@@ -3144,6 +3446,7 @@ function jobCoverSection({
   const positionRows = designs
     .map((design, index) => {
       const estimate = calculateDesignPriceEstimate(design, rates);
+      const glasslessProduction = isGlasslessProductionDesign(design);
 
       return `
         <tr>
@@ -3152,7 +3455,7 @@ function jobCoverSection({
           <td>${design.quantity}</td>
           <td>${design.width} x ${design.height}</td>
           <td>${escapeHtml(estimate.selectedProfileSystem.name)}</td>
-          <td>${escapeHtml(estimate.selectedGlassType.name)}</td>
+          <td>${glasslessProduction ? '-' : escapeHtml(estimate.selectedGlassType.name)}</td>
           <td>${formatCurrency(estimate.total * design.quantity)}</td>
         </tr>
       `;
@@ -3239,17 +3542,19 @@ function buildPositionMaterialListSection({
   }
 
   summary.panels.forEach((panel, index) => {
-    rows.push(
-      materialListRow({
-        group: panel.infillType === 'pvc_panel' ? 'PVC Dolgu' : 'Cam',
-        name: panel.infillType === 'pvc_panel' ? 'PVC dolgu panel' : estimate.selectedGlassType.name,
-        code: panel.infillType === 'pvc_panel' ? '-' : (estimate.selectedGlassType.formula ?? '-'),
-        quantity: `${design.quantity} adet`,
-        measure: `${panel.glassWidth} x ${panel.glassHeight} mm`,
-        note: `Panel ${index + 1}; ${openingLabel(panel.openingType)}`,
-        status: panel.infillType === 'pvc_panel' ? 'Olcu' : 'Cam kesim',
-      }),
-    );
+    if (!isGlasslessProductionDesign(design)) {
+      rows.push(
+        materialListRow({
+          group: panel.infillType === 'pvc_panel' ? 'PVC Dolgu' : 'Cam',
+          name: panel.infillType === 'pvc_panel' ? 'PVC dolgu panel' : estimate.selectedGlassType.name,
+          code: panel.infillType === 'pvc_panel' ? '-' : (estimate.selectedGlassType.formula ?? '-'),
+          quantity: `${design.quantity} adet`,
+          measure: `${panel.glassWidth} x ${panel.glassHeight} mm`,
+          note: `Panel ${index + 1}; ${openingLabel(panel.openingType)}`,
+          status: panel.infillType === 'pvc_panel' ? 'Olcu' : 'Cam kesim',
+        }),
+      );
+    }
 
     if (panel.insectScreen) {
       rows.push(

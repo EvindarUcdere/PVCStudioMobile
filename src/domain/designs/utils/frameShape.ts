@@ -15,6 +15,10 @@ export function isGableTopFrame(frame: FrameNode): boolean {
   return typeof frame.shape === 'object' && frame.shape.type === 'gable-top';
 }
 
+export function isSlopedTopFrame(frame: FrameNode): boolean {
+  return typeof frame.shape === 'object' && frame.shape.type === 'sloped-top';
+}
+
 export function getArchHeight(frame: FrameNode, designHeight: number): number {
   if (frame.shape && typeof frame.shape === 'object') {
     if (frame.shape.type !== 'arch-top') {
@@ -45,6 +49,22 @@ export function getGableShoulderRatio(frame: FrameNode): number {
   }
 
   return 0.34;
+}
+
+export function getSlopedHighSide(frame: FrameNode): 'left' | 'right' {
+  if (frame.shape && typeof frame.shape === 'object' && frame.shape.type === 'sloped-top') {
+    return frame.shape.highSide ?? 'left';
+  }
+
+  return 'left';
+}
+
+export function getSlopedShoulderRatio(frame: FrameNode): number {
+  if (frame.shape && typeof frame.shape === 'object' && frame.shape.type === 'sloped-top') {
+    return Math.min(0.5, Math.max(0.08, frame.shape.shoulderRatio ?? 0.24));
+  }
+
+  return 0.24;
 }
 
 export function withArchHeight(frame: FrameNode, archHeight: number): FrameNode {

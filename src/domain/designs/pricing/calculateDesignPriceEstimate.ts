@@ -14,6 +14,7 @@ import {
   calculateDesignMaterialSummary,
   DesignMaterialSummary,
 } from '../measurement/calculateDesignMaterialSummary';
+import { isGlasslessProductionDesign } from '../utils/designProductType';
 import type { ProductionProfilePricingPolicy } from './productionProfilePricing';
 
 export type ProfileSystemPriceOption = {
@@ -190,6 +191,7 @@ export function calculateDesignPriceEstimate(
 ): DesignPriceEstimate {
   const rates = normalizePriceEstimateRates(inputRates);
   const summary = calculateDesignMaterialSummary(design);
+  const glasslessProduction = isGlasslessProductionDesign(design);
   const selectedProfileSystem = getSelectedProfileSystem(design.profileSystem, rates);
   const selectedGlassType = getSelectedGlassType(design.defaultGlass, rates);
   const selectedColor = getSelectedColor(design.profileSystem, rates);
@@ -201,7 +203,7 @@ export function calculateDesignPriceEstimate(
     ? getSelectedRollerShutterQuality(rootFrame.rollerShutter.qualityId, rates)
     : null;
   const profileLengthMeters = roundMoney(calculateProfileLengthMeters(summary));
-  const glassAreaSquareMeters = roundMoney(calculateGlassAreaSquareMeters(summary));
+  const glassAreaSquareMeters = glasslessProduction ? 0 : roundMoney(calculateGlassAreaSquareMeters(summary));
   const rollerShutterSubtotal = roundMoney(
     calculateRollerShutterSubtotal(summary, selectedRollerShutterColor, selectedRollerShutterQuality),
   );

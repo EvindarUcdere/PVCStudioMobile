@@ -28,7 +28,10 @@ import { Customer } from '../../../domain/customers/entities/Customer';
 import { defaultProfileColorId } from '../../../domain/designs/colors/profileColorOptions';
 import { ProfileSystemSelection } from '../../../domain/designs/entities/ProfileSystemSelection';
 import { getDefaultProfileSystemPriceOption } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
-import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
+import {
+  isGlasslessProductionDesign,
+  isRollerShutterOnlyDesign,
+} from '../../../domain/designs/utils/designProductType';
 import {
   rollerShutterColorOptions,
   rollerShutterQualityOptions,
@@ -209,6 +212,7 @@ export function CreateDesignFromTemplateScreen() {
   }
 
   const shutterOnly = isTemplateRollerShutterOnly(template);
+  const glasslessProduction = isTemplateGlasslessProduction(template);
 
   return (
     <KeyboardAvoidingView
@@ -229,6 +233,14 @@ export function CreateDesignFromTemplateScreen() {
               <Text style={styles.selectorTitle}>Panjur isi</Text>
               <Text style={styles.selectorCaption}>
                 PVC profil ve cam sistemi secilmez; genislik, yukseklik ve adet panjur stogu icin kullanilir.
+              </Text>
+            </View>
+          ) : null}
+          {glasslessProduction ? (
+            <View style={styles.selectorPanel}>
+              <Text style={styles.selectorTitle}>Camsiz uretim</Text>
+              <Text style={styles.selectorCaption}>
+                Cam dahil edilmez; PVC profil, kanat, aksesuar ve uretim ciktisi normal devam eder.
               </Text>
             </View>
           ) : null}
@@ -489,6 +501,32 @@ function assignOptionalProfileCode(
 
 function isTemplateRollerShutterOnly(template: DesignTemplate): boolean {
   return isRollerShutterOnlyDesign({
+    id: template.id,
+    name: template.name,
+    customerId: null,
+    templateId: template.id,
+    width: template.defaultWidth,
+    height: template.defaultHeight,
+    quantity: 1,
+    jobStatus: 'draft',
+    jobName: null,
+    jobId: null,
+    unit: 'mm',
+    rootNode: template.rootNode,
+    profileSystem: null,
+    defaultGlass: null,
+    accessories: [],
+    notes: null,
+    createdAt: template.createdAt,
+    updatedAt: template.updatedAt,
+    deletedAt: null,
+    syncStatus: 'local',
+    version: 1,
+  });
+}
+
+function isTemplateGlasslessProduction(template: DesignTemplate): boolean {
+  return isGlasslessProductionDesign({
     id: template.id,
     name: template.name,
     customerId: null,

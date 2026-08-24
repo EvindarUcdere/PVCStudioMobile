@@ -217,7 +217,9 @@ export function buildQuotePdfData({
       warnings: ['Bu teklif yaklasik fiyat sistemiyle olusturuldu.'],
       lines: [
         { label: 'Profil tutari', amount: estimate.profileSubtotal, currency: 'TRY', status: 'ESTIMATE' },
-        { label: 'Cam tutari', amount: estimate.glassSubtotal, currency: 'TRY', status: 'ESTIMATE' },
+        ...(estimate.glassSubtotal > 0
+          ? ([{ label: 'Cam tutari', amount: estimate.glassSubtotal, currency: 'TRY', status: 'ESTIMATE' }] as const)
+          : []),
         { label: 'Aksam/kayit', amount: estimate.hardwareSubtotal, currency: 'TRY', status: 'ESTIMATE' },
         { label: 'Hizmet payi', amount: estimate.serviceLaborSubtotal, currency: 'TRY', status: 'ESTIMATE' },
       ],
@@ -262,7 +264,9 @@ export function buildQuotePdfData({
         currency: productionPricingResult.currency,
         status: profileLineStatus,
       },
-      { label: 'Cam tutari', amount: estimate.glassSubtotal, currency: 'TRY', status: 'ESTIMATE' },
+      ...(estimate.glassSubtotal > 0
+        ? ([{ label: 'Cam tutari', amount: estimate.glassSubtotal, currency: 'TRY', status: 'ESTIMATE' }] as const)
+        : []),
       { label: 'Aksam/kayit', amount: estimate.hardwareSubtotal, currency: 'TRY', status: 'ESTIMATE' },
       { label: 'Kemer farki', amount: estimate.archSubtotal, currency: 'TRY', status: 'ESTIMATE' },
       { label: 'Hizmet payi', amount: estimate.serviceLaborSubtotal, currency: 'TRY', status: 'ESTIMATE' },
@@ -279,6 +283,7 @@ function cutListRowsFromFramePiece(piece: FrameCutPiece): WorkshopProfileCutList
   const cutLengthMm = readyCut?.finalCutLengthMm ?? piece.cutLengthMm;
   const positionNo = 1;
   const angleLabel = `${formatAngleValue(piece.angleStartDeg)}/${formatAngleValue(piece.angleEndDeg)}`;
+  const pieceLabel = piece.calculationTrace.find((item) => item.label === 'Parca')?.value;
   const base = {
     stockCode: piece.profileCode || readyCut?.profileId || '-',
     description: piece.profileCode || readyCut?.profileId || 'Profil',
@@ -287,6 +292,18 @@ function cutListRowsFromFramePiece(piece: FrameCutPiece): WorkshopProfileCutList
     positionNo,
     profileType: readyCut?.profileType ?? piece.cutResult?.profileType ?? 'CASE',
   };
+
+  if (typeof pieceLabel === 'string') {
+    return [
+      {
+        ...base,
+        ...(piece.orientation === 'HORIZONTAL'
+          ? { horizontalLengthMm: cutLengthMm, directionSymbol: '-' }
+          : { verticalLengthMm: cutLengthMm, directionSymbol: pieceLabel.includes('Sol') ? '[' : ']' }),
+        directionLabel: pieceLabel,
+      },
+    ];
+  }
 
   if (piece.orientation === 'HORIZONTAL') {
     return [

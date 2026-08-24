@@ -97,6 +97,24 @@ describe('calculateDesignStockNeeds', () => {
     expect(needs.some((need) => need.id === 'roller-shutter-box-cover-220')).toBe(true);
     expect(needs.every((need) => need.type === 'roller_shutter')).toBe(true);
   });
+
+  it('excludes glass stock for glassless production designs', () => {
+    const base = createEmptyDesignProject({ name: 'Camsiz Uretim', width: 1400, height: 1400 });
+    const design = {
+      ...base,
+      quantity: 10,
+      rootNode: {
+        ...base.rootNode,
+        productType: 'glassless_production' as const,
+      },
+    };
+
+    const needs = calculateDesignStockNeeds(design, []);
+
+    expect(needs.some((need) => need.id === 'profile')).toBe(true);
+    expect(needs.some((need) => need.id === 'glass')).toBe(false);
+    expect(needs.some((need) => need.id === 'hardware')).toBe(false);
+  });
 });
 
 function createStockItem(input: Partial<StockItem>): StockItem {

@@ -5,9 +5,12 @@ import { DesignNode } from '../../../domain/designs/entities/DesignNode';
 import {
   getArchHeight,
   getGableShoulderRatio,
+  getSlopedHighSide,
+  getSlopedShoulderRatio,
   getTrianglePeakRatio,
   isArchTopFrame,
   isGableTopFrame,
+  isSlopedTopFrame,
   isTriangleTopFrame,
 } from '../../../domain/designs/utils/frameShape';
 import { colors } from '../../../theme';
@@ -87,6 +90,60 @@ function getGableFramePath(
     `L ${x + width} ${y + height}`,
     'Z',
   ].join(' ');
+}
+
+function getSlopedTopFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right' = 'left',
+  shoulderRatio = 0.24,
+): string {
+  return previewPolygonToPath(getSlopedTopPoints(x, y, width, height, highSide, shoulderRatio));
+}
+
+function getInsetSlopedTopFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right',
+  shoulderRatio: number,
+  inset: number,
+): string {
+  const outer = getSlopedTopPoints(x, y, width, height, highSide, shoulderRatio);
+  const centroid = getPreviewPolygonCentroid(outer);
+  return previewPolygonToPath(
+    outer.map((point) => movePreviewPointToward(point, centroid, inset)),
+  );
+}
+
+function getSlopedTopPoints(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right',
+  shoulderRatio: number,
+): PreviewPoint[] {
+  const drop = height * Math.min(0.5, Math.max(0.08, shoulderRatio));
+
+  if (highSide === 'right') {
+    return [
+      { x, y: y + drop },
+      { x: x + width, y },
+      { x: x + width, y: y + height },
+      { x, y: y + height },
+    ];
+  }
+
+  return [
+    { x, y },
+    { x: x + width, y: y + drop },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ];
 }
 
 function getInsetTriangleFramePath(
@@ -170,6 +227,33 @@ function previewPolygonToPath(points: PreviewPoint[]): string {
     .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
     .concat('Z')
     .join(' ');
+}
+
+function getPreviewPolygonCentroid(points: PreviewPoint[]): PreviewPoint {
+  const totals = points.reduce(
+    (current, point) => ({ x: current.x + point.x, y: current.y + point.y }),
+    { x: 0, y: 0 },
+  );
+
+  return {
+    x: totals.x / Math.max(1, points.length),
+    y: totals.y / Math.max(1, points.length),
+  };
+}
+
+function movePreviewPointToward(
+  point: PreviewPoint,
+  target: PreviewPoint,
+  distance: number,
+): PreviewPoint {
+  const dx = target.x - point.x;
+  const dy = target.y - point.y;
+  const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+
+  return {
+    x: point.x + (dx / length) * distance,
+    y: point.y + (dy / length) * distance,
+  };
 }
 
 function renderOpeningSymbol(panel: PanelLayout, compact: boolean): ReactNode {
@@ -362,6 +446,7 @@ export const TemplatePreview = memo(function TemplatePreview({
   const frameIsArch = rootNode.type === 'frame' && isArchTopFrame(rootNode);
   const frameIsTriangle = rootNode.type === 'frame' && isTriangleTopFrame(rootNode);
   const frameIsGable = rootNode.type === 'frame' && isGableTopFrame(rootNode);
+  const frameIsSloped = rootNode.type === 'frame' && isSlopedTopFrame(rootNode);
   const archHeight =
     frameIsArch && rootNode.type === 'frame'
       ? getArchHeight(rootNode, designHeight ?? viewBoxHeight) *
@@ -369,6 +454,8 @@ export const TemplatePreview = memo(function TemplatePreview({
       : 0;
   const trianglePeakRatio = rootNode.type === 'frame' ? getTrianglePeakRatio(rootNode) : 0.5;
   const gableShoulderRatio = rootNode.type === 'frame' ? getGableShoulderRatio(rootNode) : 0.34;
+  const slopedHighSide = rootNode.type === 'frame' ? getSlopedHighSide(rootNode) : 'left';
+  const slopedShoulderRatio = rootNode.type === 'frame' ? getSlopedShoulderRatio(rootNode) : 0.24;
   const framePath = frameIsTriangle
     ? getTriangleFramePath(
         padding,
@@ -386,6 +473,15 @@ export const TemplatePreview = memo(function TemplatePreview({
           trianglePeakRatio,
           gableShoulderRatio,
         )
+      : frameIsSloped
+        ? getSlopedTopFramePath(
+            padding,
+            padding,
+            viewBoxWidth - padding * 2,
+            viewBoxHeight - padding * 2,
+            slopedHighSide,
+            slopedShoulderRatio,
+          )
     : getFramePath(
         padding,
         padding,
@@ -424,6 +520,16 @@ export const TemplatePreview = memo(function TemplatePreview({
           trianglePeakRatio,
           gableShoulderRatio,
         )
+      : frameIsSloped
+        ? getInsetSlopedTopFramePath(
+            padding,
+            padding,
+            viewBoxWidth - padding * 2,
+            viewBoxHeight - padding * 2,
+            slopedHighSide,
+            slopedShoulderRatio,
+            frameInset,
+          )
     : getInsetFramePath(
         padding,
         padding,
@@ -444,6 +550,7 @@ export const TemplatePreview = memo(function TemplatePreview({
   );
   const isSingleTrianglePanel = frameIsTriangle && panels.length === 1;
   const shutterOnly = rootNode.type === 'frame' && rootNode.productType === 'roller_shutter_only';
+  const glasslessProduction = rootNode.type === 'frame' && rootNode.productType === 'glassless_production';
 
   if (shutterOnly) {
     return (
@@ -461,7 +568,7 @@ export const TemplatePreview = memo(function TemplatePreview({
 
   return (
     <Svg width="100%" height="100%" viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}>
-      {frameIsArch || frameIsTriangle || frameIsGable ? (
+      {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
         <Path
           d={framePath}
           fill={profilePalette.outer}
@@ -479,14 +586,14 @@ export const TemplatePreview = memo(function TemplatePreview({
           strokeWidth={2.4}
         />
       )}
-      {frameIsArch || frameIsTriangle || frameIsGable ? (
+      {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
         <Defs>
           <ClipPath id="templateFrameClip">
             <Path d={innerFramePath} />
           </ClipPath>
         </Defs>
       ) : null}
-      {frameIsArch || frameIsTriangle || frameIsGable ? (
+      {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
         <Path
           d={innerFramePath}
           fill={colors.surface}
@@ -505,9 +612,14 @@ export const TemplatePreview = memo(function TemplatePreview({
           profilePalette={profilePalette}
         />
       ) : (
-        <G clipPath={frameIsArch || frameIsTriangle || frameIsGable ? 'url(#templateFrameClip)' : undefined}>
+        <G clipPath={frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? 'url(#templateFrameClip)' : undefined}>
           {panels.map((panel) => (
-            <PreviewPanel key={panel.id} panel={panel} profilePalette={profilePalette} />
+            <PreviewPanel
+              key={panel.id}
+              panel={panel}
+              profilePalette={profilePalette}
+              glasslessProduction={glasslessProduction}
+            />
           ))}
           {panels.map((panel) => (
             <Fragment key={`${panel.id}-symbol`}>{renderOpeningSymbol(panel, compact)}</Fragment>
@@ -522,7 +634,7 @@ export const TemplatePreview = memo(function TemplatePreview({
           height={shutterHeight}
         />
       ) : null}
-      {frameIsArch || frameIsTriangle || frameIsGable ? (
+      {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
         <>
           <Path d={framePath} fill="none" stroke={colors.textPrimary} strokeWidth={2.4} />
           <Path d={innerFramePath} fill="none" stroke={profilePalette.stroke} strokeWidth={2} />
@@ -535,9 +647,11 @@ export const TemplatePreview = memo(function TemplatePreview({
 function PreviewPanel({
   panel,
   profilePalette,
+  glasslessProduction,
 }: {
   panel: PanelLayout;
   profilePalette: ProfilePalette;
+  glasslessProduction?: boolean;
 }) {
   const profileInset = Math.max(3, Math.min(8, panel.width * 0.18, panel.height * 0.08));
   const glassInset = Math.max(
@@ -579,11 +693,24 @@ function PreviewPanel({
         y={fillY}
         width={fillWidth}
         height={fillHeight}
-        fill={isPvcPanel ? '#F3F5F1' : '#D8E6F5'}
-        stroke="#AEBBB7"
-        strokeWidth={1}
+        fill={glasslessProduction ? '#FBFDFB' : isPvcPanel ? '#F3F5F1' : '#D8E6F5'}
+        stroke={glasslessProduction ? '#C9D4CF' : '#AEBBB7'}
+        {...(glasslessProduction ? { strokeDasharray: [4, 3] } : {})}
+        strokeWidth={glasslessProduction ? 1.2 : 1}
       />
-      {isPvcPanel ? (
+      {glasslessProduction ? (
+        <>
+          <Line
+            x1={fillX + fillWidth * 0.2}
+            y1={fillY + fillHeight * 0.5}
+            x2={fillX + fillWidth * 0.8}
+            y2={fillY + fillHeight * 0.5}
+            stroke="#C9D4CF"
+            strokeWidth={1}
+            strokeDasharray="3 3"
+          />
+        </>
+      ) : isPvcPanel ? (
         <>
           <Line
             x1={fillX + fillWidth * 0.12}

@@ -4,6 +4,7 @@ import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../designs/pricing/calculateDesignPriceEstimate';
+import { isGlasslessProductionDesign } from '../designs/utils/designProductType';
 import { collectPanels } from '../designs/utils/findNodeById';
 import { StockItem, StockItemType, StockUnit } from './entities/StockItem';
 
@@ -28,6 +29,7 @@ export function calculateDesignStockNeeds(
   rates: Partial<PriceEstimateRates> = defaultPriceEstimateRates,
 ): DesignStockNeed[] {
   const estimate = calculateDesignPriceEstimate(design, rates);
+  const glasslessProduction = isGlasslessProductionDesign(design);
   const quantity = estimate.summary.quantity;
   const profileNeed = estimate.profileLengthMeters * quantity;
   const glassNeed = estimate.glassAreaSquareMeters * quantity;
@@ -49,7 +51,7 @@ export function calculateDesignStockNeeds(
       id: 'glass',
       type: 'glass',
       label: estimate.selectedGlassType.name,
-      requiredQuantity: glassNeed,
+      requiredQuantity: glasslessProduction ? 0 : glassNeed,
       unit: 'square_meter',
       detail: `${estimate.summary.glassCount * quantity} cam parcasi`,
       stockItems,

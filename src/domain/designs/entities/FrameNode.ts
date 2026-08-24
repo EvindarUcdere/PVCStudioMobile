@@ -16,7 +16,19 @@ export type GableTopShape = {
   shoulderRatio?: number;
 };
 
-export type FrameShape = 'rect' | 'arch-top' | ArchTopShape | TriangleTopShape | GableTopShape;
+export type SlopedTopShape = {
+  type: 'sloped-top';
+  highSide?: 'left' | 'right';
+  shoulderRatio?: number;
+};
+
+export type FrameShape =
+  | 'rect'
+  | 'arch-top'
+  | ArchTopShape
+  | TriangleTopShape
+  | GableTopShape
+  | SlopedTopShape;
 
 export type RollerShutterBox = {
   enabled: boolean;
@@ -27,7 +39,7 @@ export type RollerShutterBox = {
   qualityName?: string;
 };
 
-export type DesignProductType = 'standard' | 'roller_shutter_only';
+export type DesignProductType = 'standard' | 'roller_shutter_only' | 'glassless_production';
 
 export type FrameNode = {
   id: string;

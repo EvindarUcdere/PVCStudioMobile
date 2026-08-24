@@ -74,6 +74,48 @@ function rollerShutterOnlyFrame(id: string, child: DesignNode, height: number): 
   };
 }
 
+function glasslessProductionFrame(id: string, child: DesignNode, shape: FrameShape = 'rect'): DesignNode {
+  return {
+    id,
+    type: 'frame',
+    shape,
+    productType: 'glassless_production',
+    child,
+  };
+}
+
+function glasslessTemplate(input: {
+  id: string;
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  sortOrder: number;
+  child: DesignNode;
+  shape?: FrameShape;
+}): DesignTemplate {
+  return {
+    id: input.id,
+    name: input.name,
+    description: input.description,
+    category: 'special',
+    source: 'system',
+    rootNode: glasslessProductionFrame(
+      `${input.id}-frame`,
+      input.child,
+      input.shape ?? 'rect',
+    ),
+    defaultWidth: input.width,
+    defaultHeight: input.height,
+    previewAspectRatio: input.width / input.height,
+    isFavorite: false,
+    sortOrder: input.sortOrder,
+    isActive: true,
+    createdAt: seedDate,
+    updatedAt: seedDate,
+  };
+}
+
 function verticalPanels(prefix: string, openings: OpeningType[]): DesignNode {
   if (openings.length === 1) {
     return panel(`${prefix}-panel-1`, openings[0] ?? 'fixed');
@@ -553,6 +595,34 @@ export const systemTemplates: DesignTemplate[] = [
     createdAt: seedDate,
     updatedAt: seedDate,
   },
+  {
+    id: 'tpl-glassless-production',
+    name: 'Camsiz Uretim',
+    description: 'Sehir disi veya toplu satis icin cam hesabi olmadan PVC uretim baslangici.',
+    category: 'special',
+    source: 'system',
+    rootNode: glasslessProductionFrame(
+      'tpl-glassless-production-frame',
+      verticalPanels('tpl-glassless-production', ['fixed', 'open-right']),
+    ),
+    defaultWidth: 1400,
+    defaultHeight: 1400,
+    previewAspectRatio: 1,
+    isFavorite: false,
+    sortOrder: 123,
+    isActive: true,
+    createdAt: seedDate,
+    updatedAt: seedDate,
+  },
+  glasslessTemplate({
+    id: 'tpl-glassless-empty-square',
+    name: 'Camsiz Bos Kare',
+    description: 'Toplu camsiz PVC uretim icin tek kare bos baslangic alani.',
+    width: 1000,
+    height: 1000,
+    sortOrder: 124,
+    child: panel('tpl-glassless-empty-square-panel-1', 'fixed'),
+  }),
   template({
     id: 'tpl-reference-1400-fixed-left-open-right',
     name: 'Referans 1400x1400 Sol Sabit Sag Acilir',
@@ -560,7 +630,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'window',
     width: 1400,
     height: 1400,
-    sortOrder: 123,
+    sortOrder: 125,
     child: verticalPanels('tpl-reference-1400-fixed-left-open-right', ['fixed', 'open-right']),
   }),
   template({
@@ -570,7 +640,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'door',
     width: 800,
     height: 2100,
-    sortOrder: 124,
+    sortOrder: 126,
     child: pvcPanel('tpl-wc-full-pvc-door-panel-1', 'door-right'),
   }),
   template({
@@ -580,7 +650,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'door',
     width: 800,
     height: 2100,
-    sortOrder: 125,
+    sortOrder: 127,
     child: split(
       'tpl-storage-half-pvc-door-split-1',
       'horizontal',
@@ -596,7 +666,7 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'special',
     width: 1200,
     height: 1200,
-    sortOrder: 126,
+    sortOrder: 128,
     shape: { type: 'triangle-top', peakRatio: 0.5 },
     child: panel('tpl-triangle-fixed-window-panel-1', 'fixed'),
   }),
@@ -607,8 +677,25 @@ export const systemTemplates: DesignTemplate[] = [
     category: 'special',
     width: 1800,
     height: 1200,
-    sortOrder: 127,
+    sortOrder: 129,
     shape: { type: 'gable-top', peakRatio: 0.5, shoulderRatio: 0.36 },
-    child: verticalPanels('tpl-gable-three-panel-window', ['fixed', 'open-right', 'fixed']),
+    child: split(
+      'tpl-gable-three-panel-window-split-1',
+      'horizontal',
+      0.3,
+      panel('tpl-gable-three-panel-window-top-panel-1', 'fixed'),
+      verticalPanels('tpl-gable-three-panel-window-bottom', ['fixed', 'open-right', 'fixed']),
+    ),
+  }),
+  template({
+    id: 'tpl-sloped-right-window',
+    name: 'Tek Taraf Eğimli Pencere',
+    description: 'Bir tarafi yuksek, diger tarafi egimli ozel PVC alan.',
+    category: 'special',
+    width: 1200,
+    height: 1800,
+    sortOrder: 130,
+    shape: { type: 'sloped-top', highSide: 'left', shoulderRatio: 0.25 },
+    child: panel('tpl-sloped-right-window-panel-1', 'fixed'),
   }),
 ];

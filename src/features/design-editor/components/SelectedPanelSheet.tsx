@@ -4,6 +4,7 @@ import { DesignProject } from '../../../domain/designs/entities/DesignProject';
 import { InsectScreenType } from '../../../domain/designs/entities/PanelNode';
 import { OpeningType } from '../../../domain/designs/enums/OpeningType';
 import { calculatePanelMeasurements } from '../../../domain/designs/measurement/calculatePanelMeasurements';
+import { isGlasslessProductionDesign } from '../../../domain/designs/utils/designProductType';
 import { findNodeById } from '../../../domain/designs/utils/findNodeById';
 import { getArchHeight, isArchTopFrame } from '../../../domain/designs/utils/frameShape';
 import { colors, radius, spacing, typography } from '../../../theme';
@@ -60,6 +61,7 @@ export function SelectedPanelSheet({ design, selectedNodeId }: SelectedPanelShee
     design.rootNode.type === 'frame' && isArchTopFrame(design.rootNode)
       ? getArchHeight(design.rootNode, design.height)
       : null;
+  const glasslessProduction = isGlasslessProductionDesign(design);
 
   return (
     <View style={styles.sheet}>
@@ -73,13 +75,15 @@ export function SelectedPanelSheet({ design, selectedNodeId }: SelectedPanelShee
             </Text>
             <Text style={styles.measureUnit}>mm</Text>
           </View>
-          <View style={styles.measureBox}>
-            <Text style={styles.measureLabel}>Cam</Text>
-            <Text style={styles.measureValue}>
-              {measurements.glassWidth} x {measurements.glassHeight}
-            </Text>
-            <Text style={styles.measureUnit}>mm</Text>
-          </View>
+          {!glasslessProduction ? (
+            <View style={styles.measureBox}>
+              <Text style={styles.measureLabel}>Cam</Text>
+              <Text style={styles.measureValue}>
+                {measurements.glassWidth} x {measurements.glassHeight}
+              </Text>
+              <Text style={styles.measureUnit}>mm</Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
       <Info label="Tur" value="Panel" />
@@ -97,10 +101,12 @@ export function SelectedPanelSheet({ design, selectedNodeId }: SelectedPanelShee
         }
       />
       <Info
-        label="Kayit/cam payi"
+        label={glasslessProduction ? 'Kayit payi' : 'Kayit/cam payi'}
         value={
           measurements
-            ? `Kayit ${measurements.profile.mullionWidth} mm, cam ${measurements.profile.glassRebate} mm`
+            ? glasslessProduction
+              ? `Kayit ${measurements.profile.mullionWidth} mm`
+              : `Kayit ${measurements.profile.mullionWidth} mm, cam ${measurements.profile.glassRebate} mm`
             : '-'
         }
       />
@@ -114,10 +120,12 @@ export function SelectedPanelSheet({ design, selectedNodeId }: SelectedPanelShee
           measurements ? `${measurements.sashClearWidth} x ${measurements.sashClearHeight} mm` : '-'
         }
       />
-      <Info
-        label="Tahmini cam"
-        value={measurements ? `${measurements.glassWidth} x ${measurements.glassHeight} mm` : '-'}
-      />
+      {!glasslessProduction ? (
+        <Info
+          label="Tahmini cam"
+          value={measurements ? `${measurements.glassWidth} x ${measurements.glassHeight} mm` : '-'}
+        />
+      ) : null}
       <Info
         label="Kesim payi"
         value={
@@ -132,11 +140,14 @@ export function SelectedPanelSheet({ design, selectedNodeId }: SelectedPanelShee
           measurements ? `${measurements.estimatedCutWidth} x ${measurements.estimatedCutHeight} mm` : '-'
         }
       />
-      <Info label="Cam" value={node.glass?.glassTypeId ?? design.defaultGlass?.glassTypeId ?? '-'} />
+      {!glasslessProduction ? (
+        <Info label="Cam" value={node.glass?.glassTypeId ?? design.defaultGlass?.glassTypeId ?? '-'} />
+      ) : null}
       {node.notes ? <Info label="Not" value={node.notes} /> : null}
       <Text style={styles.description}>
-        Cam olcusu profil kalinligina gore tahmini hesaplanir; kesin uretim hesabi sonraki fazda
-        profil teknik kartlariyla netlesecek.
+        {glasslessProduction
+          ? 'Camsiz PVC uretimde cam kalemi olusturulmaz; kesin uretim hesabi profil teknik kartlariyla netlesecek.'
+          : 'Cam olcusu profil kalinligina gore tahmini hesaplanir; kesin uretim hesabi sonraki fazda profil teknik kartlariyla netlesecek.'}
       </Text>
     </View>
   );

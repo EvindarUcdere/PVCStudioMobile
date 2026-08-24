@@ -44,6 +44,11 @@ const frameShapeSchema = z.union([
     peakRatio: z.number().min(0.2).max(0.8).optional(),
     shoulderRatio: z.number().min(0.15).max(0.6).optional(),
   }),
+  z.object({
+    type: z.literal('sloped-top'),
+    highSide: z.enum(['left', 'right']).optional(),
+    shoulderRatio: z.number().min(0.08).max(0.5).optional(),
+  }),
 ]);
 
 export const designNodeSchema: z.ZodType<DesignNode> = z.lazy(() => {
@@ -51,7 +56,7 @@ export const designNodeSchema: z.ZodType<DesignNode> = z.lazy(() => {
     id: z.string().min(1),
     type: z.literal('frame'),
     shape: frameShapeSchema.optional(),
-    productType: z.enum(['standard', 'roller_shutter_only']).optional(),
+    productType: z.enum(['standard', 'roller_shutter_only', 'glassless_production']).optional(),
     rollerShutter: z
       .object({
         enabled: z.boolean(),
@@ -83,7 +88,7 @@ export const frameNodeSchema = z.object({
   id: z.string().min(1),
   type: z.literal('frame'),
   shape: frameShapeSchema.optional(),
-  productType: z.enum(['standard', 'roller_shutter_only']).optional(),
+  productType: z.enum(['standard', 'roller_shutter_only', 'glassless_production']).optional(),
   rollerShutter: z
     .object({
       enabled: z.boolean(),

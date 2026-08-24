@@ -23,6 +23,7 @@ import {
   calculateDesignPriceEstimate,
   DesignPriceEstimate,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { isGlasslessProductionDesign } from '../../../domain/designs/utils/designProductType';
 import { Quote, QuoteItem } from '../../../domain/quotes/entities/Quote';
 import { PaymentInstallment, PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
 import {
@@ -458,6 +459,7 @@ export function QuotePreviewScreen() {
 
     const repository = await createQuoteRepository();
     const id = quoteId ?? createId();
+    const glasslessProduction = isGlasslessProductionDesign(design);
     const message = buildQuoteMessage({
       design,
       estimate,
@@ -485,7 +487,7 @@ export function QuotePreviewScreen() {
           quantity: design.quantity,
           profileSystemName: estimate.selectedProfileSystem.name,
           colorName: estimate.selectedColor.name,
-          glassTypeName: estimate.selectedGlassType.name,
+          glassTypeName: glasslessProduction ? '-' : estimate.selectedGlassType.name,
           unitTotal: estimate.unitTotal,
           lineTotal: estimate.total,
         },
@@ -497,7 +499,7 @@ export function QuotePreviewScreen() {
       quantity: design.quantity,
       profileSystemName: estimate.selectedProfileSystem.name,
       colorName: estimate.selectedColor.name,
-      glassTypeName: estimate.selectedGlassType.name,
+      glassTypeName: glasslessProduction ? '-' : estimate.selectedGlassType.name,
       unitTotal: estimate.unitTotal,
       total: estimate.total,
       message,
@@ -538,6 +540,8 @@ export function QuotePreviewScreen() {
       </AppScreen>
     );
   }
+
+  const glasslessProduction = isGlasslessProductionDesign(design);
 
   return (
     <AppScreen>
@@ -592,9 +596,13 @@ export function QuotePreviewScreen() {
         ) : null}
         <Info label="Profil kalitesi" value={estimate.selectedProfileSystem.name} />
         <Info label="Renk" value={estimate.selectedColor.name} />
-        <Info label="Cam tipi" value={estimate.selectedGlassType.name} />
         <Info label="Profil" value={`${estimate.profileLengthMeters} m`} />
-        <Info label="Cam alani" value={`${estimate.glassAreaSquareMeters} m2`} />
+        {!glasslessProduction ? (
+          <>
+            <Info label="Cam tipi" value={estimate.selectedGlassType.name} />
+            <Info label="Cam alani" value={`${estimate.glassAreaSquareMeters} m2`} />
+          </>
+        ) : null}
         <Info label="Birim fiyat" value={formatCurrency(estimate.unitTotal)} />
       </AppCard>
 
@@ -620,7 +628,7 @@ export function QuotePreviewScreen() {
       <AppCard style={styles.breakdownCard}>
         <Text style={styles.sectionTitle}>Fiyat dokumu</Text>
         <Info label="Profil tutari" value={formatCurrency(estimate.profileSubtotal)} />
-        <Info label="Cam tutari" value={formatCurrency(estimate.glassSubtotal)} />
+        {!glasslessProduction ? <Info label="Cam tutari" value={formatCurrency(estimate.glassSubtotal)} /> : null}
         <Info label="Aksam/kayit" value={formatCurrency(estimate.hardwareSubtotal)} />
         {estimate.archSubtotal > 0 ? <Info label="Kemer farki" value={formatCurrency(estimate.archSubtotal)} /> : null}
         <Info label="Malzeme karsiligi" value={formatCurrency(estimate.materialSubtotal)} />
@@ -867,6 +875,7 @@ function buildQuoteMessage({
   customerPhone: string;
   note: string;
 }): string {
+  const glasslessProduction = isGlasslessProductionDesign(design);
   const lines = [
     'PVC Teklif',
     customerName.trim() ? `Musteri: ${customerName.trim()}` : null,
@@ -876,7 +885,7 @@ function buildQuoteMessage({
     `Adet: ${design.quantity}`,
     `Profil: ${estimate.selectedProfileSystem.name}`,
     `Renk: ${estimate.selectedColor.name}`,
-    `Cam: ${estimate.selectedGlassType.name}`,
+    glasslessProduction ? null : `Cam: ${estimate.selectedGlassType.name}`,
     `Malzeme karsiligi: ${formatCurrency(estimate.materialSubtotal)}`,
     `Hizmet payi (%${estimate.rates.serviceLaborRate}): ${formatCurrency(estimate.serviceLaborSubtotal)}`,
     `Birim fiyat: ${formatCurrency(estimate.unitTotal)}`,

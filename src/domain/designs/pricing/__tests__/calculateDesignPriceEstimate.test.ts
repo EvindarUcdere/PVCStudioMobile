@@ -69,4 +69,23 @@ describe('calculateDesignPriceEstimate', () => {
     expect(estimate.colorMultiplier).toBeGreaterThan(1);
     expect(estimate.archSubtotal).toBeGreaterThan(0);
   });
+
+  it('excludes glass price for glassless production designs', () => {
+    const project = {
+      ...createEmptyDesignProject({ name: 'Camsiz uretim', width: 1400, height: 1400 }),
+      rootNode: {
+        ...createEmptyDesignProject({ name: 'Camsiz child' }).rootNode,
+        productType: 'glassless_production' as const,
+      },
+    };
+
+    const estimate = calculateDesignPriceEstimate(project);
+
+    expect(estimate.profileLengthMeters).toBeGreaterThan(0);
+    expect(estimate.glassAreaSquareMeters).toBe(0);
+    expect(estimate.glassSubtotal).toBe(0);
+    expect(estimate.materialSubtotal).toBe(
+      estimate.profileSubtotal + estimate.hardwareSubtotal + estimate.archSubtotal + estimate.rollerShutterSubtotal,
+    );
+  });
 });

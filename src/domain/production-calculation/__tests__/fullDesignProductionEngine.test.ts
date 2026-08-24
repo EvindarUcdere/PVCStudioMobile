@@ -76,6 +76,71 @@ describe('calculateFullDesignProduction', () => {
     }
   });
 
+  it('keeps profile production but skips glazing for glassless production designs', () => {
+    const glassless = {
+      ...design(split('vertical', panel('fixed'), panel('open-right'))),
+      rootNode: {
+        id: 'glassless-frame',
+        type: 'frame' as const,
+        productType: 'glassless_production' as const,
+        child: split('vertical', panel('fixed'), panel('open-right')),
+      },
+    };
+    const result = calculateFullDesignProduction(glassless, profileSystem());
+
+    expect(result.productionResult.ok).toBe(true);
+    if (!result.productionResult.ok) {
+      return;
+    }
+
+    expect(result.productionResult.frameCuts.length).toBeGreaterThan(0);
+    expect(result.glassCalculation.results).toEqual([]);
+    expect(result.glassCalculation.bomRows).toEqual([]);
+    expect(result.glassCalculation.overallStatus).toBe('COMPLETE');
+    expect(result.reinforcementCalculation.bomRows.length).toBeGreaterThan(0);
+  });
+
+  it('splits one-side sloped outer frames into separate straight and angled cuts', () => {
+    const sloped = {
+      ...design(panel('fixed')),
+      width: 1200,
+      height: 1800,
+      rootNode: {
+        id: 'sloped-frame',
+        type: 'frame' as const,
+        shape: { type: 'sloped-top' as const, highSide: 'left' as const, shoulderRatio: 0.25 },
+        child: panel('fixed'),
+      },
+    };
+    const result = calculateFullDesignProduction(sloped, profileSystem());
+
+    expect(result.productionResult.ok).toBe(true);
+    if (!result.productionResult.ok) {
+      return;
+    }
+
+    const outerFrameCuts = result.productionResult.frameCuts.filter((piece) => piece.component === 'OUTER_FRAME');
+    const topCut = outerFrameCuts.find((piece) =>
+      piece.calculationTrace.some((item) => String(item.value).includes('Ust egimli')),
+    );
+
+    expect(outerFrameCuts).toHaveLength(4);
+    expect(outerFrameCuts.filter((piece) => piece.orientation === 'HORIZONTAL')).toHaveLength(2);
+    expect(outerFrameCuts.filter((piece) => piece.orientation === 'VERTICAL')).toHaveLength(2);
+    expect(topCut?.cutResult?.referenceMeasurementMm).toBeGreaterThan(sloped.width);
+    expect(topCut?.angleStartDeg).not.toBe(topCut?.angleEndDeg);
+
+    const summary = buildProductionMaterialSummary({
+      frameCuts: result.productionResult.frameCuts,
+      cutResults: result.productionResult.cutResults,
+      glassRows: result.glassCalculation.bomRows,
+      reinforcementRows: result.reinforcementCalculation.bomRows,
+    });
+    expect(
+      summary.profileRows.some((row) => row.sourceIds.some((sourceId) => sourceId.includes('Ust egimli kasa profili'))),
+    ).toBe(true);
+  });
+
   it('creates accessory targets from real opening types without treating doors as normal sashes', () => {
     const materialSummary = calculateDesignMaterialSummary(design(split('vertical', panel('fixed'), panel('door-left'))));
     const targets = createAccessoryTargetsFromMaterialSummary(materialSummary, accessoryRules());

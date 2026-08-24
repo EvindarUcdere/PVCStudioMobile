@@ -5,7 +5,7 @@ import { calculateDesignPriceEstimate } from '../../designs/pricing/calculateDes
 import { createEmptyDesignProject } from '../../designs/factories/createEmptyDesignProject';
 import { DesignProductionPricingResult } from '../../designs/pricing/productionProfilePricing';
 import { StockOptimizationResult } from '../../inventory/profileCutOptimization';
-import { ProductionCalculationResult } from '../../production-calculation/types';
+import { FrameCutPiece, ProductionCalculationResult } from '../../production-calculation/types';
 
 describe('pdfViewModels', () => {
   it('uses finalCutLengthMm as the workshop cut row length', () => {
@@ -58,6 +58,36 @@ describe('pdfViewModels', () => {
         directionLabel: 'Alt yatay',
         directionSymbol: '-',
         horizontalLengthMm: 1442,
+      }),
+    ]);
+  });
+
+  it('keeps labeled sloped frame cuts as separate workshop rows', () => {
+    const topCut = frameCut({
+      orientation: 'HORIZONTAL',
+      cutLengthMm: 1282,
+      angleStartDeg: 66,
+      angleEndDeg: 24,
+      calculationTrace: [{ label: 'Parca', operation: 'INPUT', value: 'Ust egimli kasa profili (21 derece egim)', unit: 'TEXT' }],
+    });
+    const shortSideCut = frameCut({
+      orientation: 'VERTICAL',
+      cutLengthMm: 1350,
+      calculationTrace: [{ label: 'Parca', operation: 'INPUT', value: 'Sag kisa dik kasa profili', unit: 'TEXT' }],
+    });
+    const data = buildWorkshopPdfData({
+      productionResult: productionResult({ frameCuts: [topCut, shortSideCut] }),
+    });
+
+    expect(data.profileCutListRows).toEqual([
+      expect.objectContaining({
+        directionLabel: 'Ust egimli kasa profili (21 derece egim)',
+        horizontalLengthMm: 1282,
+        angleLabel: '66/24',
+      }),
+      expect.objectContaining({
+        directionLabel: 'Sag kisa dik kasa profili',
+        verticalLengthMm: 1350,
       }),
     ]);
   });
@@ -156,7 +186,7 @@ describe('pdfViewModels', () => {
   });
 });
 
-function productionResult(overrides: { finalCutLengthMm?: number } = {}): ProductionCalculationResult {
+function productionResult(overrides: { finalCutLengthMm?: number; frameCuts?: FrameCutPiece[] } = {}): ProductionCalculationResult {
   const finalCutLengthMm = overrides.finalCutLengthMm ?? 1442;
 
   return {
@@ -169,7 +199,7 @@ function productionResult(overrides: { finalCutLengthMm?: number } = {}): Produc
     overallStatus: 'COMPLETE',
     fixedGlass: undefined,
     cutResults: [],
-    frameCuts: [
+    frameCuts: overrides.frameCuts ?? [
       {
         component: 'OUTER_FRAME',
         profileCode: 'FRAME-001',
@@ -217,6 +247,21 @@ function productionResult(overrides: { finalCutLengthMm?: number } = {}): Produc
         },
       },
     ],
+  };
+}
+
+function frameCut(overrides: Partial<FrameCutPiece> = {}): FrameCutPiece {
+  return {
+    component: 'OUTER_FRAME',
+    profileCode: 'FRAME-001',
+    reference: 'PRE_WELD_CUT_LENGTH',
+    orientation: 'HORIZONTAL',
+    cutLengthMm: 1200,
+    quantity: 1,
+    angleStartDeg: 45,
+    angleEndDeg: 45,
+    calculationTrace: [],
+    ...overrides,
   };
 }
 

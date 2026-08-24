@@ -60,6 +60,7 @@ export function buildProductionMaterialSummary({
 
 function profileRowFromFrameCut(piece: FrameCutPiece): ProductionMaterialProfileRow {
   const readyCut = piece.cutResult?.status === 'SUCCESS' ? piece.cutResult : null;
+  const pieceLabel = piece.calculationTrace.find((item) => item.label === 'Parca')?.value;
   return {
     profileId: readyCut?.profileId ?? piece.cutResult?.profileId,
     stockCode: piece.profileCode,
@@ -68,7 +69,7 @@ function profileRowFromFrameCut(piece: FrameCutPiece): ProductionMaterialProfile
     quantity: piece.quantity,
     angleStartDeg: piece.angleStartDeg,
     angleEndDeg: piece.angleEndDeg,
-    sourceIds: [piece.component],
+    sourceIds: [typeof pieceLabel === 'string' ? pieceLabel : piece.component],
   };
 }
 

@@ -8,6 +8,7 @@ import {
   PriceEstimateRates,
   ProfileSystemPriceOption,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { isGlasslessProductionDesign } from '../../../domain/designs/utils/designProductType';
 import { colors, radius, spacing, typography } from '../../../theme';
 
 type DesignSpecificationPickerProps = {
@@ -26,10 +27,11 @@ export function DesignSpecificationPicker({
   const selectedProfileId =
     design.profileSystem?.seriesId ?? getDefaultProfileSystemPriceOption(rates).id;
   const selectedGlassId = design.defaultGlass?.glassTypeId ?? getDefaultGlassPriceOption(rates).id;
+  const glasslessProduction = isGlasslessProductionDesign(design);
 
   return (
     <View style={styles.panel}>
-      <Text style={styles.title}>Kalite ve cam</Text>
+      <Text style={styles.title}>{glasslessProduction ? 'Profil kalitesi' : 'Kalite ve cam'}</Text>
       <View style={styles.group}>
         <Text style={styles.caption}>Profil kalitesi</Text>
         <View style={styles.table}>
@@ -48,24 +50,26 @@ export function DesignSpecificationPicker({
           ))}
         </View>
       </View>
-      <View style={styles.group}>
-        <Text style={styles.caption}>Cam tipi</Text>
-        <View style={styles.table}>
-          <View style={styles.tableHeader}>
-            <Text style={[styles.headerCell, styles.nameCell]}>Cam</Text>
-            <Text style={[styles.headerCell, styles.sizeCell]}>Formul</Text>
-            <Text style={[styles.headerCell, styles.priceCell]}>TL/m2</Text>
+      {!glasslessProduction ? (
+        <View style={styles.group}>
+          <Text style={styles.caption}>Cam tipi</Text>
+          <View style={styles.table}>
+            <View style={styles.tableHeader}>
+              <Text style={[styles.headerCell, styles.nameCell]}>Cam</Text>
+              <Text style={[styles.headerCell, styles.sizeCell]}>Formul</Text>
+              <Text style={[styles.headerCell, styles.priceCell]}>TL/m2</Text>
+            </View>
+            {rates.glassTypes.map((option) => (
+              <GlassTableRow
+                key={option.id}
+                option={option}
+                selected={selectedGlassId === option.id}
+                onPress={() => onSelectGlassType(option)}
+              />
+            ))}
           </View>
-          {rates.glassTypes.map((option) => (
-            <GlassTableRow
-              key={option.id}
-              option={option}
-              selected={selectedGlassId === option.id}
-              onPress={() => onSelectGlassType(option)}
-            />
-          ))}
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }

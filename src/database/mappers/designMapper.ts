@@ -86,7 +86,10 @@ export function toDatabaseRow(project: DesignProject): DesignProjectRow {
 }
 
 export function toDomain(row: DesignProjectRow): DesignProject {
-  const rootNode = parseJson<DesignNode>(row.root_node_json, designNodeSchema, 'root_node_json');
+  const rootNode = normalizeLegacyTemplateRootNode(
+    row.template_id,
+    parseJson<DesignNode>(row.root_node_json, designNodeSchema, 'root_node_json'),
+  );
   const profileSystem = parseNullableJson<ProfileSystemSelection>(
     row.profile_system_json,
     profileSystemSelectionSchema,
@@ -126,4 +129,22 @@ export function toDomain(row: DesignProjectRow): DesignProject {
     syncStatus: row.sync_status,
     version: row.version,
   });
+}
+
+function normalizeLegacyTemplateRootNode(templateId: string | null, rootNode: DesignNode): DesignNode {
+  if (templateId === 'tpl-sloped-right-window' && rootNode.type === 'frame') {
+    return {
+      ...rootNode,
+      shape: { type: 'sloped-top', highSide: 'left', shoulderRatio: 0.25 },
+    };
+  }
+
+  if (templateId === 'tpl-glassless-empty-square' && rootNode.type === 'frame') {
+    return {
+      ...rootNode,
+      productType: 'glassless_production',
+    };
+  }
+
+  return rootNode;
 }

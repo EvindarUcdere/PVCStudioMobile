@@ -34,14 +34,20 @@ import {
   SplitBounds,
 } from '../../../domain/designs/layout/layoutTypes';
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
-import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
+import {
+  isGlasslessProductionDesign,
+  isRollerShutterOnlyDesign,
+} from '../../../domain/designs/utils/designProductType';
 import { collectPanels } from '../../../domain/designs/utils/findNodeById';
 import {
   getArchHeight,
   getGableShoulderRatio,
+  getSlopedHighSide,
+  getSlopedShoulderRatio,
   getTrianglePeakRatio,
   isArchTopFrame,
   isGableTopFrame,
+  isSlopedTopFrame,
   isTriangleTopFrame,
 } from '../../../domain/designs/utils/frameShape';
 import { colors, radius, spacing, typography } from '../../../theme';
@@ -135,6 +141,7 @@ export const DesignCanvas = memo(function DesignCanvas({
   }, [canvasSize.height, canvasSize.width, design.height, design.rootNode, design.width]);
   const frameNode = design.rootNode.type === 'frame' ? design.rootNode : null;
   const shutterOnly = isRollerShutterOnlyDesign(design);
+  const glasslessProduction = isGlasslessProductionDesign(design);
   const panelNodeById = useMemo(
     () => new Map(collectPanels(design.rootNode).map((panel) => [panel.id, panel])),
     [design.rootNode],
@@ -142,6 +149,7 @@ export const DesignCanvas = memo(function DesignCanvas({
   const frameIsArch = frameNode ? isArchTopFrame(frameNode) : false;
   const frameIsTriangle = frameNode ? isTriangleTopFrame(frameNode) : false;
   const frameIsGable = frameNode ? isGableTopFrame(frameNode) : false;
+  const frameIsSloped = frameNode ? isSlopedTopFrame(frameNode) : false;
   const profileColor = getDesignProfileColor(design.profileSystem);
   const materialSummary = useMemo(() => calculateDesignMaterialSummary(design), [design]);
   const profilePalette = getProfilePalette(profileColor.hexValue);
@@ -172,6 +180,8 @@ export const DesignCanvas = memo(function DesignCanvas({
     : 0;
   const trianglePeakRatio = frameNode ? getTrianglePeakRatio(frameNode) : 0.5;
   const gableShoulderRatio = frameNode ? getGableShoulderRatio(frameNode) : 0.34;
+  const slopedHighSide = frameNode ? getSlopedHighSide(frameNode) : 'left';
+  const slopedShoulderRatio = frameNode ? getSlopedShoulderRatio(frameNode) : 0.24;
   const framePath = layoutState.layout
     ? frameIsTriangle
       ? getTriangleFramePath(
@@ -190,6 +200,15 @@ export const DesignCanvas = memo(function DesignCanvas({
             trianglePeakRatio,
             gableShoulderRatio,
           )
+        : frameIsSloped
+          ? getSlopedTopFramePath(
+              layoutState.layout.frameBounds.x,
+              layoutState.layout.frameBounds.y,
+              layoutState.layout.frameBounds.width,
+              layoutState.layout.frameBounds.height,
+              slopedHighSide,
+              slopedShoulderRatio,
+            )
         : getFramePath(
             layoutState.layout.frameBounds.x,
             layoutState.layout.frameBounds.y,
@@ -225,6 +244,16 @@ export const DesignCanvas = memo(function DesignCanvas({
             trianglePeakRatio,
             gableShoulderRatio,
           )
+        : frameIsSloped
+          ? getInsetSlopedTopFramePath(
+              layoutState.layout.frameBounds.x,
+              layoutState.layout.frameBounds.y,
+              layoutState.layout.frameBounds.width,
+              layoutState.layout.frameBounds.height,
+              slopedHighSide,
+              slopedShoulderRatio,
+              Math.max(DESIGN_FRAME_INSET, profileThickness),
+            )
         : getInsetFramePath(
             layoutState.layout.frameBounds.x,
             layoutState.layout.frameBounds.y,
@@ -247,7 +276,11 @@ export const DesignCanvas = memo(function DesignCanvas({
     frameIsTriangle &&
     layoutState.layout?.panelBounds.length === 1 &&
     layoutState.layout.splitBounds.length === 0;
-  const referenceWindow = getReferenceWindowPanels(design);
+  const isSingleSlopedPanel =
+    frameIsSloped &&
+    layoutState.layout?.panelBounds.length === 1 &&
+    layoutState.layout.splitBounds.length === 0;
+  const referenceWindow = glasslessProduction ? null : getReferenceWindowPanels(design);
   const doorAssemblies =
     layoutState.layout && !frameIsTriangle
       ? getDoorOpeningAssemblies({
@@ -368,7 +401,7 @@ export const DesignCanvas = memo(function DesignCanvas({
                   strokeWidth="1"
                 />
               </Pattern>
-              {frameIsArch || frameIsTriangle || frameIsGable ? (
+              {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
                 <ClipPath id="editorFrameClip">
                   <Path d={innerFramePath} />
                 </ClipPath>
@@ -417,14 +450,14 @@ export const DesignCanvas = memo(function DesignCanvas({
                 label={`Panjur ${frameNode.rollerShutter.height} mm`}
               />
             ) : null}
-            {!frameIsArch && !frameIsTriangle && !frameIsGable ? (
+            {!frameIsArch && !frameIsTriangle && !frameIsGable && !frameIsSloped ? (
               <MountingFrameBackdrop
                 frame={layoutState.layout.frameBounds}
                 thickness={profileThickness}
                 profilePalette={profilePalette}
               />
             ) : null}
-            {frameIsArch || frameIsTriangle || frameIsGable ? (
+            {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
               <>
                 <Path
                   d={framePath}
@@ -477,7 +510,28 @@ export const DesignCanvas = memo(function DesignCanvas({
                 height={shutterHeight}
               />
             ) : null}
-            {isSingleTrianglePanel ? (
+            {isSingleSlopedPanel ? (
+              <SlopedFixedPanel
+                frame={layoutState.layout.frameBounds}
+                highSide={slopedHighSide}
+                shoulderRatio={slopedShoulderRatio}
+                thickness={profileThickness}
+                selected={layoutState.layout.panelBounds.some(
+                  (panel) => panel.nodeId === selectedNodeId,
+                )}
+                hasInsectScreen={Boolean(
+                  panelNodeById.get(layoutState.layout.panelBounds[0]?.nodeId ?? '')?.insectScreen,
+                )}
+                infillType={
+                  glasslessProduction
+                    ? 'empty'
+                    : panelNodeById.get(layoutState.layout.panelBounds[0]?.nodeId ?? '')?.glass?.glassTypeId === 'pvc-panel'
+                    ? 'pvc_panel'
+                    : 'glass'
+                }
+                profilePalette={profilePalette}
+              />
+            ) : isSingleTrianglePanel ? (
               <TriangleFixedPanel
                 frame={layoutState.layout.frameBounds}
                 peakRatio={trianglePeakRatio}
@@ -517,7 +571,9 @@ export const DesignCanvas = memo(function DesignCanvas({
                       selected={panel.nodeId === selectedNodeId}
                       profilePalette={profilePalette}
                       infillType={
-                        panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel'
+                        glasslessProduction
+                          ? 'empty'
+                          : panelNodeById.get(panel.nodeId)?.glass?.glassTypeId === 'pvc-panel'
                           ? 'pvc_panel'
                           : 'glass'
                       }
@@ -560,15 +616,25 @@ export const DesignCanvas = memo(function DesignCanvas({
                 </G>
               </>
             )}
-            <FrameProfileOverlay
-              frame={layoutState.layout.frameBounds}
-              framePath={framePath}
-              innerFramePath={innerFramePath}
-              usesPath={frameIsArch || frameIsTriangle || frameIsGable}
-              thickness={profileThickness}
-              profilePalette={profilePalette}
-            />
-            {frameIsArch || frameIsTriangle || frameIsGable ? (
+            {frameIsSloped ? (
+              <SlopedFrameProfileOverlay
+                frame={layoutState.layout.frameBounds}
+                highSide={slopedHighSide}
+                shoulderRatio={slopedShoulderRatio}
+                thickness={profileThickness}
+                profilePalette={profilePalette}
+              />
+            ) : (
+              <FrameProfileOverlay
+                frame={layoutState.layout.frameBounds}
+                framePath={framePath}
+                innerFramePath={innerFramePath}
+                usesPath={frameIsArch || frameIsTriangle || frameIsGable}
+                thickness={profileThickness}
+                profilePalette={profilePalette}
+              />
+            )}
+            {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
               <>
                 <Path d={framePath} fill="none" stroke={colors.textPrimary} strokeWidth={2.4} />
                 <Path
@@ -578,6 +644,13 @@ export const DesignCanvas = memo(function DesignCanvas({
                   strokeWidth={2.2}
                 />
               </>
+            ) : null}
+            {frameIsSloped ? (
+              <SlopedTopCutCallout
+                frame={layoutState.layout.frameBounds}
+                highSide={slopedHighSide}
+                shoulderRatio={slopedShoulderRatio}
+              />
             ) : null}
             <DimensionLine
               orientation="horizontal"
@@ -779,10 +852,11 @@ function DesignPanel({
   index: number;
   selected: boolean;
   profilePalette: ProfilePalette;
-  infillType: 'glass' | 'pvc_panel';
+  infillType: 'glass' | 'pvc_panel' | 'empty';
 }) {
   const hasSash = panel.openingType !== 'fixed';
   const isPvcPanel = infillType === 'pvc_panel';
+  const isEmpty = infillType === 'empty';
   const panelInsets = getPanelDrawingInsets(panel, hasSash);
   const sashInset = panelInsets.profileInset;
   const fixedProfileInset = panelInsets.profileInset;
@@ -829,11 +903,23 @@ function DesignPanel({
         y={glassY}
         width={glassWidth}
         height={glassHeight}
-        fill={isPvcPanel ? '#F3F5F1' : 'url(#glassGradient)'}
-        stroke="#AEBBB7"
-        strokeWidth={1.2}
+        fill={isEmpty ? '#FBFDFB' : isPvcPanel ? '#F3F5F1' : 'url(#glassGradient)'}
+        stroke={isEmpty ? '#C9D4CF' : '#AEBBB7'}
+        {...(isEmpty ? { strokeDasharray: [5, 4] } : {})}
+        strokeWidth={isEmpty ? 1.4 : 1.2}
       />
-      {isPvcPanel ? (
+      {isEmpty ? (
+        <SvgText
+          x={glassX + glassWidth / 2}
+          y={glassY + glassHeight / 2}
+          fill={colors.textSecondary}
+          fontSize={11}
+          fontWeight="700"
+          textAnchor="middle"
+        >
+          CAMSIZ
+        </SvgText>
+      ) : isPvcPanel ? (
         <PvcPanelDetail x={glassX} y={glassY} width={glassWidth} height={glassHeight} />
       ) : (
         <GlassUnitDetail
@@ -859,6 +945,194 @@ function DesignPanel({
         </>
       ) : null}
     </>
+  );
+}
+
+function SlopedFixedPanel({
+  frame,
+  highSide,
+  shoulderRatio,
+  thickness,
+  selected,
+  hasInsectScreen,
+  infillType,
+  profilePalette,
+}: {
+  frame: NodeBounds;
+  highSide: 'left' | 'right';
+  shoulderRatio: number;
+  thickness: number;
+  selected: boolean;
+  hasInsectScreen: boolean;
+  infillType: 'glass' | 'pvc_panel' | 'empty';
+  profilePalette: ProfilePalette;
+}) {
+  const isPvcPanel = infillType === 'pvc_panel';
+  const isEmpty = infillType === 'empty';
+  const sashInset = Math.max(12, thickness + 10);
+  const beadInset = sashInset + Math.max(8, thickness * 0.42);
+  const gasketInset = beadInset + Math.max(5, thickness * 0.22);
+  const glassInset = gasketInset + Math.max(8, thickness * 0.34);
+  const glassPoints = getSlopedTopPoints(
+    frame.x + glassInset,
+    frame.y + glassInset,
+    Math.max(1, frame.width - glassInset * 2),
+    Math.max(1, frame.height - glassInset * 2),
+    highSide,
+    shoulderRatio,
+  );
+  const glassCenter = getPolygonCentroid(glassPoints);
+
+  return (
+    <G>
+      <Path
+        d={getSlopedTopFramePath(
+          frame.x + sashInset,
+          frame.y + sashInset,
+          Math.max(1, frame.width - sashInset * 2),
+          Math.max(1, frame.height - sashInset * 2),
+          highSide,
+          shoulderRatio,
+        )}
+        fill="none"
+        stroke={selected ? colors.primary : profilePalette.mid}
+        strokeWidth={Math.max(5, thickness * 0.38)}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getSlopedTopFramePath(
+          frame.x + beadInset,
+          frame.y + beadInset,
+          Math.max(1, frame.width - beadInset * 2),
+          Math.max(1, frame.height - beadInset * 2),
+          highSide,
+          shoulderRatio,
+        )}
+        fill="none"
+        stroke={profilePalette.highlight}
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getSlopedTopFramePath(
+          frame.x + gasketInset,
+          frame.y + gasketInset,
+          Math.max(1, frame.width - gasketInset * 2),
+          Math.max(1, frame.height - gasketInset * 2),
+          highSide,
+          shoulderRatio,
+        )}
+        fill="none"
+        stroke={profilePalette.gasket}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={polygonToPath(glassPoints)}
+        fill={isEmpty ? '#FBFDFB' : isPvcPanel ? '#F3F5F1' : 'url(#glassGradient)'}
+        stroke={isEmpty ? '#C9D4CF' : '#AEBBB7'}
+        {...(isEmpty ? { strokeDasharray: [5, 4] } : {})}
+        strokeWidth={isEmpty ? 1.4 : 1.2}
+        strokeLinejoin="round"
+      />
+      {isEmpty ? (
+        <SvgText
+          x={glassCenter.x}
+          y={glassCenter.y}
+          fill={colors.textSecondary}
+          fontSize={11}
+          fontWeight="700"
+          textAnchor="middle"
+        >
+          CAMSIZ
+        </SvgText>
+      ) : isPvcPanel ? (
+        <SlopedPvcPanelDetail points={glassPoints} />
+      ) : (
+        <SlopedGlassUnitDetail points={glassPoints} profilePalette={profilePalette} />
+      )}
+      {hasInsectScreen ? (
+        <Path
+          d={polygonToPath(glassPoints)}
+          fill="none"
+          stroke="#166E61"
+          strokeWidth={1.6}
+          strokeDasharray={[5, 4]}
+          strokeLinejoin="round"
+        />
+      ) : null}
+      {selected ? glassPoints.map((point, index) => (
+        <Circle key={`sloped-selected-${index}`} cx={point.x} cy={point.y} r={3} fill={colors.primary} />
+      )) : null}
+    </G>
+  );
+}
+
+function SlopedPvcPanelDetail({ points }: { points: Point[] }) {
+  const bounds = getPolygonBounds(points);
+  if (!bounds) {
+    return null;
+  }
+
+  return (
+    <G>
+      <Polygon
+        points={toPointsAttribute(insetPolygonLikeBounds(points, bounds, 5))}
+        fill="none"
+        stroke="#D4DBD7"
+        strokeWidth={0.9}
+      />
+      <Line
+        x1={bounds.x + bounds.width * 0.16}
+        y1={bounds.y + bounds.height * 0.38}
+        x2={bounds.x + bounds.width * 0.84}
+        y2={bounds.y + bounds.height * 0.38}
+        stroke="#C8D0CC"
+        strokeWidth={1.2}
+      />
+      <Line
+        x1={bounds.x + bounds.width * 0.16}
+        y1={bounds.y + bounds.height * 0.68}
+        x2={bounds.x + bounds.width * 0.84}
+        y2={bounds.y + bounds.height * 0.68}
+        stroke="#C8D0CC"
+        strokeWidth={1.2}
+      />
+    </G>
+  );
+}
+
+function SlopedGlassUnitDetail({
+  points,
+  profilePalette,
+}: {
+  points: Point[];
+  profilePalette: ProfilePalette;
+}) {
+  const bounds = getPolygonBounds(points);
+  if (!bounds) {
+    return null;
+  }
+
+  return (
+    <G>
+      <Polygon
+        points={toPointsAttribute(insetPolygonLikeBounds(points, bounds, 6))}
+        fill="none"
+        stroke={profilePalette.gasket}
+        strokeOpacity={0.45}
+        strokeWidth={0.8}
+      />
+      <Line
+        x1={bounds.x + bounds.width * 0.22}
+        y1={bounds.y + bounds.height * 0.18}
+        x2={bounds.x + bounds.width * 0.86}
+        y2={bounds.y + bounds.height * 0.76}
+        stroke="#FFFFFF"
+        strokeOpacity={0.55}
+        strokeWidth={1.2}
+      />
+    </G>
   );
 }
 
@@ -1828,6 +2102,60 @@ function getGableFramePath(
   ].join(' ');
 }
 
+function getSlopedTopFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right' = 'left',
+  shoulderRatio = 0.24,
+): string {
+  return polygonToPath(getSlopedTopPoints(x, y, width, height, highSide, shoulderRatio));
+}
+
+function getInsetSlopedTopFramePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right',
+  shoulderRatio: number,
+  inset: number,
+): string {
+  const outer = getSlopedTopPoints(x, y, width, height, highSide, shoulderRatio);
+  const centroid = getPolygonCentroid(outer);
+  return polygonToPath(
+    outer.map((point) => movePointToward(point, centroid, inset)),
+  );
+}
+
+function getSlopedTopPoints(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  highSide: 'left' | 'right',
+  shoulderRatio: number,
+): Point[] {
+  const drop = height * Math.min(0.5, Math.max(0.08, shoulderRatio));
+
+  if (highSide === 'right') {
+    return [
+      { x, y: y + drop },
+      { x: x + width, y },
+      { x: x + width, y: y + height },
+      { x, y: y + height },
+    ];
+  }
+
+  return [
+    { x, y },
+    { x: x + width, y: y + drop },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ];
+}
+
 function getInsetTriangleFramePath(
   x: number,
   y: number,
@@ -1906,6 +2234,29 @@ function polygonToPath(points: Point[]): string {
     .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
     .concat('Z')
     .join(' ');
+}
+
+function getPolygonCentroid(points: Point[]): Point {
+  const totals = points.reduce(
+    (current, point) => ({ x: current.x + point.x, y: current.y + point.y }),
+    { x: 0, y: 0 },
+  );
+
+  return {
+    x: totals.x / Math.max(1, points.length),
+    y: totals.y / Math.max(1, points.length),
+  };
+}
+
+function movePointToward(point: Point, target: Point, distance: number): Point {
+  const dx = target.x - point.x;
+  const dy = target.y - point.y;
+  const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+
+  return {
+    x: point.x + (dx / length) * distance,
+    y: point.y + (dy / length) * distance,
+  };
 }
 
 function getPanelDrawingInsets(
@@ -2450,6 +2801,131 @@ function FrameProfileOverlay({
         profilePalette={profilePalette}
       />
     </>
+  );
+}
+
+function SlopedFrameProfileOverlay({
+  frame,
+  highSide,
+  shoulderRatio,
+  thickness,
+  profilePalette,
+}: {
+  frame: NodeBounds;
+  highSide: 'left' | 'right';
+  shoulderRatio: number;
+  thickness: number;
+  profilePalette: ProfilePalette;
+}) {
+  const inset = Math.min(thickness, Math.min(frame.width, frame.height) * 0.18);
+  const outer = getSlopedTopPoints(frame.x, frame.y, frame.width, frame.height, highSide, shoulderRatio);
+  const inner = getSlopedTopPoints(
+    frame.x + inset,
+    frame.y + inset,
+    Math.max(1, frame.width - inset * 2),
+    Math.max(1, frame.height - inset * 2),
+    highSide,
+    shoulderRatio,
+  );
+  const [outerTopLeft, outerTopRight, outerBottomRight, outerBottomLeft] = outer;
+  const [innerTopLeft, innerTopRight, innerBottomRight, innerBottomLeft] = inner;
+
+  if (!outerTopLeft || !outerTopRight || !outerBottomRight || !outerBottomLeft || !innerTopLeft || !innerTopRight || !innerBottomRight || !innerBottomLeft) {
+    return null;
+  }
+
+  return (
+    <G>
+      <Polygon
+        points={toPointsAttribute([outerTopLeft, outerTopRight, innerTopRight, innerTopLeft])}
+        fill={profilePalette.highlight}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerTopRight, outerBottomRight, innerBottomRight, innerTopRight])}
+        fill={profilePalette.mid}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerBottomLeft, outerBottomRight, innerBottomRight, innerBottomLeft])}
+        fill={profilePalette.shadow}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerTopLeft, innerTopLeft, innerBottomLeft, outerBottomLeft])}
+        fill={profilePalette.mid}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Path
+        d={polygonToPath(inner)}
+        fill="none"
+        stroke={profilePalette.highlight}
+        strokeWidth={1.4}
+      />
+      <Path
+        d={polygonToPath(outer)}
+        fill="none"
+        stroke={colors.textPrimary}
+        strokeWidth={2.2}
+      />
+    </G>
+  );
+}
+
+function SlopedTopCutCallout({
+  frame,
+  highSide,
+  shoulderRatio,
+}: {
+  frame: NodeBounds;
+  highSide: 'left' | 'right';
+  shoulderRatio: number;
+}) {
+  const points = getSlopedTopPoints(frame.x, frame.y, frame.width, frame.height, highSide, shoulderRatio);
+  const topStart = points[0]!;
+  const topEnd = points[1]!;
+  const midX = (topStart.x + topEnd.x) / 2;
+  const midY = (topStart.y + topEnd.y) / 2;
+  const label = 'ust egimli profil';
+  const labelWidth = 104;
+  const labelX = Math.max(frame.x + 4, Math.min(midX - labelWidth / 2, frame.x + frame.width - labelWidth - 4));
+  const labelY = Math.max(4, midY - 26);
+
+  return (
+    <G>
+      <Line
+        x1={topStart.x + 10}
+        y1={topStart.y + 8}
+        x2={topEnd.x - 10}
+        y2={topEnd.y + 8}
+        stroke={colors.primary}
+        strokeWidth={2.2}
+      />
+      <Rect
+        x={labelX}
+        y={labelY}
+        width={labelWidth}
+        height={18}
+        rx={4}
+        fill="#FFFFFF"
+        stroke={colors.primary}
+        strokeWidth={0.9}
+      />
+      <SvgText
+        x={labelX + labelWidth / 2}
+        y={labelY + 12.5}
+        fontSize={10}
+        fontWeight="800"
+        textAnchor="middle"
+        fill={colors.primary}
+      >
+        {label}
+      </SvgText>
+    </G>
   );
 }
 

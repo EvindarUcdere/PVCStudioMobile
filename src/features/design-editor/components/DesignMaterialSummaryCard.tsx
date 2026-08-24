@@ -2,7 +2,10 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { DesignProject } from '../../../domain/designs/entities/DesignProject';
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
-import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
+import {
+  isGlasslessProductionDesign,
+  isRollerShutterOnlyDesign,
+} from '../../../domain/designs/utils/designProductType';
 import { colors, radius, spacing, typography } from '../../../theme';
 
 type DesignMaterialSummaryCardProps = {
@@ -12,6 +15,7 @@ type DesignMaterialSummaryCardProps = {
 export function DesignMaterialSummaryCard({ design }: DesignMaterialSummaryCardProps) {
   const summary = calculateDesignMaterialSummary(design);
   const shutterOnly = isRollerShutterOnlyDesign(design);
+  const glasslessProduction = isGlasslessProductionDesign(design);
   const firstPanels = summary.panels.slice(0, 4);
 
   return (
@@ -20,7 +24,7 @@ export function DesignMaterialSummaryCard({ design }: DesignMaterialSummaryCardP
       {!shutterOnly ? (
         <View style={styles.summaryGrid}>
           <SummaryBox label="Panel" value={String(summary.panelCount)} />
-          <SummaryBox label="Cam" value={String(summary.glassCount)} />
+          {!glasslessProduction ? <SummaryBox label="Cam" value={String(summary.glassCount)} /> : null}
           <SummaryBox label="Acilir" value={String(summary.openingPanelCount)} />
           <SummaryBox label="Sabit" value={String(summary.fixedPanelCount)} />
         </View>
@@ -59,24 +63,34 @@ export function DesignMaterialSummaryCard({ design }: DesignMaterialSummaryCardP
             value={`Kasa ${summary.frameWidth} mm, kanat ${summary.sashWidth} mm`}
           />
           <Info
-            label="Kayit/cam payi"
-            value={`Kayit ${summary.mullionWidth} mm, cam ${summary.glassRebate} mm`}
+            label={glasslessProduction ? 'Kayit payi' : 'Kayit/cam payi'}
+            value={
+              glasslessProduction
+                ? `Kayit ${summary.mullionWidth} mm`
+                : `Kayit ${summary.mullionWidth} mm, cam ${summary.glassRebate} mm`
+            }
           />
-          <View style={styles.panelList}>
-            <Text style={styles.sectionLabel}>Ilk cam olculeri</Text>
-            {firstPanels.map((panel, index) => (
-              <Info
-                key={panel.panelId}
-                label={`${panel.infillLabel} ${index + 1}`}
-                value={`${panel.glassWidth} x ${panel.glassHeight} mm`}
-              />
-            ))}
-          </View>
+          {glasslessProduction ? (
+            <Info label="Uretim tipi" value="Camsiz PVC uretim" />
+          ) : (
+            <View style={styles.panelList}>
+              <Text style={styles.sectionLabel}>Ilk cam olculeri</Text>
+              {firstPanels.map((panel, index) => (
+                <Info
+                  key={panel.panelId}
+                  label={`${panel.infillLabel} ${index + 1}`}
+                  value={`${panel.glassWidth} x ${panel.glassHeight} mm`}
+                />
+              ))}
+            </View>
+          )}
         </>
       ) : null}
       <Text style={styles.description}>
         {shutterOnly
           ? 'Bu ozet sadece panjur olcusu ve stok ihtiyaci icin kullanilir.'
+          : glasslessProduction
+            ? 'Bu ozet camsiz PVC uretim icindir; cam fiyati, cam stogu ve cam kesim listesi olusturulmaz.'
           : 'Bu ozet teklif ve uretim listesi icin on hazirliktir; kesin kesim hesabi profil teknik kartlariyla netlesecek.'}
       </Text>
     </View>

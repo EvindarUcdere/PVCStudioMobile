@@ -8,9 +8,9 @@ import { templateCategories } from '../enums/TemplateCategory';
 import { systemTemplates } from '../../../database/seeds/systemTemplates';
 
 describe('system templates', () => {
-  it('contains exactly 37 active system templates with unique ids', () => {
-    expect(systemTemplates).toHaveLength(37);
-    expect(new Set(systemTemplates.map((template) => template.id)).size).toBe(37);
+  it('contains active system templates with unique ids', () => {
+    expect(systemTemplates).toHaveLength(40);
+    expect(new Set(systemTemplates.map((template) => template.id)).size).toBe(systemTemplates.length);
     expect(
       systemTemplates.every((template) => template.source === 'system' && template.isActive),
     ).toBe(true);
@@ -118,9 +118,21 @@ describe('system templates', () => {
     }
     expect(collectPanels(gable!.rootNode).map((panel) => panel.openingType)).toEqual([
       'fixed',
+      'fixed',
       'open-right',
       'fixed',
     ]);
+  });
+
+  it('contains a one-side sloped special window template', () => {
+    const sloped = systemTemplates.find((template) => template.id === 'tpl-sloped-right-window');
+
+    expect(sloped?.category).toBe('special');
+    expect(sloped?.rootNode.type).toBe('frame');
+    if (sloped?.rootNode.type === 'frame') {
+      expect(sloped.rootNode.shape).toEqual({ type: 'sloped-top', highSide: 'left', shoulderRatio: 0.25 });
+    }
+    expect(collectPanels(sloped!.rootNode).map((panel) => panel.openingType)).toEqual(['fixed']);
   });
 
   it('contains a roller shutter only template', () => {
@@ -137,6 +149,33 @@ describe('system templates', () => {
         qualityId: 'standard',
       });
     }
+  });
+
+  it('contains a glassless production template', () => {
+    const glassless = systemTemplates.find((template) => template.id === 'tpl-glassless-production');
+
+    expect(glassless?.category).toBe('special');
+    expect(glassless?.rootNode.type).toBe('frame');
+    if (glassless?.rootNode.type === 'frame') {
+      expect(glassless.rootNode.productType).toBe('glassless_production');
+    }
+    expect(collectPanels(glassless!.rootNode).map((panel) => panel.openingType)).toEqual([
+      'fixed',
+      'open-right',
+    ]);
+  });
+
+  it('contains a glassless empty square template', () => {
+    const glassless = systemTemplates.find((template) => template.id === 'tpl-glassless-empty-square');
+
+    expect(glassless?.category).toBe('special');
+    expect(glassless?.defaultWidth).toBe(1000);
+    expect(glassless?.defaultHeight).toBe(1000);
+    expect(glassless?.rootNode.type).toBe('frame');
+    if (glassless?.rootNode.type === 'frame') {
+      expect(glassless.rootNode.productType).toBe('glassless_production');
+    }
+    expect(collectPanels(glassless!.rootNode).map((panel) => panel.openingType)).toEqual(['fixed']);
   });
 });
 
@@ -209,6 +248,24 @@ describe('createDesignFromTemplate', () => {
       expect(project.rootNode.productType).toBe('roller_shutter_only');
       expect(project.rootNode.rollerShutter?.height).toBe(800);
     }
+    expect(() => designProjectSchema.parse(project)).not.toThrow();
+  });
+
+  it('creates glassless production designs from the special template', () => {
+    const template = systemTemplates.find((item) => item.id === 'tpl-glassless-production')!;
+    const project = createDesignFromTemplate({
+      template,
+      name: 'Camsiz Uretim',
+      width: 1400,
+      height: 1400,
+      quantity: 20,
+    });
+
+    expect(project.rootNode.type).toBe('frame');
+    if (project.rootNode.type === 'frame') {
+      expect(project.rootNode.productType).toBe('glassless_production');
+    }
+    expect(project.quantity).toBe(20);
     expect(() => designProjectSchema.parse(project)).not.toThrow();
   });
 });

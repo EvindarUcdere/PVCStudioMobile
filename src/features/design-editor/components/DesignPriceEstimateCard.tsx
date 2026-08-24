@@ -9,7 +9,10 @@ import {
   defaultPriceEstimateRates,
   PriceEstimateRates,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
-import { isRollerShutterOnlyDesign } from '../../../domain/designs/utils/designProductType';
+import {
+  isGlasslessProductionDesign,
+  isRollerShutterOnlyDesign,
+} from '../../../domain/designs/utils/designProductType';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
 
@@ -21,6 +24,7 @@ export function DesignPriceEstimateCard({ design }: DesignPriceEstimateCardProps
   const [rates, setRates] = useState<PriceEstimateRates>(defaultPriceEstimateRates);
   const estimate = calculateDesignPriceEstimate(design, rates);
   const shutterOnly = isRollerShutterOnlyDesign(design);
+  const glasslessProduction = isGlasslessProductionDesign(design);
 
   useFocusEffect(
     useCallback(() => {
@@ -55,7 +59,7 @@ export function DesignPriceEstimateCard({ design }: DesignPriceEstimateCardProps
       {!shutterOnly ? (
         <>
           <Info label="Profil kalitesi" value={estimate.selectedProfileSystem.name} />
-          <Info label="Cam tipi" value={estimate.selectedGlassType.name} />
+          {!glasslessProduction ? <Info label="Cam tipi" value={estimate.selectedGlassType.name} /> : null}
           <Info label="Renk" value={estimate.selectedColor.name} />
         </>
       ) : null}
@@ -71,9 +75,13 @@ export function DesignPriceEstimateCard({ design }: DesignPriceEstimateCardProps
       {!shutterOnly ? (
         <>
           <Info label="Profil" value={`${estimate.profileLengthMeters} m`} />
-          <Info label="Cam alani" value={`${estimate.glassAreaSquareMeters} m2`} />
           <Info label="Profil tutari" value={formatCurrency(estimate.profileSubtotal)} />
-          <Info label="Cam tutari" value={formatCurrency(estimate.glassSubtotal)} />
+          {!glasslessProduction ? (
+            <>
+              <Info label="Cam alani" value={`${estimate.glassAreaSquareMeters} m2`} />
+              <Info label="Cam tutari" value={formatCurrency(estimate.glassSubtotal)} />
+            </>
+          ) : null}
           <Info label="Aksam/kayit" value={formatCurrency(estimate.hardwareSubtotal)} />
         </>
       ) : null}
@@ -84,6 +92,8 @@ export function DesignPriceEstimateCard({ design }: DesignPriceEstimateCardProps
       <Text style={styles.description}>
         {shutterOnly
           ? 'Sadece panjur icin PVC profil ve cam kalemleri hesaplanmaz; panjur malzemesi stok ihtiyacinda takip edilir.'
+          : glasslessProduction
+            ? 'Camsiz uretimde cam fiyati ve cam stogu hesaplanmaz; PVC uretim kalemleri normal devam eder.'
           : 'Toplam teklif, malzeme karsiligi uzerine hizmet payi eklenerek hesaplanir. Hizmet payi gider degildir.'}
       </Text>
     </View>
