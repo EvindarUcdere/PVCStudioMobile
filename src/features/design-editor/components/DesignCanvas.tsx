@@ -638,6 +638,14 @@ export const DesignCanvas = memo(function DesignCanvas({
                 thickness={profileThickness}
                 profilePalette={profilePalette}
               />
+            ) : frameIsGable ? (
+              <GableFrameProfileOverlay
+                frame={layoutState.layout.frameBounds}
+                peakRatio={trianglePeakRatio}
+                shoulderRatio={gableShoulderRatio}
+                thickness={profileThickness}
+                profilePalette={profilePalette}
+              />
             ) : (
               <FrameProfileOverlay
                 frame={layoutState.layout.frameBounds}
@@ -2301,17 +2309,27 @@ function getGableFramePath(
   peakRatio = 0.5,
   shoulderRatio = 0.34,
 ): string {
+  return polygonToPath(getGablePoints(x, y, width, height, peakRatio, shoulderRatio));
+}
+
+function getGablePoints(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+  shoulderRatio = 0.34,
+): Point[] {
   const peakX = x + width * Math.min(0.8, Math.max(0.2, peakRatio));
   const shoulderY = y + height * Math.min(0.6, Math.max(0.15, shoulderRatio));
 
   return [
-    `M ${x} ${y + height}`,
-    `L ${x} ${shoulderY}`,
-    `L ${peakX} ${y}`,
-    `L ${x + width} ${shoulderY}`,
-    `L ${x + width} ${y + height}`,
-    'Z',
-  ].join(' ');
+    { x, y: y + height },
+    { x, y: shoulderY },
+    { x: peakX, y },
+    { x: x + width, y: shoulderY },
+    { x: x + width, y: y + height },
+  ];
 }
 
 function getSlopedTopFramePath(
@@ -3093,6 +3111,73 @@ function SlopedFrameProfileOverlay({
         stroke={colors.textPrimary}
         strokeWidth={2.2}
       />
+    </G>
+  );
+}
+
+function GableFrameProfileOverlay({
+  frame,
+  peakRatio,
+  shoulderRatio,
+  thickness,
+  profilePalette,
+}: {
+  frame: NodeBounds;
+  peakRatio: number;
+  shoulderRatio: number;
+  thickness: number;
+  profilePalette: ProfilePalette;
+}) {
+  const inset = Math.min(thickness, Math.min(frame.width, frame.height) * 0.16);
+  const outer = getGablePoints(frame.x, frame.y, frame.width, frame.height, peakRatio, shoulderRatio);
+  const inner = getInsetPolygonPoints(outer, inset);
+  const [outerBottomLeft, outerLeftShoulder, outerPeak, outerRightShoulder, outerBottomRight] = outer;
+  const [innerBottomLeft, innerLeftShoulder, innerPeak, innerRightShoulder, innerBottomRight] = inner;
+
+  if (!outerBottomLeft || !outerLeftShoulder || !outerPeak || !outerRightShoulder || !outerBottomRight || !innerBottomLeft || !innerLeftShoulder || !innerPeak || !innerRightShoulder || !innerBottomRight) {
+    return null;
+  }
+
+  return (
+    <G>
+      <Polygon
+        points={toPointsAttribute([outerLeftShoulder, outerPeak, innerPeak, innerLeftShoulder])}
+        fill={profilePalette.highlight}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerPeak, outerRightShoulder, innerRightShoulder, innerPeak])}
+        fill={profilePalette.highlight}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerLeftShoulder, outerRightShoulder, innerRightShoulder, innerLeftShoulder])}
+        fill={profilePalette.mid}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerRightShoulder, outerBottomRight, innerBottomRight, innerRightShoulder])}
+        fill={profilePalette.mid}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerBottomLeft, outerBottomRight, innerBottomRight, innerBottomLeft])}
+        fill={profilePalette.shadow}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Polygon
+        points={toPointsAttribute([outerBottomLeft, innerBottomLeft, innerLeftShoulder, outerLeftShoulder])}
+        fill={profilePalette.mid}
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+      />
+      <Path d={polygonToPath(inner)} fill="none" stroke={profilePalette.highlight} strokeWidth={1.5} />
+      <Path d={polygonToPath(outer)} fill="none" stroke={colors.textPrimary} strokeWidth={2.2} />
     </G>
   );
 }

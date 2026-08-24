@@ -1938,7 +1938,21 @@ function buildDesignSvg(design: DesignProject): string {
       ? Math.min(frame.height * 0.34, Math.max(16, rootFrame.rollerShutter.height * layout.scale))
       : 0;
 
-  const panels = isSingleSlopedPanel
+  const panels = isGable
+    ? buildGablePanelSetSvg({
+        frame,
+        panelBounds: layout.panelBounds,
+        splitBounds: layout.splitBounds,
+        panelNodes,
+        panelMeasurements,
+        frameProfileThickness,
+        splitProfileThickness,
+        profileColor,
+        peakRatio: trianglePeakRatio,
+        shoulderRatio: gableShoulderRatio,
+        withLabels: true,
+      })
+    : isSingleSlopedPanel
     ? buildSlopedFixedPanelSvg(
         frame.x,
         frame.y,
@@ -2011,7 +2025,7 @@ function buildDesignSvg(design: DesignProject): string {
         })
         .join('');
 
-  const splits = isSingleTrianglePanel
+  const splits = isSingleTrianglePanel || isGable
     ? ''
     : layout.splitBounds
         .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
@@ -2079,6 +2093,8 @@ function buildDesignSvg(design: DesignProject): string {
       ${
         isSloped
           ? buildSlopedFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, slopedHighSide, slopedShoulderRatio)
+          : isGable
+            ? buildGableFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, trianglePeakRatio, gableShoulderRatio)
           : buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isShapedFrame ? framePath : null, shapedInnerFramePath)
       }
       ${
@@ -2147,7 +2163,21 @@ function buildDesignPreviewSvg(design: DesignProject): string {
       ? Math.min(frame.height * 0.34, Math.max(16, rootFrame.rollerShutter.height * layout.scale))
       : 0;
 
-  const panels = isSingleSlopedPanel
+  const panels = isGable
+    ? buildGablePanelSetSvg({
+        frame,
+        panelBounds: layout.panelBounds,
+        splitBounds: layout.splitBounds,
+        panelNodes,
+        panelMeasurements: new Map(),
+        frameProfileThickness,
+        splitProfileThickness,
+        profileColor,
+        peakRatio: trianglePeakRatio,
+        shoulderRatio: gableShoulderRatio,
+        withLabels: false,
+      })
+    : isSingleSlopedPanel
     ? buildSlopedFixedPanelSvg(
         frame.x,
         frame.y,
@@ -2197,7 +2227,7 @@ function buildDesignPreviewSvg(design: DesignProject): string {
         })
         .join('');
 
-  const splits = isSingleTrianglePanel
+  const splits = isSingleTrianglePanel || isGable
     ? ''
     : layout.splitBounds
         .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
@@ -2260,6 +2290,8 @@ function buildDesignPreviewSvg(design: DesignProject): string {
       ${
         isSloped
           ? buildSlopedFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, slopedHighSide, slopedShoulderRatio)
+          : isGable
+            ? buildGableFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, trianglePeakRatio, gableShoulderRatio)
           : buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isShapedFrame ? framePath : null, shapedInnerFramePath)
       }
       ${
@@ -2396,6 +2428,187 @@ function buildSlopedGlassHighlights(points: PdfPoint[]): string {
   `;
 }
 
+function buildGablePanelSetSvg({
+  frame,
+  panelBounds,
+  splitBounds,
+  panelNodes,
+  panelMeasurements,
+  frameProfileThickness,
+  splitProfileThickness,
+  profileColor,
+  peakRatio,
+  shoulderRatio,
+  withLabels,
+}: {
+  frame: NodeBounds;
+  panelBounds: PanelBounds[];
+  splitBounds: SplitBounds[];
+  panelNodes: Map<string, ReturnType<typeof collectPanels>[number]>;
+  panelMeasurements: Map<string, DesignMaterialSummary['panels'][number]>;
+  frameProfileThickness: number;
+  splitProfileThickness: number;
+  profileColor: string;
+  peakRatio: number;
+  shoulderRatio: number;
+  withLabels: boolean;
+}): string {
+  const topPanel = panelBounds[0] ?? null;
+  const bottomPanels = panelBounds.slice(1);
+  const shoulderY = frame.y + frame.height * Math.min(0.62, Math.max(0.15, shoulderRatio));
+  const topPanelSvg = topPanel
+    ? buildGableTopFixedPanelSvg(
+        frame.x,
+        frame.y,
+        frame.width,
+        Math.max(1, shoulderY - frame.y),
+        peakRatio,
+        frameProfileThickness,
+        profileColor,
+        panelNodes.get(topPanel.nodeId)?.glass?.glassTypeId === 'pvc-panel',
+        Boolean(panelNodes.get(topPanel.nodeId)?.insectScreen),
+        withLabels ? 'P1' : '',
+      )
+    : '';
+  const bottomPanelSvg = bottomPanels
+    .map((panel, index) =>
+      buildRectPanelForPdf({
+        panel,
+        index: index + 1,
+        frame,
+        panelNodes,
+        panelMeasurements,
+        frameProfileThickness,
+        splitProfileThickness,
+        profileColor,
+        withLabels,
+      }),
+    )
+    .join('');
+  const lowerSplits = splitBounds
+    .filter((split) => split.direction !== 'horizontal' || split.dividerY1 >= shoulderY - splitProfileThickness)
+    .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
+    .join('');
+
+  return `${topPanelSvg}${bottomPanelSvg}${lowerSplits}`;
+}
+
+function buildRectPanelForPdf({
+  panel,
+  index,
+  frame,
+  panelNodes,
+  panelMeasurements,
+  frameProfileThickness,
+  splitProfileThickness,
+  profileColor,
+  withLabels,
+}: {
+  panel: PanelBounds;
+  index: number;
+  frame: NodeBounds;
+  panelNodes: Map<string, ReturnType<typeof collectPanels>[number]>;
+  panelMeasurements: Map<string, DesignMaterialSummary['panels'][number]>;
+  frameProfileThickness: number;
+  splitProfileThickness: number;
+  profileColor: string;
+  withLabels: boolean;
+}): string {
+  const drawablePanel = getDrawablePanelBoundsForPdf(panel, frame, frameProfileThickness, splitProfileThickness);
+  const panelNode = panelNodes.get(panel.nodeId);
+  const isPvcPanel = panelNode?.glass?.glassTypeId === 'pvc-panel';
+  const measurement = panelMeasurements.get(panel.nodeId);
+  const hasSash = drawablePanel.openingType !== 'fixed';
+  const panelInsets = getSafePdfPanelInsets(drawablePanel, hasSash);
+  const effectiveInset = panelInsets.glassInset;
+  const x = round(drawablePanel.x + effectiveInset);
+  const y = round(drawablePanel.y + effectiveInset);
+  const width = round(Math.max(8, drawablePanel.width - effectiveInset * 2));
+  const height = round(Math.max(8, drawablePanel.height - effectiveInset * 2));
+  const openingBounds = getOpeningSymbolBoundsForPdf(drawablePanel);
+  const opening = isPvcPanel
+    ? ''
+    : buildOpeningSymbol(
+        drawablePanel.openingType,
+        openingBounds.x,
+        openingBounds.y,
+        openingBounds.width,
+        openingBounds.height,
+      );
+  const insectScreen = panelNode?.insectScreen ? buildInsectScreenSymbol(drawablePanel, effectiveInset) : '';
+  const glassLabel = measurement
+    ? isPvcPanel
+      ? `PVC ${measurement.glassWidth} * ${measurement.glassHeight}`
+      : `${measurement.glassWidth} * ${measurement.glassHeight}`
+    : '';
+
+  return `
+    ${buildProfiledPanelSvg(drawablePanel.x + 4, drawablePanel.y + 4, drawablePanel.width - 8, drawablePanel.height - 8, panelInsets.profileInset, profileColor)}
+    <rect x="${round(x - 3)}" y="${round(y - 3)}" width="${round(width + 6)}" height="${round(height + 6)}" fill="none" stroke="${mixHexForPdf('#17211e', profileColor, 0.18)}" stroke-width="1.4" />
+    <rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${isPvcPanel ? '#f3f5f1' : 'url(#pdfGlassGradient)'}" stroke="#aebbb7" stroke-width="1.2" />
+    ${isPvcPanel ? buildPvcPanelDetailSvg(x, y, width, height) : buildGlassUnitDetailSvg(x, y, width, height, profileColor)}
+    ${insectScreen}
+    ${opening}
+    ${withLabels ? `<circle cx="${round(x + width / 2)}" cy="${round(y + height / 2)}" r="2.5" fill="#16211d" />
+    <text x="${round(x + width / 2)}" y="${round(y + height / 2 - 8)}" text-anchor="middle" font-size="10" font-weight="700" fill="#16211d">${escapeHtml(glassLabel)}</text>
+    <text x="${round(x + 8)}" y="${round(y + 14)}" font-size="10" font-weight="700" fill="#16211d">P${index + 1}</text>
+    ${buildHorizontalDimension(panel.x, panel.x + panel.width, frame.y + frame.height + 42 + index * 4, `${Math.round(panel.realWidth)}`)}` : ''}
+  `;
+}
+
+function buildGableTopFixedPanelSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio: number,
+  frameThickness: number,
+  profileColor: string,
+  isPvcPanel: boolean,
+  hasInsectScreen: boolean,
+  label: string,
+): string {
+  const base = mixHexForPdf(profileColor, '#ffffff', 0.24);
+  const light = mixHexForPdf(base, '#ffffff', 0.72);
+  const mid = mixHexForPdf(base, '#d9dedc', 0.38);
+  const gasket = mixHexForPdf('#17211e', profileColor, 0.18);
+  const firstInset = Math.max(8, frameThickness + 4);
+  const beadInset = firstInset + Math.max(8, frameThickness * 0.42);
+  const gasketInset = beadInset + Math.max(4, frameThickness * 0.22);
+  const glassInset = gasketInset + Math.max(7, frameThickness * 0.34);
+  const outerPoints = [
+    { x, y: y + height },
+    { x: x + width * Math.min(0.8, Math.max(0.2, peakRatio)), y },
+    { x: x + width, y: y + height },
+  ];
+  const glassPoints = getInsetPolygonPointsForPdf(outerPoints, glassInset);
+  const glassPath = pdfPolygonToPath(glassPoints);
+  const center = getPdfPolygonCenter(glassPoints);
+
+  return `
+    <path d="${pdfPolygonToPath(getInsetPolygonPointsForPdf(outerPoints, firstInset))}" fill="none" stroke="${mid}" stroke-width="${round(Math.max(4, frameThickness * 0.35))}" stroke-linejoin="round" />
+    <path d="${pdfPolygonToPath(getInsetPolygonPointsForPdf(outerPoints, beadInset))}" fill="none" stroke="${light}" stroke-width="2" stroke-linejoin="round" />
+    <path d="${pdfPolygonToPath(getInsetPolygonPointsForPdf(outerPoints, gasketInset))}" fill="none" stroke="${gasket}" stroke-width="1.8" stroke-linejoin="round" />
+    <path d="${glassPath}" fill="${isPvcPanel ? '#f3f5f1' : 'url(#pdfGlassGradient)'}" stroke="#aebbb7" stroke-width="1.2" stroke-linejoin="round" />
+    <path d="${pdfPolygonToPath(getInsetPolygonPointsForPdf(outerPoints, glassInset + 7))}" fill="none" stroke="${mixHexForPdf(gasket, '#ffffff', 0.2)}" stroke-opacity="0.36" stroke-width="0.9" stroke-linejoin="round" />
+    ${isPvcPanel ? `<path d="${glassPath}" fill="none" stroke="#d8ddd9" stroke-width="5" stroke-linejoin="round" opacity="0.55" />` : buildTriangleGlassHighlightsForPdf(glassPoints)}
+    ${hasInsectScreen ? `<path d="${glassPath}" fill="none" stroke="#166e61" stroke-width="1.6" stroke-dasharray="5 4" stroke-linejoin="round" />` : ''}
+    ${label ? `<text x="${round(center.x)}" y="${round(center.y)}" text-anchor="middle" font-size="10" font-weight="700" fill="#16211d">${escapeHtml(label)}</text>` : ''}
+  `;
+}
+
+function buildTriangleGlassHighlightsForPdf(points: PdfPoint[]): string {
+  const bounds = getPdfPolygonBounds(points);
+  if (!bounds) {
+    return '';
+  }
+
+  return `
+    <line x1="${round(bounds.x + bounds.width * 0.2)}" y1="${round(bounds.y + bounds.height * 0.66)}" x2="${round(bounds.x + bounds.width * 0.68)}" y2="${round(bounds.y + bounds.height * 0.18)}" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2" />
+    <line x1="${round(bounds.x + bounds.width * 0.32)}" y1="${round(bounds.y + bounds.height * 0.86)}" x2="${round(bounds.x + bounds.width * 0.86)}" y2="${round(bounds.y + bounds.height * 0.34)}" stroke="#ffffff" stroke-opacity="0.36" stroke-width="1" />
+  `;
+}
+
 function buildTriangleFixedPanelSvg(
   x: number,
   y: number,
@@ -2487,17 +2700,27 @@ function buildGableFramePath(
   peakRatio = 0.5,
   shoulderRatio = 0.34,
 ): string {
+  return pdfPolygonToPath(getGableTopPointsForPdf(x, y, width, height, peakRatio, shoulderRatio));
+}
+
+function getGableTopPointsForPdf(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  peakRatio = 0.5,
+  shoulderRatio = 0.34,
+): PdfPoint[] {
   const peakX = x + width * Math.min(0.8, Math.max(0.2, peakRatio));
   const shoulderY = y + height * Math.min(0.6, Math.max(0.15, shoulderRatio));
 
   return [
-    `M ${round(x)} ${round(y + height)}`,
-    `L ${round(x)} ${round(shoulderY)}`,
-    `L ${round(peakX)} ${round(y)}`,
-    `L ${round(x + width)} ${round(shoulderY)}`,
-    `L ${round(x + width)} ${round(y + height)}`,
-    'Z',
-  ].join(' ');
+    { x, y: y + height },
+    { x, y: shoulderY },
+    { x: peakX, y },
+    { x: x + width, y: shoulderY },
+    { x: x + width, y: y + height },
+  ];
 }
 
 function buildSlopedTopFramePath(
@@ -2542,6 +2765,24 @@ function getPdfPolygonCenter(points: PdfPoint[]): PdfPoint {
   return {
     x: points.reduce((sum, point) => sum + point.x, 0) / Math.max(1, points.length),
     y: points.reduce((sum, point) => sum + point.y, 0) / Math.max(1, points.length),
+  };
+}
+
+function getPdfPolygonBounds(points: PdfPoint[]): { x: number; y: number; width: number; height: number } | null {
+  if (points.length === 0) {
+    return null;
+  }
+
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+
+  return {
+    x: left,
+    y: top,
+    width: Math.max(...xs) - left,
+    height: Math.max(...ys) - top,
   };
 }
 
@@ -2598,11 +2839,14 @@ function getInsetTrianglePointsForPdf(
   peakRatio: number,
   inset: number,
 ): PdfPoint[] {
-  const outer = [
+  return getInsetPolygonPointsForPdf([
     { x, y: y + height },
     { x: x + width * Math.min(0.8, Math.max(0.2, peakRatio)), y },
     { x: x + width, y: y + height },
-  ];
+  ], inset);
+}
+
+function getInsetPolygonPointsForPdf(outer: PdfPoint[], inset: number): PdfPoint[] {
   const centroid = {
     x: outer.reduce((sum, point) => sum + point.x, 0) / outer.length,
     y: outer.reduce((sum, point) => sum + point.y, 0) / outer.length,
@@ -3073,6 +3317,43 @@ function buildSlopedFrameProfileSvg(
     <path d="${pdfPolygonToPath(inner)}" fill="none" stroke="${light}" stroke-width="1.5" stroke-linejoin="round" />
     <path d="${pdfPolygonToPath(outer)}" fill="none" stroke="#24302c" stroke-width="2.2" stroke-linejoin="round" />
     <path d="${pdfPolygonToPath(getSlopedTopPointsForPdf(x + inset * 0.34, y + inset * 0.34, Math.max(1, width - inset * 0.68), Math.max(1, height - inset * 0.68), highSide, shoulderRatio))}" fill="none" stroke="${mixHexForPdf(stroke, '#ffffff', 0.18)}" stroke-opacity="0.68" stroke-width="0.8" stroke-linejoin="round" />
+  `;
+}
+
+function buildGableFrameProfileSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  thickness: number,
+  profileColor: string,
+  peakRatio: number,
+  shoulderRatio: number,
+): string {
+  const base = mixHexForPdf(profileColor, '#ffffff', 0.24);
+  const light = mixHexForPdf(base, '#ffffff', 0.72);
+  const mid = mixHexForPdf(base, '#d9dedc', 0.38);
+  const shadow = mixHexForPdf(base, '#7f8985', 0.28);
+  const stroke = mixHexForPdf(profileColor, '#17211e', 0.35);
+  const inset = Math.min(thickness, Math.min(width, height) * 0.16);
+  const outer = getGableTopPointsForPdf(x, y, width, height, peakRatio, shoulderRatio);
+  const inner = getInsetPolygonPointsForPdf(outer, inset);
+  const [outerBottomLeft, outerLeftShoulder, outerPeak, outerRightShoulder, outerBottomRight] = outer;
+  const [innerBottomLeft, innerLeftShoulder, innerPeak, innerRightShoulder, innerBottomRight] = inner;
+
+  if (!outerBottomLeft || !outerLeftShoulder || !outerPeak || !outerRightShoulder || !outerBottomRight || !innerBottomLeft || !innerLeftShoulder || !innerPeak || !innerRightShoulder || !innerBottomRight) {
+    return '';
+  }
+
+  return `
+    <polygon points="${pdfPointsAttribute([outerLeftShoulder, outerPeak, innerPeak, innerLeftShoulder])}" fill="${light}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerPeak, outerRightShoulder, innerRightShoulder, innerPeak])}" fill="${light}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerLeftShoulder, outerRightShoulder, innerRightShoulder, innerLeftShoulder])}" fill="${mid}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerRightShoulder, outerBottomRight, innerBottomRight, innerRightShoulder])}" fill="${mid}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerBottomLeft, outerBottomRight, innerBottomRight, innerBottomLeft])}" fill="${shadow}" stroke="${stroke}" stroke-width="1.2" />
+    <polygon points="${pdfPointsAttribute([outerBottomLeft, innerBottomLeft, innerLeftShoulder, outerLeftShoulder])}" fill="${mid}" stroke="${stroke}" stroke-width="1.2" />
+    <path d="${pdfPolygonToPath(inner)}" fill="none" stroke="${light}" stroke-width="1.5" stroke-linejoin="round" />
+    <path d="${pdfPolygonToPath(outer)}" fill="none" stroke="#24302c" stroke-width="2.2" stroke-linejoin="round" />
   `;
 }
 
