@@ -3310,6 +3310,7 @@ function buildSlopedFrameProfileSvg(
   const innerBottomRight = inner[3]!;
 
   return `
+    <path d="${pdfPolygonToPath(outer)}" fill="none" stroke="${mid}" stroke-width="${round(Math.max(1, inset * 1.22))}" stroke-linejoin="miter" stroke-linecap="square" />
     <polygon points="${pdfPointsAttribute([outerTopLeft, outerTopRight, innerTopRight, innerTopLeft])}" fill="${light}" stroke="${stroke}" stroke-width="1.2" />
     <polygon points="${pdfPointsAttribute([outerTopRight, outerBottomRight, innerBottomRight, innerTopRight])}" fill="${mid}" stroke="${stroke}" stroke-width="1.2" />
     <polygon points="${pdfPointsAttribute([outerBottomLeft, outerBottomRight, innerBottomRight, innerBottomLeft])}" fill="${shadow}" stroke="${stroke}" stroke-width="1.2" />
@@ -3346,6 +3347,7 @@ function buildGableFrameProfileSvg(
   }
 
   return `
+    <path d="${pdfPolygonToPath(outer)}" fill="none" stroke="${mid}" stroke-width="${round(Math.max(1, inset * 1.22))}" stroke-linejoin="miter" stroke-linecap="square" />
     <polygon points="${pdfPointsAttribute([outerLeftShoulder, outerPeak, innerPeak, innerLeftShoulder])}" fill="${light}" stroke="${stroke}" stroke-width="1.2" />
     <polygon points="${pdfPointsAttribute([outerPeak, outerRightShoulder, innerRightShoulder, innerPeak])}" fill="${light}" stroke="${stroke}" stroke-width="1.2" />
     <polygon points="${pdfPointsAttribute([outerLeftShoulder, outerRightShoulder, innerRightShoulder, innerLeftShoulder])}" fill="${mid}" stroke="${stroke}" stroke-width="1.2" />

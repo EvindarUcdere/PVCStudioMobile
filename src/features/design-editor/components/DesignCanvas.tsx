@@ -3075,6 +3075,14 @@ function SlopedFrameProfileOverlay({
 
   return (
     <G>
+      <Path
+        d={polygonToPath(outer)}
+        fill="none"
+        stroke={profilePalette.mid}
+        strokeWidth={Math.max(1, inset * 1.22)}
+        strokeLinejoin="miter"
+        strokeLinecap="square"
+      />
       <Polygon
         points={toPointsAttribute([outerTopLeft, outerTopRight, innerTopRight, innerTopLeft])}
         fill={profilePalette.highlight}
@@ -3140,6 +3148,14 @@ function GableFrameProfileOverlay({
 
   return (
     <G>
+      <Path
+        d={polygonToPath(outer)}
+        fill="none"
+        stroke={profilePalette.mid}
+        strokeWidth={Math.max(1, inset * 1.22)}
+        strokeLinejoin="miter"
+        strokeLinecap="square"
+      />
       <Polygon
         points={toPointsAttribute([outerLeftShoulder, outerPeak, innerPeak, innerLeftShoulder])}
         fill={profilePalette.highlight}
