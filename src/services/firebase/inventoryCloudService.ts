@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { RepositoryError } from '../../domain/designs/errors';
 import {
   InventoryItem,
+  InventoryRemnant,
   InventoryOperationResult,
   releaseReservedStock,
   reserveStock,
@@ -63,6 +64,19 @@ const stockMovementSchema: z.ZodType<StockMovement> = z.object({
   createdBy: z.string().nullable().optional(),
 });
 
+const inventoryRemnantSchema: z.ZodType<InventoryRemnant> = z.object({
+  id: z.string().min(1),
+  companyId: z.string().min(1),
+  itemType: z.enum(['PVC_PROFILE', 'REINFORCEMENT']),
+  referenceId: z.string().min(1),
+  lengthMm: z.number().positive(),
+  color: z.string().nullable().optional(),
+  variant: z.string().nullable().optional(),
+  status: z.enum(['REUSABLE', 'SCRAP', 'UNKNOWN']),
+  sourceProductionId: z.string().min(1),
+  createdAt: z.string().min(1),
+});
+
 export type SaveInventoryItemInput = Omit<InventoryItem, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string | undefined;
   createdAt?: string | undefined;
@@ -83,6 +97,8 @@ export type InventoryMovementCommand = {
   note?: string | null | undefined;
   createdBy?: string | null | undefined;
 };
+
+export type SaveInventoryRemnantInput = InventoryRemnant;
 
 export async function saveInventoryItem(input: SaveInventoryItemInput): Promise<InventoryItem | null> {
   const services = getFirebaseServices();
@@ -147,6 +163,36 @@ export async function listStockMovements(companyId: string, inventoryItemId?: st
     .filter((movement): movement is StockMovement => movement !== null)
     .filter((movement) => !inventoryItemId || movement.inventoryItemId === inventoryItemId)
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
+}
+
+export async function saveInventoryRemnant(input: SaveInventoryRemnantInput): Promise<InventoryRemnant | null> {
+  const services = getFirebaseServices();
+  const workspace = await getCloudWorkspacePath();
+  if (!services || !workspace || workspace.rootId !== input.companyId) {
+    return null;
+  }
+
+  const authorizedCompanyId = await ensureCompanyWorkspace();
+  if (authorizedCompanyId !== workspace.rootId) {
+    return null;
+  }
+
+  const remnant = inventoryRemnantSchema.parse(input);
+  await setDoc(
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'inventoryRemnants', remnant.id),
+    {
+      data: remnant,
+      companyId: remnant.companyId,
+      itemType: remnant.itemType,
+      referenceId: remnant.referenceId,
+      status: remnant.status,
+      createdAt: remnant.createdAt,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+
+  return remnant;
 }
 
 export async function applyInventoryMovement(command: InventoryMovementCommand): Promise<InventoryOperationResult | null> {

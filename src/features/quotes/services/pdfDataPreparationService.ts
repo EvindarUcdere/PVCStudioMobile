@@ -809,12 +809,13 @@ function createConsumableRequirements(
   materialSummary: ReturnType<typeof calculateDesignMaterialSummary>,
   profileSystem: ProductionProfileSystem,
 ): StockRequirement[] {
+  const ruleRequirements = createConsumableRuleRequirements(design, materialSummary, profileSystem);
   const screwCount = profileSystem.technicalValues.screwCountPerWindow?.value;
   if (!Number.isFinite(screwCount) || screwCount! <= 0) {
-    return [];
+    return ruleRequirements;
   }
 
-  return [{
+  return [...ruleRequirements, {
     id: 'consumable:screw:piece',
     sourceMaterialRowId: materialSummary.panels.map((panel) => panel.panelId).join('|') || design.id,
     source: 'CONSUMABLE_BOM',
@@ -826,6 +827,79 @@ function createConsumableRequirements(
     unit: 'PIECE',
     trackingPolicy: 'TRACKED',
   }];
+}
+
+function createConsumableRuleRequirements(
+  design: DesignProject,
+  materialSummary: ReturnType<typeof calculateDesignMaterialSummary>,
+  profileSystem: ProductionProfileSystem,
+): StockRequirement[] {
+  return (profileSystem.companyProductionRules ?? [])
+    .filter((rule) => rule.ruleType === 'PROCESSING' && rule.status === 'ACTIVE')
+    .flatMap((rule) => {
+      if (!rule.accessoryId || !rule.accessoryUnit || !rule.quantityCalculationType) {
+        return [];
+      }
+
+      const requiredQuantity = calculateConsumableRuleQuantity(rule, design, materialSummary);
+      if (!Number.isFinite(requiredQuantity) || requiredQuantity <= 0) {
+        return [];
+      }
+
+      return [{
+        id: `consumable:${rule.accessoryId}:${rule.accessoryUnit}`,
+        sourceMaterialRowId: rule.id,
+        source: 'CONSUMABLE_BOM' as const,
+        itemType: 'CONSUMABLE' as const,
+        referenceId: rule.accessoryId,
+        stockCode: rule.accessoryId,
+        name: rule.note?.trim() || rule.accessoryId,
+        requiredQuantity: roundQuantity(requiredQuantity),
+        unit: mapConsumableRuleUnit(rule.accessoryUnit),
+        trackingPolicy: 'TRACKED' as const,
+      }];
+    });
+}
+
+function calculateConsumableRuleQuantity(
+  rule: CompanyProductionRule,
+  design: DesignProject,
+  materialSummary: ReturnType<typeof calculateDesignMaterialSummary>,
+): number {
+  const quantity = rule.quantity;
+  if (typeof quantity !== 'number' || !Number.isFinite(quantity)) {
+    return Number.NaN;
+  }
+
+  if (rule.quantityCalculationType === 'PER_SASH') {
+    return quantity * materialSummary.openingPanelCount * design.quantity;
+  }
+
+  if (rule.quantityCalculationType === 'PER_DOOR') {
+    return quantity * materialSummary.panels.filter((panel) =>
+      panel.openingType === 'door-left' || panel.openingType === 'door-right',
+    ).length * design.quantity;
+  }
+
+  if (rule.quantityCalculationType === 'PER_METER') {
+    const perimeterMeters = ((design.width + design.height) * 2) / 1000;
+    return quantity * perimeterMeters * design.quantity;
+  }
+
+  if (rule.quantityCalculationType === 'CUSTOM') {
+    return Number.NaN;
+  }
+
+  return quantity * design.quantity;
+}
+
+function mapConsumableRuleUnit(unit: 'PIECE' | 'METER' | 'SET'): StockRequirement['unit'] {
+  const map: Record<'PIECE' | 'METER' | 'SET', StockRequirement['unit']> = {
+    PIECE: 'PIECE',
+    METER: 'METER',
+    SET: 'SET',
+  };
+  return map[unit];
 }
 
 function createOptimizationInputsFromMaterialSummary(

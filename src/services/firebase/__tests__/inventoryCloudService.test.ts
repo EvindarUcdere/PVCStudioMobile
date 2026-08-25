@@ -111,6 +111,31 @@ describe('inventoryCloudService', () => {
     });
   });
 
+  it('saves inventory remnants for reusable production leftovers', async () => {
+    const { saveInventoryRemnant } = await import('../inventoryCloudService');
+    const saved = await saveInventoryRemnant({
+      id: 'remnant-job-1-profile-a-1',
+      companyId: 'company-1',
+      itemType: 'PVC_PROFILE',
+      referenceId: 'profile-a',
+      lengthMm: 850,
+      color: 'white',
+      variant: '70',
+      status: 'UNKNOWN',
+      sourceProductionId: 'job-1',
+      createdAt: '2026-08-25T00:00:00.000Z',
+    });
+
+    expect(saved).toMatchObject({
+      id: 'remnant-job-1-profile-a-1',
+      itemType: 'PVC_PROFILE',
+      lengthMm: 850,
+    });
+    expect(documents.get('companies/company-1/inventoryRemnants/remnant-job-1-profile-a-1')).toMatchObject({
+      data: { referenceId: 'profile-a', lengthMm: 850 },
+    });
+  });
+
   it('returns idempotent replay without decreasing stock again', async () => {
     const { applyInventoryMovement, saveInventoryItem } = await import('../inventoryCloudService');
     const saved = await saveInventoryItem(inventoryItem({ onHandQuantity: 2, reservedQuantity: 0 }));

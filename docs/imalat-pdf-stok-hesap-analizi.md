@@ -182,7 +182,7 @@ Stoga donusen kalemler:
 - Cam: cam BOM satirindan `PIECE` adet. Varsayilan politika siparise gore tedariktir.
 - PVC dolgu panel: PVC panel secili panellerden `PVC_PANEL / M2` ihtiyaci.
 - Sineklik: sineklik secili panellerden `INSECT_SCREEN / PIECE` ihtiyaci.
-- Sarf: profil sisteminde `screwCountPerWindow` tanimliysa `CONSUMABLE / PIECE` vida ihtiyaci.
+- Sarf: firma `PROCESSING` kurallari veya profil sisteminde `screwCountPerWindow` tanimliysa `CONSUMABLE` ihtiyaci.
 
 Malzeme ozetindeki profil, cam, destek saci ve aksesuar miktarlari tasarim adediyle carpilir. Bu nedenle 3 adetlik pozda stok kontrolu 1 adetlik degil 3 adetlik toplam ihtiyaca gore yapilir.
 
@@ -256,16 +256,16 @@ Bu akista kasa/kanat/cita/sac bazinda gercek parca kesimlerine gore stok dusulme
 5. Duzeltildi: Aksesuar kurallari artik gercek ACCESSORY stok karti ile eslesmeden guvenli kabul edilmiyor.
 6. Duzeltildi: PVC dolgu paneller gercek stok ihtiyacina `PVC_PANEL / M2` olarak ekleniyor.
 7. Duzeltildi: Sineklik secimleri gercek stok ihtiyacina `INSECT_SCREEN / PIECE` olarak ekleniyor.
-8. Duzeltildi: `screwCountPerWindow` tanimliysa vida/sarf ihtiyaci `CONSUMABLE / PIECE` olarak ekleniyor.
+8. Duzeltildi: Firma `PROCESSING` kurallari silikon, takoz, kopuk, dubel gibi sarflari `CONSUMABLE` stok ihtiyacina cevirebiliyor. `screwCountPerWindow` tanimliysa vida/sarf ihtiyaci ayrica `CONSUMABLE / PIECE` olarak ekleniyor.
 9. Duzeltildi: Cam stok politikasi varsayilan olarak siparise gore tedarik edilecek sekilde isaretleniyor.
 10. Duzeltildi: Toplu is stok satirlari ayni stok karti/ihtiyac icin birlestiriliyor; rezervasyon idempotency anahtari artik toplu satir miktarini temsil ediyor.
 11. Duzeltildi: PDF'de kesin recete bolumu `Kesin Imalat Recetesi`, eski panel olculeri ise referans olcu olarak ayrildi.
 12. Duzeltildi: Aktif firma varken demo profil fallback uretim icin bloklanir; gercek profil sistemi secilmesi gerekir.
-13. Kalan karar: Cubuklardan kalan fire/artan parcanin otomatik yeniden stok karti olarak kaydedilmesi icin firma bazli minimum kullanilabilir parca politikasi gerekir.
-14. Kalan karar: Silikon, takoz, kopuk, dubel gibi sarflar icin stok dusumu isteniyorsa firma uretim kurallarina daha fazla sarf tipi eklenmelidir.
+13. Duzeltildi: Uretime cikis sonrasi profil ve destek saci cubuk planlarinda kalan parcalar `inventoryRemnants` kaydi olarak saklanir. Tam cubuk stoktan duser; kalan parca kaydi ayrica izlenir.
+14. Kalan karar: Artan parcanin `REUSABLE` veya `SCRAP` olarak otomatik siniflanmasi icin firma bazli minimum kullanilabilir parca uzunlugu politikasi gerekir. Politika yoksa kayit `UNKNOWN` kalir.
 
 ## 12. Son Kullaniciya Verilecek Kisa Ozet
 
 Sistem, imalat PDF olustururken kasa, kanat, orta kayit, cam, cam citasi, destek saci, aksesuar, PVC dolgu, sineklik ve tanimli sarf kalemlerini firma uretim kurallarina gore hesaplar. Profil ve destek saci kesimleri cubuk planina cevrilir; stok kontrolu bu planlardan, cam BOM'undan, aksesuar BOM'undan ve ek stok gereksinimlerinden yapilir. Stok dusumu dogrudan eldeki stoktan yapilmadan once rezervasyon mantigiyla korunur.
 
-Teslim oncesinde ozellikle artan parca/fire politikasinin ve silikon/takoz/kopuk/dubel gibi firma ozel sarf kurallarinin nasil takip edilecegi netlestirilmelidir.
+Teslim oncesinde ozellikle artan parca/fire icin minimum kullanilabilir uzunluk politikasinin ve firma ozel sarf kurallarinin uygulamadaki kural ekranindan girilmesi netlestirilmelidir.

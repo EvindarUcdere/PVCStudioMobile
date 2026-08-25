@@ -23,7 +23,7 @@ import { JobStatus, jobStatusLabels } from '../../../domain/designs/enums/JobSta
 import { calculateDesignPriceEstimate, PriceEstimateRates } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
 import { StockItem, stockUnitLabels } from '../../../domain/inventory/entities/StockItem';
-import { StockAvailabilityResult, StockMovement } from '../../../domain/inventory/realInventory';
+import { InventoryRemnant, StockAvailabilityResult, StockMovement } from '../../../domain/inventory/realInventory';
 import {
   canReserveProductionStock,
   getReservableStockRows,
@@ -37,14 +37,18 @@ import { Quote } from '../../../domain/quotes/entities/Quote';
 import { recordActivity } from '../../../services/activityLogService';
 import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebase/fullSyncService';
-import { applyInventoryMovement, listStockMovements } from '../../../services/firebase/inventoryCloudService';
+import {
+  applyInventoryMovement,
+  listStockMovements,
+  saveInventoryRemnant,
+} from '../../../services/firebase/inventoryCloudService';
 import {
   createProductionOrderFromJob,
   listProductionOrdersForJob,
 } from '../../../services/firebase/productionOrderCloudService';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
-import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
+import { preparePdfDataForDesign, PreparedPdfData } from '../../quotes/services/pdfDataPreparationService';
 import {
   shareJobProductionPdf,
   shareJobProfileCutListPdf,
@@ -78,6 +82,7 @@ export function JobDetailsScreen() {
   const [isConsumingStock, setIsConsumingStock] = useState(false);
   const [isReleasingStock, setIsReleasingStock] = useState(false);
   const [productionStockRows, setProductionStockRows] = useState<StockAvailabilityResult[]>([]);
+  const [productionRemnants, setProductionRemnants] = useState<InventoryRemnant[]>([]);
   const [productionStockMessage, setProductionStockMessage] = useState<string | null>(null);
   const [productionSafetyBlocked, setProductionSafetyBlocked] = useState(false);
   const [productionOrders, setProductionOrders] = useState<ProductionOrder[]>([]);
@@ -410,13 +415,16 @@ export function JobDetailsScreen() {
     setError(null);
     setProductionStockMessage(null);
     try {
+      const companyId = await getActiveCompanyId();
       const prepared = await Promise.all(designs.map((design) => preparePdfDataForDesign(design)));
       const rows = aggregateProductionStockRows(
         prepared.flatMap((item) => item?.workshopPdfData.stockAvailability ?? []),
       );
+      const remnants = companyId && job ? buildProductionRemnants(companyId, job.id, prepared) : [];
       const blocked = prepared.some((item) => item?.workshopPdfData.productionSafety?.canCreateProductionPdf === false);
 
       setProductionStockRows(rows);
+      setProductionRemnants(remnants);
       setProductionSafetyBlocked(blocked);
       setProductionStockMessage(
         blocked
@@ -512,6 +520,7 @@ export function JobDetailsScreen() {
       }
 
       await applyMovementForRows(companyId, job.id, trackedProductionRows, 'CONSUME', 'Malzeme uretime cikisi');
+      await saveProductionRemnants(productionRemnants);
       setProductionStockMessage('Rezerve stoklar uretime cikarildi.');
       await checkProductionStock();
       await refreshJobStockMovements(job.id);
@@ -1030,6 +1039,76 @@ function aggregateStockStatus(row: StockAvailabilityResult): StockAvailabilityRe
 
 function roundStockQuantity(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function buildProductionRemnants(
+  companyId: string,
+  jobId: string,
+  preparedItems: (PreparedPdfData | null)[],
+): InventoryRemnant[] {
+  const now = new Date().toISOString();
+
+  return preparedItems.flatMap((prepared, preparedIndex) => {
+    const data = prepared?.workshopPdfData;
+    if (!data) {
+      return [];
+    }
+
+    return data.stockPlans.flatMap((plan) => {
+      if (plan.status !== 'COMPLETE') {
+        return [];
+      }
+
+      const itemType = stockPlanItemType(data.stockAvailability ?? [], plan.profileId);
+      return plan.bars.flatMap((bar) => {
+        if (!Number.isFinite(bar.remainingMm) || bar.remainingMm <= 0) {
+          return [];
+        }
+
+        const remnantId = [
+          'remnant',
+          jobId,
+          preparedIndex + 1,
+          plan.profileId,
+          plan.stockLengthMm ?? '',
+          bar.barIndex,
+        ].map(safeRemnantIdPart).join(':');
+
+        return [{
+          id: remnantId,
+          companyId,
+          itemType,
+          referenceId: plan.profileId,
+          lengthMm: roundStockQuantity(bar.remainingMm),
+          color: plan.color ?? null,
+          variant: plan.variant ?? null,
+          status: 'UNKNOWN' as const,
+          sourceProductionId: jobId,
+          createdAt: now,
+        }];
+      });
+    });
+  });
+}
+
+function stockPlanItemType(
+  rows: StockAvailabilityResult[],
+  profileId: string,
+): InventoryRemnant['itemType'] {
+  const matchingRequirement = rows.find((row) =>
+    row.requirement.referenceId === profileId &&
+    (row.requirement.source === 'PROFILE_STOCK_PLAN' || row.requirement.source === 'REINFORCEMENT_STOCK_PLAN'),
+  )?.requirement;
+
+  return matchingRequirement?.source === 'REINFORCEMENT_STOCK_PLAN' ? 'REINFORCEMENT' : 'PVC_PROFILE';
+}
+
+async function saveProductionRemnants(remnants: InventoryRemnant[]): Promise<void> {
+  await Promise.all(remnants.map((remnant) => saveInventoryRemnant(remnant)));
+}
+
+function safeRemnantIdPart(value: string | number): string {
+  return String(value).replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
 function isJobMovement(movement: StockMovement, jobId: string, orders: ProductionOrder[]): boolean {
