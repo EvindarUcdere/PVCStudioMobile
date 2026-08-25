@@ -1,0 +1,264 @@
+# Imalat PDF ve Stok Hesap Analizi
+
+Bu dokuman, uygulamada imalat PDF olusurken hangi kalemlerin nasil hesaplandigini ve stok dusumu/rezervasyonunda hangi miktarlarin kullanildigini aciklar. Amac, son kullaniciya teslim edilmeden once eksik recete ve stok takip noktalarini netlestirmektir.
+
+## 1. PDF Hesap Akisi
+
+Imalat PDF icin ana veri `preparePdfDataForDesign` fonksiyonunda hazirlanir.
+
+Akis:
+
+1. Tasarimdan panel/olcu ozeti cikarilir.
+2. Secili uretim profil sistemi ve firma uretim kurallari yuklenir.
+3. Kasa, kanat, orta kayit, cam, destek saci ve aksesuar hesaplari yapilir.
+4. Profil cubuk kesim optimizasyonu yapilir.
+5. Uretim malzeme ozeti ve stok uygunlugu olusturulur.
+6. PDF sadece bu hazirlanan veriyi gosterir; PDF renderer kendi basina yeni kesim matematigi yapmaz.
+
+Kaynaklar:
+- `src/features/quotes/services/pdfDataPreparationService.ts`
+- `src/domain/production-calculation/fullDesignProductionEngine.ts`
+- `src/domain/pdf/pdfViewModels.ts`
+- `src/features/quotes/services/pdfService.ts`
+
+## 2. Kasa / Kanat / Orta Kayit Profil Kesimleri
+
+Profil kesimlerinde ana prensip:
+
+`referans olcu +/- firma kesim kural degeri + kaynak payi = nihai kesim boyu`
+
+Kural `ADD` ise referans olcuye eklenir, `SUBTRACT` ise referans olcuden dusulur.
+
+Kaynak payi:
+
+- `MACHINE_HANDLES` veya `NONE`: ek kaynak payi uygulanmaz.
+- `ADD_TO_CUT` ve `PER_PIECE_TOTAL`: parca basina tanimli kaynak payi eklenir.
+- `ADD_TO_CUT` ve `PER_CUT_END`: kaynak payi, kaynakli uc sayisi ile carpilir.
+
+Parca bazinda:
+
+- Kasa: dis genislik ve dis yukseklik referans alinir. Normal dikdortgende 2 yatay + 2 dikey parca uretilir.
+- Egimli ust kasa: alt yatay, ust egimli, sol dikey, sag dikey olarak 4 parca uretilir. Ust egimli boy `sqrt(genislik^2 + egim dususu^2)` ile hesaplanir.
+- Orta kayit: tasarim layout splitlerinden gelir. Dikey split icin gercek uzunluk yukseklik, yatay split icin gercek uzunluk genisliktir. 2 adet uretilir.
+- Kanat: sabit olmayan paneller icin uretilir. Her acilir panelde 2 yatay + 2 dikey kanat parcasi vardir.
+- Kapi kanadi: `door-left` ve `door-right` acilimlari kanat yerine kapi kanadi olarak hesaplanir.
+
+Bloklayan durumlar:
+
+- Profil sistemi yoksa veya dogrulanmamis ise.
+- Kasa profil kodu yoksa.
+- Ilgili profil tipi icin aktif kesim kurali yoksa.
+- Kaynak payi veya kaynak payi uygulama sekli eksikse.
+- Hesap sonucu 0 veya negatif cikarsa.
+
+## 3. Cam Hesabi
+
+Cam hesabi panel bosluklarindan calisir. Camsiz uretim tiplerinde cam hesabi bos gecer.
+
+Cam referanslari:
+
+- Sabit panel: `FIXED_GLAZING_OPENING`
+- Normal acilir kanat: `SASH_INNER_OPENING`
+- Kapi: `DOOR_GLAZING_OPENING`
+
+Formul:
+
+`cam eni = panel/bosluk eni +/- cam kural eni`
+
+`cam boyu = panel/bosluk boyu +/- cam kural boyu`
+
+Camlar ayni cam tipi, kalinlik, en ve boy ile gruplanir; adet artirilir.
+
+Ek kontrol:
+
+- Profil sisteminde `glassMinMm` veya `glassMaxMm` varsa secili cam kalinligi buna gore kontrol edilir.
+- Kural yoksa, kural dogrulanmamis ise veya cam olcusu 0/negatif ise uretim guvenligi bloklanir.
+
+## 4. Destek Saci Hesabi
+
+Destek saci hesaplari basarili PVC kesim sonuclarindan turetilir.
+
+Akis:
+
+1. Her basarili PVC kesimi kaynak parca olarak alinir.
+2. Destek saci gerekiyorsa uygun destek saci profili aranir.
+3. Uygun sac kesim kurali bulunur.
+4. Referans uzunluk secilir:
+   - `PVC_FINAL_CUT_LENGTH`: kaynak payi dahil nihai PVC kesim boyu.
+   - `PVC_BASE_CUT_LENGTH`: kaynak payi eklenmeden onceki kesim boyu.
+5. Formul uygulanir:
+
+`destek saci boyu = referans PVC boyu +/- sac kural degeri`
+
+Adet:
+
+- `ONE_PER_SOURCE_PIECE`: her PVC parca icin 1 adet sac.
+- `NONE`: hesap sonucunda miktar 0.
+- `CUSTOM`: su anda bloklayici kabul edilir.
+
+Destek saci BOM'u ayrica cubuk optimizasyonuna girer ve gercek stok ihtiyacina `REINFORCEMENT / BAR` olarak baglanir. Boylece destek saci rezerve edilebilir ve uretime cikista stoktan dusulebilir.
+
+## 5. Cam Citasi Durumu
+
+Profil tipleri icinde `GLAZING_BEAD` tanimli ve profil sistemi icinde cam citasi kodu/uyumlulugu tutuluyor.
+
+Mevcut hesapta:
+
+- Cam hesabi kurallarinda `glazingBeadProfileId` filtre ve izleme amaciyla kullanilabiliyor.
+- Basarili cam sonuclarindan cam citasi kesim satirlari turetilir.
+- Yatay cita boyu: `cam eni - glazingBeadHorizontalDeductionMm`
+- Dikey cita boyu: `cam boyu - glazingBeadVerticalDeductionMm`
+- Her cam icin 2 yatay + 2 dikey cita satiri uretilir.
+- Cita satirlari `GLAZING_BEAD` profil tipiyle `Imalatta Kullanilacak Urunler` ve cubuk kesim/stok planina girer.
+
+Blok/uyari durumlari:
+
+- Cam citasi kodu yoksa cita kesimi uretilmez ve PDF uyarisi verilir.
+- Yatay/dikey cita dusum degeri yoksa cita kesimi uretilmez ve PDF uyarisi verilir.
+- Hesap sonucu 0 veya negatif cikarsa cita kesimi uretilmez ve PDF uyarisi verilir.
+
+## 6. Aksesuar Hesabi
+
+Aksesuar hesaplari firma `ACCESSORY` kurallarindan calisir.
+
+Hedefler panel acilimina gore uretilir:
+
+- Sabit: `FIXED_WINDOW`
+- Sol/sag acilir: `TURN_SASH` ve `SASH`
+- Vasistas: `TILT_SASH` ve `SASH`
+- Cift acilim: `TILT_AND_TURN_SASH` ve `SASH`
+- Kapi: `DOOR` ve `DOOR_SASH`
+
+Formuller:
+
+- `FIXED_PER_TARGET`, `PER_SASH`, `PER_DOOR`: kuraldaki miktar direkt kullanilir.
+- `PER_METER`: `hedef uzunlugu / 1000 * kural miktari` uygulanir. Hedef uzunluk once `lengthMm`, yoksa `heightMm`, yoksa `widthMm` alinir.
+- `CUSTOM`: su anda bloklayici kabul edilir.
+
+Aksesuarlar ayni `accessoryId + unit` ile gruplanir ve miktarlar toplanir.
+
+Bloklayan durumlar:
+
+- Aksesuar kuralinin olmamasi.
+- Ayni hedefe ayni ozellikte birden fazla kural eslesmesi.
+- Kuralda aksesuar id/kategori/birim eksigi.
+- Kuraldaki aksesuar stok/katalog kaydinin bulunamamasi.
+- Adet kuralinin eksik veya gecersiz olmasi.
+- Kuralin dogrulanmamis olmasi.
+
+## 7. Profil Cubuk Optimizasyonu
+
+Basarili kasa/kanat/kayit kesimleri stok cubuk planina cevrilir.
+
+Akis:
+
+1. Kesimler profil id, renk ve varyanta gore gruplanir.
+2. Uzun parcadan kisa parcaya siralanir.
+3. Her parca mevcut ilk uygun cubuga yerlestirilir; sigmazsa yeni cubuk acilir.
+4. Testere payi stratejisine gore tuketim hesaplanir:
+   - `PER_PIECE_CUT`: her parca `kesim boyu + testere payi`.
+   - `BETWEEN_PIECES_ONLY`: cubuktaki ilk parcada testere payi yok, sonraki parcalarda eklenir.
+5. Gerekli cubuk sayisi, toplam kesim boyu, testere kaybi ve kalan fire hesaplanir.
+
+Bloklayan durumlar:
+
+- Cubuk boyu yoksa.
+- Testere payi yoksa.
+- Testere payi stratejisi secilmemisse.
+- Bir parca cubuk boyundan uzunsa.
+- Kesim boyu gecersizse.
+
+Not: Profil cubuk optimizasyonu artik malzeme ozetindeki profil satirlarindan kurulur. Kasa, kanat, kayit ve cita satirlari kendi profil id/koduna gore uygun profil sistemiyle eslestirilmeye calisilir; stok boyu, testere payi, renk ve seri bilgisi bu eslesen profilden alinir. Eslesme bulunamazsa secili ana profil sistemi yedek olarak kullanilir.
+
+## 8. Stok Ihtiyaci ve Stok Durumu
+
+Yeni gercek stok akisinda stok ihtiyaci `buildStockRequirementsFromProduction` ile uretilir.
+
+Stoga donusen kalemler:
+
+- PVC profil: profil cubuk optimizasyonundan `BAR` biriminde gerekli cubuk sayisi.
+- Destek saci: destek saci cubuk optimizasyonundan `REINFORCEMENT / BAR` biriminde gerekli cubuk sayisi.
+- Aksesuar: aksesuar BOM satirindan adet/metre/set.
+- Cam: cam BOM satirindan `PIECE` adet.
+
+Malzeme ozetindeki profil, cam, destek saci ve aksesuar miktarlari tasarim adediyle carpilir. Bu nedenle 3 adetlik pozda stok kontrolu 1 adetlik degil 3 adetlik toplam ihtiyaca gore yapilir.
+
+Stok eslestirme:
+
+- Stok karti aktif olmali.
+- Takip politikasi `TRACKED` olmali.
+- Malzeme tipi eslesmeli.
+- `referenceId`, renk, varyant ve cubuk boyu eslesmeli.
+- Birim ayni olmali.
+
+Durumlar:
+
+- `AVAILABLE`: Kullanilabilir stok yeterli.
+- `PARTIAL`: Kismi stok var.
+- `OUT_OF_STOCK`: Stok karti var ama kullanilabilir miktar yok.
+- `MISSING_INVENTORY_ITEM`: Stok karti bulunamadi.
+- `UNIT_MISMATCH`: Birim uyusmuyor.
+- `NOT_TRACKED`: Stoktan takip edilmiyor.
+- `PURCHASE_TO_ORDER`: Siparise gore tedarik edilecek.
+
+## 9. Stok Rezervasyon ve Dusum Mantigi
+
+Is detay ekranindaki gercek stok akisinda kullanici once stok kontrolu yapar.
+
+Rezervasyon:
+
+`reservedQuantity = reservedQuantity + gerekli miktar`
+
+Kosul:
+
+`onHandQuantity - reservedQuantity >= gerekli miktar`
+
+Uretime cikis / stok dusumu:
+
+`onHandQuantity = onHandQuantity - gerekli miktar`
+
+`reservedQuantity = reservedQuantity - gerekli miktar`
+
+Kosul:
+
+- Tuketilecek kadar rezerve stok olmali.
+- Elde stok negatif olmamali.
+
+Rezervasyon iptali:
+
+`reservedQuantity = reservedQuantity - gerekli miktar`
+
+Her hareket `idempotencyKey` ile kaydedilir; ayni hareket tekrar gonderilirse tekrar stok dusmemesi hedeflenir.
+
+## 10. Eski Tasarim Bazli Stok Dusumu
+
+`consumeDesignStock` fonksiyonu daha eski/tahmini stok dusum akisidir.
+
+Bu akis uretim BOM'u yerine fiyat tahmininden gelen degerleri kullanir:
+
+- PVC profil: tahmini profil metre x tasarim adedi.
+- Cam: tahmini cam alani x tasarim adedi.
+- Aksam: acilir panel sayisi x tasarim adedi.
+- Panjur: lamel m2, kutu kapagi metre, alt kapak metre, kit set.
+- Sineklik: sineklikli panel sayisi x tasarim adedi.
+
+Bu akista kasa/kanat/cita/sac bazinda gercek parca kesimlerine gore stok dusulmez. Bu nedenle son kullaniciya "gercek uretim stok dusumu" olarak degil, eski yaklasik stok akisi olarak anlatilmalidir.
+
+## 11. Teslim Oncesi Kontrol Edilecek Eksikler
+
+1. Duzeltildi: Cam citasi kesim satirlari artik cam sonucundan turetiliyor ve profil stok planina giriyor.
+2. Duzeltildi: Destek saci BOM'u artik destek saci cubuk planina ve gercek stok ihtiyacina baglaniyor.
+3. Duzeltildi: Profil cubuk optimizasyonu artik malzeme ozetindeki profil satirlarindan ve eslesen profil sisteminden besleniyor.
+4. Duzeltildi: Gercek stok ihtiyacinda tasarim adedi malzeme miktarlarina uygulaniyor.
+5. Kalan kontrol: Aksesuar katalog/stok kaydi gecici turetiliyor. Aksesuar kurallarindan sanal aksesuar listesi olusturuluyor; gercek stok kartlariyla daha net bag kurulmasi gerekir.
+6. Kalan kontrol: PDF icinde eski yaklasik panel/cam satirlari ile kesin uretim BOM'u birlikte gorunuyor. Son kullanici icin "kesin hesap" ve "tahmini bilgi" ayrimi daha belirginlestirilmeli.
+7. Kalan kontrol: Toplu is stok ihtiyacinda ayni malzeme farkli pozlardan gelirse satir birlestirme ve idempotency anahtari dikkatle test edilmeli.
+8. Kalan kontrol: Camsiz/PVC dolgu urunlerde cam satiri dogru kapaniyor; ancak PVC dolgu panelin gercek stok kartina donusmesi ayri kontrol edilmeli.
+9. Kalan kontrol: Sineklik, silikon, vida, takoz gibi yardimci sarflar kural tanimli degilse PDF'de kontrol/eksik notu olarak kalir; otomatik stok dusumu garanti degildir.
+10. Kalan kontrol: Legacy/demo profil sistemi fallback'i son kullanici ortaminda yanlislikla uretime acilmamali; gercek profil sistemi secimi ve dogrulama zorunlu tutulmali.
+
+## 12. Son Kullaniciya Verilecek Kisa Ozet
+
+Sistem, imalat PDF olustururken kasa, kanat, orta kayit, cam, cam citasi, destek saci ve aksesuar kalemlerini firma uretim kurallarina gore hesaplar. Profil ve destek saci kesimleri cubuk planina cevrilir; stok kontrolu bu planlardan, cam BOM'undan ve aksesuar BOM'undan yapilir. Stok dusumu dogrudan eldeki stoktan yapilmadan once rezervasyon mantigiyla korunur.
+
+Teslim oncesinde ozellikle aksesuarlarin gercek stok kartlariyla eslesmesi, PVC dolgu/sineklik/sarf kalemlerinin otomatik stok kuralina baglanmasi ve demo profil fallback'inin son kullanici ortaminda kontrollu tutulmasi gozden gecirilmelidir.

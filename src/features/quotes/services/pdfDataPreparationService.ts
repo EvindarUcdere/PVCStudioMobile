@@ -8,27 +8,35 @@ import {
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
 import { calculateProductionProfilePricing } from '../../../domain/designs/pricing/productionProfilePricing';
 import {
-  cutsFromFramePieces,
   groupCutsByProfile,
   optimizeGroupedProfileCuts,
   OptimizeProfileCutsInput,
+  ProfileCutForOptimization,
 } from '../../../domain/inventory/profileCutOptimization';
 import { buildQuotePdfData, buildWorkshopPdfData, QuotePdfData, WorkshopPdfData } from '../../../domain/pdf/pdfViewModels';
 import {
   Accessory,
   calculateAccessoriesForTargets,
 } from '../../../domain/production-calculation/accessoryCalculation';
+import { CalculatedGlassResult } from '../../../domain/production-calculation/glazingCalculation';
 import { createAccessoryTargetsFromMaterialSummary } from '../../../domain/production-calculation/accessoryTargets';
-import { buildProductionMaterialSummary } from '../../../domain/production-calculation/productionMaterialSummary';
+import {
+  buildProductionMaterialSummary,
+  ProductionMaterialProfileRow,
+  ProductionMaterialSummary,
+} from '../../../domain/production-calculation/productionMaterialSummary';
 import { buildStockRequirementsFromProduction, checkStockAvailability } from '../../../domain/inventory/realInventory';
 import { calculateFullDesignProduction } from '../../../domain/production-calculation/fullDesignProductionEngine';
+import { optimizeReinforcementStock } from '../../../domain/production-calculation/reinforcementCalculation';
 import { evaluateProductionSafety, ProductionSafetyResult } from '../../../domain/production-calculation/productionSafety';
-import { CompanyProductionRule, FrameCutPiece, ProductionProfileSystem } from '../../../domain/production-calculation/types';
+import { CompanyProductionRule, ProductionProfileSystem } from '../../../domain/production-calculation/types';
 import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { listProductionProfilePrices } from '../../../services/firebase/productionProfilePriceCloudService';
 import { listInventoryItems } from '../../../services/firebase/inventoryCloudService';
-import { getProductionProfileSystemFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
-import { listProductionProfileSystemsFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
+import {
+  getProductionProfileSystemFromCloud,
+  listProductionProfileSystemsFromCloud,
+} from '../../../services/firebase/productionProfileSystemCloudService';
 import { logger } from '../../../services/logger';
 
 export type PreparedPdfData = {
@@ -80,9 +88,6 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
 
     const fullProduction = calculateFullDesignProduction(design, resolvedProfileSystem);
     const productionResult = fullProduction.productionResult;
-    const optimizationResults = productionResult.ok
-      ? optimizeGroupedProfileCuts(createOptimizationInputs(resolvedProfileSystem, productionResult.frameCuts)).groups
-      : [];
     const accessoryRules = (resolvedProfileSystem.companyProductionRules ?? []).filter(
       (rule) => rule.ruleType === 'ACCESSORY' && rule.status === 'ACTIVE',
     );
@@ -95,34 +100,56 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
       accessories: accessoriesFromAccessoryRules(effectiveCompanyId, accessoryRules),
       companyRules: accessoryRules,
     });
+    const glazingBeadRows = productionResult.ok
+      ? createGlazingBeadRows(resolvedProfileSystem, fullProduction.glassCalculation.results)
+      : { rows: [], warnings: [] };
     const productionMaterialSummary = productionResult.ok
-      ? buildProductionMaterialSummary({
-          frameCuts: productionResult.frameCuts,
-          cutResults: productionResult.cutResults,
-          glassRows: fullProduction.glassCalculation.bomRows,
-          reinforcementRows: fullProduction.reinforcementCalculation.bomRows,
-          accessoryRows: accessoryCalculation.bomRows,
-          warnings: [
-            ...fullProduction.glassCalculation.issues.map((issue) => issue.message),
-            ...fullProduction.reinforcementCalculation.issues.map((issue) => issue.message),
-          ],
-          blockers: [
-            ...accessoryCalculation.issues.map((issue) => issue.message),
-          ],
-        })
+      ? scaleProductionMaterialSummary(
+          buildProductionMaterialSummary({
+            frameCuts: productionResult.frameCuts,
+            cutResults: productionResult.cutResults,
+            extraProfileRows: glazingBeadRows.rows,
+            glassRows: fullProduction.glassCalculation.bomRows,
+            reinforcementRows: fullProduction.reinforcementCalculation.bomRows,
+            accessoryRows: accessoryCalculation.bomRows,
+            warnings: [
+              ...fullProduction.glassCalculation.issues.map((issue) => issue.message),
+              ...fullProduction.reinforcementCalculation.issues.map((issue) => issue.message),
+              ...glazingBeadRows.warnings,
+            ],
+            blockers: [
+              ...accessoryCalculation.issues.map((issue) => issue.message),
+            ],
+          }),
+          design.quantity,
+        )
       : undefined;
+    const optimizationResults = productionMaterialSummary
+      ? optimizeGroupedProfileCuts(createOptimizationInputsFromMaterialSummary(
+          resolvedProfileSystem,
+          availableProfileSystems,
+          productionMaterialSummary,
+        )).groups
+      : [];
+    const reinforcementStockPlans = productionMaterialSummary
+      ? optimizeReinforcementStock({
+          bomRows: productionMaterialSummary.reinforcementRows,
+          reinforcementProfiles: availableProfileSystems,
+        })
+      : [];
     const stockAvailability = productionMaterialSummary
       ? checkStockAvailability(
           buildStockRequirementsFromProduction({
             materialSummary: productionMaterialSummary,
             profileStockPlans: optimizationResults,
+            reinforcementStockPlans,
           }),
           inventoryItems,
         )
       : undefined;
     const productionSafety = evaluateProductionSafety({
       productionResult,
-      stockOptimizationResults: optimizationResults,
+      stockOptimizationResults: [...optimizationResults, ...reinforcementStockPlans],
       glassResults: fullProduction.glassCalculation.results,
       reinforcementResults: fullProduction.reinforcementCalculation.results,
       accessoryResults: accessoryCalculation.results,
@@ -142,7 +169,7 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
       workshopPdfData: buildWorkshopPdfData({
         productionResult,
         materialSummary,
-        stockOptimizationResults: optimizationResults,
+        stockOptimizationResults: [...optimizationResults, ...reinforcementStockPlans],
         productionMaterialSummary,
         stockAvailability,
         productionSafety,
@@ -401,6 +428,8 @@ function demoTechnicalValues(now: string): ProductionProfileSystem['technicalVal
     fixedGlassDeductionRightMm: demoTechnicalValue(50, 'MM', now),
     fixedGlassDeductionTopMm: demoTechnicalValue(50, 'MM', now),
     fixedGlassDeductionBottomMm: demoTechnicalValue(50, 'MM', now),
+    glazingBeadHorizontalDeductionMm: demoTechnicalValue(30, 'MM', now),
+    glazingBeadVerticalDeductionMm: demoTechnicalValue(30, 'MM', now),
   };
 }
 
@@ -545,17 +574,134 @@ function accessoriesFromAccessoryRules(companyId: string, rules: CompanyProducti
   return [...map.values()];
 }
 
-function createOptimizationInputs(
+function createGlazingBeadRows(
   profileSystem: ProductionProfileSystem,
-  frameCuts: FrameCutPiece[],
+  glassResults: CalculatedGlassResult[],
+): { rows: ProductionMaterialProfileRow[]; warnings: string[] } {
+  const glazingBeadCode = profileSystem.glazingBeadProfileCode?.trim();
+  const horizontalDeduction = profileSystem.technicalValues.glazingBeadHorizontalDeductionMm?.value;
+  const verticalDeduction = profileSystem.technicalValues.glazingBeadVerticalDeductionMm?.value;
+
+  if (!glazingBeadCode) {
+    return { rows: [], warnings: ['Cam citasi kodu secilmedigi icin cita kesim satiri olusturulmadi.'] };
+  }
+
+  if (!Number.isFinite(horizontalDeduction) || !Number.isFinite(verticalDeduction)) {
+    return { rows: [], warnings: ['Cam citasi yatay/dikey dusum degeri eksik oldugu icin cita kesim satiri olusturulmadi.'] };
+  }
+
+  const rows = glassResults.flatMap<ProductionMaterialProfileRow>((result) => {
+    if (result.status !== 'SUCCESS') {
+      return [];
+    }
+
+    const horizontalLength = result.glassWidthMm - horizontalDeduction!;
+    const verticalLength = result.glassHeightMm - verticalDeduction!;
+
+    if (horizontalLength <= 0 || verticalLength <= 0) {
+      return [];
+    }
+
+    return [
+      {
+        profileId: profileSystem.glazingBeadProfileCode,
+        stockCode: glazingBeadCode,
+        profileType: 'GLAZING_BEAD',
+        cutLengthMm: horizontalLength,
+        quantity: 2,
+        angleStartDeg: profileSystem.productionOverrides?.horizontalCutAngleDeg ?? profileSystem.technicalValues.horizontalCutAngleDeg.value,
+        angleEndDeg: profileSystem.productionOverrides?.horizontalCutAngleDeg ?? profileSystem.technicalValues.horizontalCutAngleDeg.value,
+        sourceIds: [`${result.openingId}:cam-citasi-yatay`],
+      },
+      {
+        profileId: profileSystem.glazingBeadProfileCode,
+        stockCode: glazingBeadCode,
+        profileType: 'GLAZING_BEAD',
+        cutLengthMm: verticalLength,
+        quantity: 2,
+        angleStartDeg: profileSystem.productionOverrides?.verticalCutAngleDeg ?? profileSystem.technicalValues.verticalCutAngleDeg.value,
+        angleEndDeg: profileSystem.productionOverrides?.verticalCutAngleDeg ?? profileSystem.technicalValues.verticalCutAngleDeg.value,
+        sourceIds: [`${result.openingId}:cam-citasi-dikey`],
+      },
+    ];
+  });
+
+  return {
+    rows,
+    warnings: rows.length === 0 && glassResults.some((result) => result.status === 'SUCCESS')
+      ? ['Cam citasi hesabi sifir veya negatif sonuc verdigi icin cita kesim satiri olusturulmadi.']
+      : [],
+  };
+}
+
+function scaleProductionMaterialSummary(
+  summary: ProductionMaterialSummary,
+  quantity: number,
+): ProductionMaterialSummary {
+  const multiplier = Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
+  if (multiplier === 1) {
+    return summary;
+  }
+
+  return {
+    ...summary,
+    profileRows: summary.profileRows.map((row) => ({ ...row, quantity: row.quantity * multiplier })),
+    glassRows: summary.glassRows.map((row) => ({ ...row, quantity: row.quantity * multiplier })),
+    reinforcementRows: summary.reinforcementRows.map((row) => ({ ...row, quantity: row.quantity * multiplier })),
+    accessoryRows: summary.accessoryRows.map((row) => ({ ...row, quantity: row.quantity * multiplier })),
+  };
+}
+
+function createOptimizationInputsFromMaterialSummary(
+  fallbackProfileSystem: ProductionProfileSystem,
+  profileSystems: ProductionProfileSystem[],
+  materialSummary: ProductionMaterialSummary,
 ): OptimizeProfileCutsInput[] {
-  return groupCutsByProfile(cutsFromFramePieces(frameCuts)).map((group) => ({
-    profileId: group[0]?.profileId ?? profileSystem.catalogProfileId ?? profileSystem.id,
-    color: group[0]?.color ?? profileSystem.color ?? null,
-    variant: group[0]?.variant ?? null,
-    stockLengthMm: profileSystem.productionOverrides?.stockLengthMm ?? profileSystem.technicalValues.stockLengthMm.value,
-    sawKerfMm: profileSystem.productionOverrides?.sawKerfMm ?? profileSystem.technicalValues.sawKerfMm.value,
-    kerfStrategy: profileSystem.productionOverrides?.kerfStrategy ?? null,
-    cuts: group,
-  }));
+  const cuts = materialSummary.profileRows.flatMap<ProfileCutForOptimization>((row) =>
+    Array.from({ length: Math.max(0, Math.round(row.quantity)) }, (_, index) => ({
+      cutId: `${row.profileId ?? row.stockCode ?? row.profileType}-${row.cutLengthMm}-${index}`,
+      profileId: row.profileId ?? row.stockCode ?? String(row.profileType),
+      profileType: String(row.profileType),
+      lengthMm: row.cutLengthMm,
+    })),
+  );
+
+  return groupCutsByProfile(cuts).map((group) => {
+    const profile = findProductionProfileForStockPlan(
+      group[0]?.profileId,
+      profileSystems,
+    ) ?? fallbackProfileSystem;
+
+    return {
+      profileId: group[0]?.profileId ?? fallbackProfileSystem.catalogProfileId ?? fallbackProfileSystem.id,
+      color: group[0]?.color ?? profile.color ?? null,
+      variant: group[0]?.variant ?? profile.seriesName ?? null,
+      stockLengthMm: profile.productionOverrides?.stockLengthMm ?? profile.technicalValues.stockLengthMm.value,
+      sawKerfMm: profile.productionOverrides?.sawKerfMm ?? profile.technicalValues.sawKerfMm.value,
+      kerfStrategy: profile.productionOverrides?.kerfStrategy ?? fallbackProfileSystem.productionOverrides?.kerfStrategy ?? null,
+      cuts: group,
+    };
+  });
+}
+
+function findProductionProfileForStockPlan(
+  profileId: string | undefined,
+  profileSystems: ProductionProfileSystem[],
+): ProductionProfileSystem | null {
+  if (!profileId) {
+    return null;
+  }
+
+  return (
+    profileSystems.find((profile) =>
+      profile.id === profileId
+      || profile.catalogProfileId === profileId
+      || profile.stockCode === profileId
+      || profile.frameProfileCode === profileId
+      || profile.sashProfileCode === profileId
+      || profile.mullionProfileCode === profileId
+      || profile.transomProfileCode === profileId
+      || profile.glazingBeadProfileCode === profileId,
+    ) ?? null
+  );
 }

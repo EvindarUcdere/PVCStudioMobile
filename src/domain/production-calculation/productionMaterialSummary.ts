@@ -32,6 +32,7 @@ export type ProductionMaterialSummary = {
 export function buildProductionMaterialSummary({
   frameCuts = [],
   cutResults = [],
+  extraProfileRows = [],
   glassRows = [],
   reinforcementRows = [],
   accessoryRows = [],
@@ -40,6 +41,7 @@ export function buildProductionMaterialSummary({
 }: {
   frameCuts?: FrameCutPiece[] | undefined;
   cutResults?: CalculatedCutResult[] | undefined;
+  extraProfileRows?: ProductionMaterialProfileRow[] | undefined;
   glassRows?: GlassBomRow[] | undefined;
   reinforcementRows?: ReinforcementBomRow[] | undefined;
   accessoryRows?: AccessoryBomRow[] | undefined;
@@ -48,7 +50,10 @@ export function buildProductionMaterialSummary({
 }): ProductionMaterialSummary {
   return {
     profileRows: aggregateProfileRows(
-      frameCuts.length > 0 ? frameCuts.map(profileRowFromFrameCut) : cutResults.flatMap(profileRowsFromCutResult),
+      [
+        ...(frameCuts.length > 0 ? frameCuts.map(profileRowFromFrameCut) : cutResults.flatMap(profileRowsFromCutResult)),
+        ...extraProfileRows,
+      ],
     ),
     glassRows: [...glassRows],
     reinforcementRows: [...reinforcementRows],

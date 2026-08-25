@@ -128,6 +128,21 @@ describe('realInventory', () => {
     });
   });
 
+  it('maps reinforcement optimizer requiredBars to reinforcement BAR requirement', () => {
+    const requirements = buildStockRequirementsFromProduction({
+      materialSummary: emptySummary(),
+      reinforcementStockPlans: [stockPlan({ requiredBars: 2, profileId: 'steel-a', stockLengthMm: 3000 })],
+    });
+
+    expect(requirements[0]).toMatchObject({
+      itemType: 'REINFORCEMENT',
+      referenceId: 'steel-a',
+      requiredQuantity: 2,
+      unit: 'BAR',
+      stockLengthMm: 3000,
+    });
+  });
+
   it('matches profile inventory by reference, color, variant and stock length', () => {
     const requirement = buildStockRequirementsFromProduction({
       materialSummary: emptySummary(),

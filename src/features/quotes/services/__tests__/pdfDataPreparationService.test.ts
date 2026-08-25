@@ -31,6 +31,7 @@ describe('preparePdfDataForDesign', () => {
       name: 'Demo poz',
       width: 1200,
       height: 1400,
+      quantity: 3,
       jobId: 'job-1',
     });
 
@@ -39,6 +40,16 @@ describe('preparePdfDataForDesign', () => {
     expect(prepared?.workshopPdfData.cutRows.length).toBeGreaterThan(0);
     expect(prepared?.workshopPdfData.profileCutListRows.length).toBeGreaterThan(0);
     expect(prepared?.workshopPdfData.cutRows[0]?.stockCode).toBe('DEMO-KASA-70');
+    expect(
+      prepared?.workshopPdfData.productionMaterialSummary?.profileRows.some((row) =>
+        row.profileType === 'GLAZING_BEAD' && row.stockCode === 'DEMO-CITA-24',
+      ),
+    ).toBe(true);
+    expect(
+      prepared?.workshopPdfData.productionMaterialSummary?.profileRows.some((row) =>
+        row.stockCode === 'DEMO-KASA-70' && row.quantity === 6,
+      ),
+    ).toBe(true);
     expect(prepared?.workshopPdfData.warnings).toEqual([]);
   });
 });
