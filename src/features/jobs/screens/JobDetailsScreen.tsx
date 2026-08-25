@@ -411,7 +411,9 @@ export function JobDetailsScreen() {
     setProductionStockMessage(null);
     try {
       const prepared = await Promise.all(designs.map((design) => preparePdfDataForDesign(design)));
-      const rows = prepared.flatMap((item) => item?.workshopPdfData.stockAvailability ?? []);
+      const rows = aggregateProductionStockRows(
+        prepared.flatMap((item) => item?.workshopPdfData.stockAvailability ?? []),
+      );
       const blocked = prepared.some((item) => item?.workshopPdfData.productionSafety?.canCreateProductionPdf === false);
 
       setProductionStockRows(rows);
@@ -956,6 +958,78 @@ function formatQuantity(value: number, unit: StockItem['unit']): string {
 
 function formatInventoryQuantity(value: number, unit: StockAvailabilityResult['requirement']['unit']): string {
   return `${value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ${unit}`;
+}
+
+function aggregateProductionStockRows(rows: StockAvailabilityResult[]): StockAvailabilityResult[] {
+  const grouped = new Map<string, StockAvailabilityResult>();
+
+  rows.forEach((row) => {
+    const key = [
+      row.inventoryItem?.id ?? row.requirement.itemType,
+      row.requirement.source,
+      row.requirement.referenceId,
+      row.requirement.unit,
+      row.requirement.color ?? '',
+      row.requirement.variant ?? '',
+      row.requirement.stockLengthMm ?? '',
+      row.requirement.trackingPolicy ?? '',
+    ].join('|');
+    const existing = grouped.get(key);
+
+    if (!existing) {
+      grouped.set(key, {
+        ...row,
+        requirement: { ...row.requirement },
+      });
+      return;
+    }
+
+    const requiredQuantity = roundStockQuantity(existing.requiredQuantity + row.requiredQuantity);
+    const availableQuantity = existing.availableQuantity ?? row.availableQuantity;
+    existing.requiredQuantity = requiredQuantity;
+    existing.shortageQuantity =
+      typeof availableQuantity === 'number'
+        ? Math.max(0, requiredQuantity - availableQuantity)
+        : requiredQuantity;
+    existing.requirement = {
+      ...existing.requirement,
+      id: `aggregate:${existing.requirement.id}:${row.requirement.id}`,
+      sourceMaterialRowId: `${existing.requirement.sourceMaterialRowId}|${row.requirement.sourceMaterialRowId}`,
+      requiredQuantity,
+    };
+    existing.status = aggregateStockStatus(existing);
+  });
+
+  return [...grouped.values()];
+}
+
+function aggregateStockStatus(row: StockAvailabilityResult): StockAvailabilityResult['status'] {
+  if (row.requirement.trackingPolicy === 'NOT_TRACKED') {
+    return 'NOT_TRACKED';
+  }
+
+  if (row.requirement.trackingPolicy === 'PURCHASE_TO_ORDER') {
+    return 'PURCHASE_TO_ORDER';
+  }
+
+  if (!row.inventoryItem) {
+    return 'MISSING_INVENTORY_ITEM';
+  }
+
+  if (row.inventoryItem.unit !== row.requirement.unit) {
+    return 'UNIT_MISMATCH';
+  }
+
+  const availableQuantity = row.availableQuantity ?? 0;
+  if (availableQuantity >= row.requiredQuantity) {
+    return 'AVAILABLE';
+  }
+
+  return availableQuantity > 0 ? 'PARTIAL' : 'OUT_OF_STOCK';
+}
+
+function roundStockQuantity(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 function isJobMovement(movement: StockMovement, jobId: string, orders: ProductionOrder[]): boolean {

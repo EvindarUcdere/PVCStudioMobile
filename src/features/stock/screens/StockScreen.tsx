@@ -118,7 +118,16 @@ const typeOptions: StockItemType[] = [
 ];
 const unitOptions: StockUnit[] = ['meter', 'square_meter', 'piece', 'set', 'kg', 'box'];
 const rollerShutterMaterialKindOptions = ['Beyaz', 'Lamine (Beyaz Prf.)', 'Lamine (Renkli Prf.)'];
-const realInventoryTypeOptions: InventoryItemType[] = ['PVC_PROFILE', 'REINFORCEMENT', 'ACCESSORY', 'GLASS', 'OTHER'];
+const realInventoryTypeOptions: InventoryItemType[] = [
+  'PVC_PROFILE',
+  'REINFORCEMENT',
+  'ACCESSORY',
+  'GLASS',
+  'PVC_PANEL',
+  'INSECT_SCREEN',
+  'CONSUMABLE',
+  'OTHER',
+];
 const realInventoryUnitOptions: InventoryUnit[] = ['BAR', 'PIECE', 'METER', 'M2', 'SHEET', 'SET', 'KG', 'BOX'];
 const trackingPolicyOptions: InventoryTrackingPolicy[] = ['TRACKED', 'PURCHASE_TO_ORDER', 'NOT_TRACKED'];
 
@@ -1231,6 +1240,9 @@ function realInventoryTypeLabel(type: InventoryItemType): string {
     REINFORCEMENT: 'Destek saci',
     ACCESSORY: 'Aksesuar',
     GLASS: 'Cam',
+    PVC_PANEL: 'PVC dolgu',
+    INSECT_SCREEN: 'Sineklik',
+    CONSUMABLE: 'Sarf',
     OTHER: 'Diger',
   };
   return labels[type];

@@ -399,7 +399,7 @@ function buildProductionHtml(
       ${workshopPdfData ? workshopCutTable(workshopPdfData) : ''}
       ${workshopPdfData ? workshopStockPlanSection(workshopPdfData) : ''}
       ${workshopPdfData ? positionDrawingsSection(design, workshopPdfData) : ''}
-      <h2>${glasslessProduction ? 'Panel Listesi' : 'Panel ve Cam Kesim Listesi'}</h2>
+      <h2>${glasslessProduction ? 'Referans Panel Listesi' : 'Referans Panel ve Cam Olculeri'}</h2>
       <table>
         <thead>
           <tr>
@@ -3635,7 +3635,7 @@ function workshopProductionMaterialSummarySection(data: WorkshopPdfData): string
 
   const alerts = [...summary.blockers, ...summary.warnings];
   return `
-    <h2>Imalatta Kullanilacak Urunler</h2>
+    <h2>Kesin Imalat Recetesi</h2>
     ${alerts.length ? `<ul class="warnings">${alerts.map((alert) => `<li>${escapeHtml(alert)}</li>`).join('')}</ul>` : ''}
     ${rows.length ? `
       <table class="material-list-table">

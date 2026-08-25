@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createEmptyDesignProject } from '../../../../domain/designs/factories/createEmptyDesignProject';
 import { defaultPriceEstimateRates } from '../../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { DesignNode } from '../../../../domain/designs/entities/DesignNode';
 
 vi.mock('../../../../services/firebase/companyWorkspaceService', () => ({
   getActiveCompanyId: vi.fn(async () => null),
@@ -52,4 +53,67 @@ describe('preparePdfDataForDesign', () => {
     ).toBe(true);
     expect(prepared?.workshopPdfData.warnings).toEqual([]);
   });
+
+  it('adds pvc panel, insect screen and consumable requirements to real stock checks', async () => {
+    const { preparePdfDataForDesign } = await import('../pdfDataPreparationService');
+    const design = {
+      ...createEmptyDesignProject({
+        name: 'Ek stok kalemleri',
+        width: 1600,
+        height: 1400,
+        quantity: 2,
+        jobId: 'job-1',
+      }),
+      rootNode: {
+        id: 'frame-1',
+        type: 'frame' as const,
+        child: split('vertical', panel('pvc-panel', null), panel('double-glass', 'fixed')),
+      },
+    };
+
+    const prepared = await preparePdfDataForDesign(design);
+    const requirementTypes = prepared?.workshopPdfData.stockAvailability?.map((row) => row.requirement.itemType) ?? [];
+
+    expect(requirementTypes).toContain('PVC_PANEL');
+    expect(requirementTypes).toContain('INSECT_SCREEN');
+    expect(requirementTypes).toContain('CONSUMABLE');
+    expect(
+      prepared?.workshopPdfData.stockAvailability?.some((row) =>
+        row.requirement.itemType === 'GLASS' && row.status === 'PURCHASE_TO_ORDER',
+      ),
+    ).toBe(true);
+  });
 });
+
+function split(direction: 'horizontal' | 'vertical', first: DesignNode, second: DesignNode): DesignNode {
+  return {
+    id: `split-${direction}`,
+    type: 'split',
+    direction,
+    ratio: 0.5,
+    first,
+    second,
+  };
+}
+
+function panel(glassTypeId: string, insectScreen: 'fixed' | null): DesignNode {
+  return {
+    id: `panel-${glassTypeId}-${insectScreen ?? 'none'}`,
+    type: 'panel',
+    openingType: 'fixed',
+    insectScreen,
+    glass: {
+      glassTypeId,
+      formula: glassTypeId === 'pvc-panel' ? 'PVC dolgu' : '4+16+4',
+      thickness: glassTypeId === 'pvc-panel' ? null : 24,
+      color: null,
+      pattern: null,
+      lowE: false,
+      tempered: false,
+      laminated: false,
+      decorativeBar: null,
+    },
+    accessories: [],
+    notes: null,
+  };
+}

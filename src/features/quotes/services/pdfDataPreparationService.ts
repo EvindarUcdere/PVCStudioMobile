@@ -25,7 +25,12 @@ import {
   ProductionMaterialProfileRow,
   ProductionMaterialSummary,
 } from '../../../domain/production-calculation/productionMaterialSummary';
-import { buildStockRequirementsFromProduction, checkStockAvailability } from '../../../domain/inventory/realInventory';
+import {
+  buildStockRequirementsFromProduction,
+  checkStockAvailability,
+  InventoryItem,
+  StockRequirement,
+} from '../../../domain/inventory/realInventory';
 import { calculateFullDesignProduction } from '../../../domain/production-calculation/fullDesignProductionEngine';
 import { optimizeReinforcementStock } from '../../../domain/production-calculation/reinforcementCalculation';
 import { evaluateProductionSafety, ProductionSafetyResult } from '../../../domain/production-calculation/productionSafety';
@@ -97,7 +102,7 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
       productionProfileSystemId: resolvedProfileSystem.id,
       requirement: accessoryTargets.length > 0 && accessoryRules.length > 0 ? 'REQUIRED' : 'NOT_REQUIRED',
       targets: accessoryTargets,
-      accessories: accessoriesFromAccessoryRules(effectiveCompanyId, accessoryRules),
+      accessories: accessoriesFromAccessoryRules(effectiveCompanyId, accessoryRules, inventoryItems),
       companyRules: accessoryRules,
     });
     const glazingBeadRows = productionResult.ok
@@ -143,16 +148,26 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
             materialSummary: productionMaterialSummary,
             profileStockPlans: optimizationResults,
             reinforcementStockPlans,
+            glassPolicy: 'PURCHASE_TO_ORDER',
+            additionalRequirements: createAdditionalStockRequirements({
+              design,
+              materialSummary,
+              profileSystem: resolvedProfileSystem,
+            }),
           }),
           inventoryItems,
         )
       : undefined;
-    const productionSafety = evaluateProductionSafety({
+    const baseProductionSafety = evaluateProductionSafety({
       productionResult,
       stockOptimizationResults: [...optimizationResults, ...reinforcementStockPlans],
       glassResults: fullProduction.glassCalculation.results,
       reinforcementResults: fullProduction.reinforcementCalculation.results,
       accessoryResults: accessoryCalculation.results,
+    });
+    const productionSafety = applyDemoFallbackSafety(baseProductionSafety, {
+      hasActiveCompany: Boolean(companyId),
+      profileSystem: resolvedProfileSystem,
     });
     const productionPricing =
       optimizationResults.length > 0
@@ -430,6 +445,7 @@ function demoTechnicalValues(now: string): ProductionProfileSystem['technicalVal
     fixedGlassDeductionBottomMm: demoTechnicalValue(50, 'MM', now),
     glazingBeadHorizontalDeductionMm: demoTechnicalValue(30, 'MM', now),
     glazingBeadVerticalDeductionMm: demoTechnicalValue(30, 'MM', now),
+    screwCountPerWindow: demoTechnicalValue(12, 'PIECE', now),
   };
 }
 
@@ -550,7 +566,11 @@ function demoGlazingRule({
   };
 }
 
-function accessoriesFromAccessoryRules(companyId: string, rules: CompanyProductionRule[]): Accessory[] {
+function accessoriesFromAccessoryRules(
+  companyId: string,
+  rules: CompanyProductionRule[],
+  inventoryItems: InventoryItem[],
+): Accessory[] {
   const map = new Map<string, Accessory>();
 
   rules.forEach((rule) => {
@@ -558,12 +578,21 @@ function accessoriesFromAccessoryRules(companyId: string, rules: CompanyProducti
       return;
     }
 
+    const inventoryItem = inventoryItems.find((item) =>
+      item.status === 'ACTIVE'
+      && item.itemType === 'ACCESSORY'
+      && item.referenceId === rule.accessoryId,
+    );
+    if (!inventoryItem) {
+      return;
+    }
+
     if (!map.has(rule.accessoryId)) {
       map.set(rule.accessoryId, {
         id: rule.accessoryId,
         companyId,
-        stockCode: rule.accessoryId,
-        name: rule.note?.trim() || rule.accessoryId,
+        stockCode: inventoryItem.stockCode ?? rule.accessoryId,
+        name: inventoryItem.name,
         category: rule.accessoryCategory,
         unit: rule.accessoryUnit,
         isActive: true,
@@ -652,6 +681,153 @@ function scaleProductionMaterialSummary(
   };
 }
 
+function createAdditionalStockRequirements({
+  design,
+  materialSummary,
+  profileSystem,
+}: {
+  design: DesignProject;
+  materialSummary: ReturnType<typeof calculateDesignMaterialSummary>;
+  profileSystem: ProductionProfileSystem;
+}): StockRequirement[] {
+  return [
+    ...createPvcPanelRequirements(design, materialSummary),
+    ...createInsectScreenRequirements(design, materialSummary),
+    ...createConsumableRequirements(design, materialSummary, profileSystem),
+  ];
+}
+
+function applyDemoFallbackSafety(
+  safety: ProductionSafetyResult,
+  {
+    hasActiveCompany,
+    profileSystem,
+  }: {
+    hasActiveCompany: boolean;
+    profileSystem: ProductionProfileSystem;
+  },
+): ProductionSafetyResult {
+  if (!hasActiveCompany || !profileSystem.id.startsWith('demo-')) {
+    return safety;
+  }
+
+  return {
+    status: 'BLOCKED',
+    issues: [
+      {
+        code: 'CALCULATION_BLOCKED',
+        message: 'Demo profil sistemi uretim icin kullanilamaz. Gercek firma profil sistemi secilmeli.',
+        severity: 'blocked',
+        profileId: profileSystem.id,
+      },
+      ...safety.issues,
+    ],
+    canCreateProductionPdf: false,
+    canCreateDraftPreviewPdf: true,
+  };
+}
+
+function createPvcPanelRequirements(
+  design: DesignProject,
+  materialSummary: ReturnType<typeof calculateDesignMaterialSummary>,
+): StockRequirement[] {
+  const rows = new Map<string, StockRequirement>();
+
+  materialSummary.panels
+    .filter((panel) => panel.infillType === 'pvc_panel')
+    .forEach((panel) => {
+      const areaM2 = roundQuantity((panel.glassWidth * panel.glassHeight) / 1_000_000);
+      if (areaM2 <= 0) {
+        return;
+      }
+
+      const key = 'pvc-panel';
+      const existing = rows.get(key);
+      const quantity = areaM2 * design.quantity;
+
+      if (existing) {
+        existing.requiredQuantity = roundQuantity(existing.requiredQuantity + quantity);
+        existing.sourceMaterialRowId = `${existing.sourceMaterialRowId}|${panel.panelId}`;
+        return;
+      }
+
+      rows.set(key, {
+        id: 'pvc-panel:m2',
+        sourceMaterialRowId: panel.panelId,
+        source: 'PVC_PANEL_BOM',
+        itemType: 'PVC_PANEL',
+        referenceId: key,
+        stockCode: key,
+        name: 'PVC dolgu panel',
+        requiredQuantity: quantity,
+        unit: 'M2',
+        trackingPolicy: 'TRACKED',
+      });
+    });
+
+  return [...rows.values()];
+}
+
+function createInsectScreenRequirements(
+  design: DesignProject,
+  materialSummary: ReturnType<typeof calculateDesignMaterialSummary>,
+): StockRequirement[] {
+  const rows = new Map<string, StockRequirement>();
+
+  materialSummary.panels
+    .filter((panel) => panel.insectScreen)
+    .forEach((panel) => {
+      const screenType = panel.insectScreen!;
+      const key = `insect-screen:${screenType}`;
+      const existing = rows.get(key);
+
+      if (existing) {
+        existing.requiredQuantity += design.quantity;
+        existing.sourceMaterialRowId = `${existing.sourceMaterialRowId}|${panel.panelId}`;
+        return;
+      }
+
+      rows.set(key, {
+        id: `${key}:piece`,
+        sourceMaterialRowId: panel.panelId,
+        source: 'INSECT_SCREEN_BOM',
+        itemType: 'INSECT_SCREEN',
+        referenceId: key,
+        stockCode: key,
+        name: insectScreenName(screenType),
+        requiredQuantity: design.quantity,
+        unit: 'PIECE',
+        trackingPolicy: 'TRACKED',
+      });
+    });
+
+  return [...rows.values()];
+}
+
+function createConsumableRequirements(
+  design: DesignProject,
+  materialSummary: ReturnType<typeof calculateDesignMaterialSummary>,
+  profileSystem: ProductionProfileSystem,
+): StockRequirement[] {
+  const screwCount = profileSystem.technicalValues.screwCountPerWindow?.value;
+  if (!Number.isFinite(screwCount) || screwCount! <= 0) {
+    return [];
+  }
+
+  return [{
+    id: 'consumable:screw:piece',
+    sourceMaterialRowId: materialSummary.panels.map((panel) => panel.panelId).join('|') || design.id,
+    source: 'CONSUMABLE_BOM',
+    itemType: 'CONSUMABLE',
+    referenceId: 'screw',
+    stockCode: profileSystem.hardwareSetCode || 'screw',
+    name: 'Montaj/uretim vidasi',
+    requiredQuantity: Math.ceil(screwCount! * design.quantity),
+    unit: 'PIECE',
+    trackingPolicy: 'TRACKED',
+  }];
+}
+
 function createOptimizationInputsFromMaterialSummary(
   fallbackProfileSystem: ProductionProfileSystem,
   profileSystems: ProductionProfileSystem[],
@@ -704,4 +880,17 @@ function findProductionProfileForStockPlan(
       || profile.glazingBeadProfileCode === profileId,
     ) ?? null
   );
+}
+
+function insectScreenName(value: string): string {
+  const labels: Record<string, string> = {
+    fixed: 'Sabit sineklik',
+    'sliding-horizontal': 'Surgulu sag/sol sineklik',
+    'sliding-vertical': 'Surgulu yukari sineklik',
+  };
+  return labels[value] ?? 'Sineklik';
+}
+
+function roundQuantity(value: number): number {
+  return Math.round(value * 100) / 100;
 }

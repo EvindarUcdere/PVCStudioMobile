@@ -143,6 +143,38 @@ describe('realInventory', () => {
     });
   });
 
+  it('keeps additional production requirements for pvc panels and consumables', () => {
+    const requirements = buildStockRequirementsFromProduction({
+      materialSummary: emptySummary(),
+      additionalRequirements: [
+        {
+          id: 'pvc-panel:m2',
+          sourceMaterialRowId: 'panel-1',
+          source: 'PVC_PANEL_BOM',
+          itemType: 'PVC_PANEL',
+          referenceId: 'pvc-panel',
+          name: 'PVC dolgu panel',
+          requiredQuantity: 1.4,
+          unit: 'M2',
+          trackingPolicy: 'TRACKED',
+        },
+        {
+          id: 'consumable:screw:piece',
+          sourceMaterialRowId: 'design-1',
+          source: 'CONSUMABLE_BOM',
+          itemType: 'CONSUMABLE',
+          referenceId: 'screw',
+          name: 'Vida',
+          requiredQuantity: 12,
+          unit: 'PIECE',
+          trackingPolicy: 'TRACKED',
+        },
+      ],
+    });
+
+    expect(requirements.map((requirement) => requirement.itemType)).toEqual(['PVC_PANEL', 'CONSUMABLE']);
+  });
+
   it('matches profile inventory by reference, color, variant and stock length', () => {
     const requirement = buildStockRequirementsFromProduction({
       materialSummary: emptySummary(),

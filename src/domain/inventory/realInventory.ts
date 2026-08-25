@@ -1,7 +1,15 @@
 import { StockOptimizationResult } from './profileCutOptimization';
 import { ProductionMaterialSummary } from '../production-calculation/productionMaterialSummary';
 
-export type InventoryItemType = 'PVC_PROFILE' | 'REINFORCEMENT' | 'ACCESSORY' | 'GLASS' | 'OTHER';
+export type InventoryItemType =
+  | 'PVC_PROFILE'
+  | 'REINFORCEMENT'
+  | 'ACCESSORY'
+  | 'GLASS'
+  | 'PVC_PANEL'
+  | 'INSECT_SCREEN'
+  | 'CONSUMABLE'
+  | 'OTHER';
 
 export type InventoryUnit = 'BAR' | 'PIECE' | 'METER' | 'M2' | 'SHEET' | 'SET' | 'KG' | 'BOX';
 
@@ -50,7 +58,14 @@ export type StockMovement = {
   createdBy?: string | null | undefined;
 };
 
-export type StockRequirementSource = 'PROFILE_STOCK_PLAN' | 'REINFORCEMENT_STOCK_PLAN' | 'ACCESSORY_BOM' | 'GLASS_BOM';
+export type StockRequirementSource =
+  | 'PROFILE_STOCK_PLAN'
+  | 'REINFORCEMENT_STOCK_PLAN'
+  | 'ACCESSORY_BOM'
+  | 'GLASS_BOM'
+  | 'PVC_PANEL_BOM'
+  | 'INSECT_SCREEN_BOM'
+  | 'CONSUMABLE_BOM';
 
 export type StockRequirement = {
   id: string;
@@ -138,11 +153,13 @@ export function buildStockRequirementsFromProduction({
   profileStockPlans = [],
   reinforcementStockPlans = [],
   glassPolicy,
+  additionalRequirements = [],
 }: {
   materialSummary: ProductionMaterialSummary;
   profileStockPlans?: StockOptimizationResult[] | undefined;
   reinforcementStockPlans?: StockOptimizationResult[] | undefined;
   glassPolicy?: InventoryTrackingPolicy | undefined;
+  additionalRequirements?: StockRequirement[] | undefined;
 }): StockRequirement[] {
   return [
     ...stockRequirementsFromPlans(profileStockPlans, 'PVC_PROFILE', 'PROFILE_STOCK_PLAN'),
@@ -170,6 +187,7 @@ export function buildStockRequirementsFromProduction({
       unit: 'PIECE',
       trackingPolicy: glassPolicy,
     })),
+    ...additionalRequirements,
   ];
 }
 

@@ -27,7 +27,7 @@ import { getFirebaseServices } from './firebaseConfig';
 const inventoryItemSchema: z.ZodType<InventoryItem> = z.object({
   id: z.string().min(1),
   companyId: z.string().min(1),
-  itemType: z.enum(['PVC_PROFILE', 'REINFORCEMENT', 'ACCESSORY', 'GLASS', 'OTHER']),
+  itemType: z.enum(['PVC_PROFILE', 'REINFORCEMENT', 'ACCESSORY', 'GLASS', 'PVC_PANEL', 'INSECT_SCREEN', 'CONSUMABLE', 'OTHER']),
   referenceId: z.string().min(1),
   stockCode: z.string().optional(),
   name: z.string().min(1),

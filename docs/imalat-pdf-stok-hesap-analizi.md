@@ -135,14 +135,14 @@ Formuller:
 - `PER_METER`: `hedef uzunlugu / 1000 * kural miktari` uygulanir. Hedef uzunluk once `lengthMm`, yoksa `heightMm`, yoksa `widthMm` alinir.
 - `CUSTOM`: su anda bloklayici kabul edilir.
 
-Aksesuarlar ayni `accessoryId + unit` ile gruplanir ve miktarlar toplanir.
+Aksesuarlar ayni `accessoryId + unit` ile gruplanir ve miktarlar toplanir. Kuraldaki aksesuar artik gercek envanter karti ile eslesmek zorundadir. Eslesme `InventoryItem.itemType = ACCESSORY` ve `InventoryItem.referenceId = accessoryId` uzerinden yapilir. Stok kodu ve malzeme adi gercek envanter kartindan alinir.
 
 Bloklayan durumlar:
 
 - Aksesuar kuralinin olmamasi.
 - Ayni hedefe ayni ozellikte birden fazla kural eslesmesi.
 - Kuralda aksesuar id/kategori/birim eksigi.
-- Kuraldaki aksesuar stok/katalog kaydinin bulunamamasi.
+- Kuraldaki aksesuar gercek stok/katalog kaydinin bulunamamasi.
 - Adet kuralinin eksik veya gecersiz olmasi.
 - Kuralin dogrulanmamis olmasi.
 
@@ -179,7 +179,10 @@ Stoga donusen kalemler:
 - PVC profil: profil cubuk optimizasyonundan `BAR` biriminde gerekli cubuk sayisi.
 - Destek saci: destek saci cubuk optimizasyonundan `REINFORCEMENT / BAR` biriminde gerekli cubuk sayisi.
 - Aksesuar: aksesuar BOM satirindan adet/metre/set.
-- Cam: cam BOM satirindan `PIECE` adet.
+- Cam: cam BOM satirindan `PIECE` adet. Varsayilan politika siparise gore tedariktir.
+- PVC dolgu panel: PVC panel secili panellerden `PVC_PANEL / M2` ihtiyaci.
+- Sineklik: sineklik secili panellerden `INSECT_SCREEN / PIECE` ihtiyaci.
+- Sarf: profil sisteminde `screwCountPerWindow` tanimliysa `CONSUMABLE / PIECE` vida ihtiyaci.
 
 Malzeme ozetindeki profil, cam, destek saci ve aksesuar miktarlari tasarim adediyle carpilir. Bu nedenle 3 adetlik pozda stok kontrolu 1 adetlik degil 3 adetlik toplam ihtiyaca gore yapilir.
 
@@ -250,15 +253,19 @@ Bu akista kasa/kanat/cita/sac bazinda gercek parca kesimlerine gore stok dusulme
 2. Duzeltildi: Destek saci BOM'u artik destek saci cubuk planina ve gercek stok ihtiyacina baglaniyor.
 3. Duzeltildi: Profil cubuk optimizasyonu artik malzeme ozetindeki profil satirlarindan ve eslesen profil sisteminden besleniyor.
 4. Duzeltildi: Gercek stok ihtiyacinda tasarim adedi malzeme miktarlarina uygulaniyor.
-5. Kalan kontrol: Aksesuar katalog/stok kaydi gecici turetiliyor. Aksesuar kurallarindan sanal aksesuar listesi olusturuluyor; gercek stok kartlariyla daha net bag kurulmasi gerekir.
-6. Kalan kontrol: PDF icinde eski yaklasik panel/cam satirlari ile kesin uretim BOM'u birlikte gorunuyor. Son kullanici icin "kesin hesap" ve "tahmini bilgi" ayrimi daha belirginlestirilmeli.
-7. Kalan kontrol: Toplu is stok ihtiyacinda ayni malzeme farkli pozlardan gelirse satir birlestirme ve idempotency anahtari dikkatle test edilmeli.
-8. Kalan kontrol: Camsiz/PVC dolgu urunlerde cam satiri dogru kapaniyor; ancak PVC dolgu panelin gercek stok kartina donusmesi ayri kontrol edilmeli.
-9. Kalan kontrol: Sineklik, silikon, vida, takoz gibi yardimci sarflar kural tanimli degilse PDF'de kontrol/eksik notu olarak kalir; otomatik stok dusumu garanti degildir.
-10. Kalan kontrol: Legacy/demo profil sistemi fallback'i son kullanici ortaminda yanlislikla uretime acilmamali; gercek profil sistemi secimi ve dogrulama zorunlu tutulmali.
+5. Duzeltildi: Aksesuar kurallari artik gercek ACCESSORY stok karti ile eslesmeden guvenli kabul edilmiyor.
+6. Duzeltildi: PVC dolgu paneller gercek stok ihtiyacina `PVC_PANEL / M2` olarak ekleniyor.
+7. Duzeltildi: Sineklik secimleri gercek stok ihtiyacina `INSECT_SCREEN / PIECE` olarak ekleniyor.
+8. Duzeltildi: `screwCountPerWindow` tanimliysa vida/sarf ihtiyaci `CONSUMABLE / PIECE` olarak ekleniyor.
+9. Duzeltildi: Cam stok politikasi varsayilan olarak siparise gore tedarik edilecek sekilde isaretleniyor.
+10. Duzeltildi: Toplu is stok satirlari ayni stok karti/ihtiyac icin birlestiriliyor; rezervasyon idempotency anahtari artik toplu satir miktarini temsil ediyor.
+11. Duzeltildi: PDF'de kesin recete bolumu `Kesin Imalat Recetesi`, eski panel olculeri ise referans olcu olarak ayrildi.
+12. Duzeltildi: Aktif firma varken demo profil fallback uretim icin bloklanir; gercek profil sistemi secilmesi gerekir.
+13. Kalan karar: Cubuklardan kalan fire/artan parcanin otomatik yeniden stok karti olarak kaydedilmesi icin firma bazli minimum kullanilabilir parca politikasi gerekir.
+14. Kalan karar: Silikon, takoz, kopuk, dubel gibi sarflar icin stok dusumu isteniyorsa firma uretim kurallarina daha fazla sarf tipi eklenmelidir.
 
 ## 12. Son Kullaniciya Verilecek Kisa Ozet
 
-Sistem, imalat PDF olustururken kasa, kanat, orta kayit, cam, cam citasi, destek saci ve aksesuar kalemlerini firma uretim kurallarina gore hesaplar. Profil ve destek saci kesimleri cubuk planina cevrilir; stok kontrolu bu planlardan, cam BOM'undan ve aksesuar BOM'undan yapilir. Stok dusumu dogrudan eldeki stoktan yapilmadan once rezervasyon mantigiyla korunur.
+Sistem, imalat PDF olustururken kasa, kanat, orta kayit, cam, cam citasi, destek saci, aksesuar, PVC dolgu, sineklik ve tanimli sarf kalemlerini firma uretim kurallarina gore hesaplar. Profil ve destek saci kesimleri cubuk planina cevrilir; stok kontrolu bu planlardan, cam BOM'undan, aksesuar BOM'undan ve ek stok gereksinimlerinden yapilir. Stok dusumu dogrudan eldeki stoktan yapilmadan once rezervasyon mantigiyla korunur.
 
-Teslim oncesinde ozellikle aksesuarlarin gercek stok kartlariyla eslesmesi, PVC dolgu/sineklik/sarf kalemlerinin otomatik stok kuralina baglanmasi ve demo profil fallback'inin son kullanici ortaminda kontrollu tutulmasi gozden gecirilmelidir.
+Teslim oncesinde ozellikle artan parca/fire politikasinin ve silikon/takoz/kopuk/dubel gibi firma ozel sarf kurallarinin nasil takip edilecegi netlestirilmelidir.

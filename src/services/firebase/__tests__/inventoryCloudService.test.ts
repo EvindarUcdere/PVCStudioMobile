@@ -94,6 +94,23 @@ describe('inventoryCloudService', () => {
     });
   });
 
+  it('saves production-specific inventory item types', async () => {
+    const { saveInventoryItem } = await import('../inventoryCloudService');
+    const saved = await saveInventoryItem(inventoryItem({
+      itemType: 'PVC_PANEL',
+      referenceId: 'pvc-panel',
+      stockCode: 'PVC-PANEL',
+      name: 'PVC dolgu panel',
+      unit: 'M2',
+    }));
+
+    expect(saved).toMatchObject({
+      itemType: 'PVC_PANEL',
+      referenceId: 'pvc-panel',
+      unit: 'M2',
+    });
+  });
+
   it('returns idempotent replay without decreasing stock again', async () => {
     const { applyInventoryMovement, saveInventoryItem } = await import('../inventoryCloudService');
     const saved = await saveInventoryItem(inventoryItem({ onHandQuantity: 2, reservedQuantity: 0 }));
