@@ -7,6 +7,7 @@ import { createId } from '../../domain/designs/utils/id';
 import { CashTransaction } from '../../domain/finance/entities/CashTransaction';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import {
   CashTransactionRepository,
   ListCashTransactionsOptions,
@@ -86,7 +87,7 @@ export class FirestoreCashTransactionRepository implements CashTransactionReposi
     const parsed = cashTransactionSchema.parse(transaction);
 
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'cashTransactions', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.cashTransactions, id),
       {
         data: parsed,
         updatedAt: parsed.updatedAt,
@@ -107,7 +108,7 @@ export class FirestoreCashTransactionRepository implements CashTransactionReposi
     }
 
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'cashTransactions', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.cashTransactions, id),
     );
 
     return snapshot.exists() ? parseCloudCashTransaction(snapshot.data()) : null;
@@ -122,7 +123,7 @@ export class FirestoreCashTransactionRepository implements CashTransactionReposi
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'cashTransactions'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.cashTransactions),
     );
     const offset = options.offset ?? 0;
     const limit = options.limit ?? 200;

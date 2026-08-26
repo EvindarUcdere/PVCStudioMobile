@@ -8,6 +8,7 @@ import {
 import { productionProfilePricingPolicySchema } from '../../domain/designs/pricing/productionProfilePriceSchema';
 import { getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS, SETTINGS_DOCUMENTS } from '../../services/firebase/firestoreSchema';
 import { logger } from '../../services/logger';
 import { getDatabase } from '../client';
 
@@ -132,7 +133,13 @@ async function getCloudPricingSettings(): Promise<PriceEstimateRates | null> {
 
   try {
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'settings', 'pricing-settings'),
+      doc(
+        services.firestore,
+        workspace.rootCollection,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.settings,
+        SETTINGS_DOCUMENTS.pricingSettings,
+      ),
     );
     const data = snapshot.data() as { settings?: unknown } | undefined;
     return data?.settings ? normalizePricingSettings(data.settings) : null;
@@ -152,7 +159,13 @@ async function savePricingSettingsToCloud(settings: PriceEstimateRates): Promise
 
   try {
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'settings', 'pricing-settings'),
+      doc(
+        services.firestore,
+        workspace.rootCollection,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.settings,
+        SETTINGS_DOCUMENTS.pricingSettings,
+      ),
       {
         settings,
         syncedAt: serverTimestamp(),

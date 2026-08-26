@@ -18,10 +18,36 @@ service cloud.firestore {
       return hasLicense(companyId) && licenseData(companyId).isActive == true;
     }
 
+    function activeLicenseRoleUser(companyId) {
+      return isAuthenticated()
+        && hasActiveLicense(companyId)
+        && 'activeRoleSeats' in licenseData(companyId)
+        && (
+          (
+            'ADMIN' in licenseData(companyId).activeRoleSeats
+            && licenseData(companyId).activeRoleSeats.ADMIN == request.auth.uid
+          )
+          || (
+            'WORKSHOP' in licenseData(companyId).activeRoleSeats
+            && licenseData(companyId).activeRoleSeats.WORKSHOP == request.auth.uid
+          )
+          || (
+            'DESIGNER' in licenseData(companyId).activeRoleSeats
+            && licenseData(companyId).activeRoleSeats.DESIGNER == request.auth.uid
+          )
+        );
+    }
+
     function activeLicenseUser(companyId) {
       return isAuthenticated()
         && hasActiveLicense(companyId)
-        && licenseData(companyId).activeUserIds[request.auth.uid] == true;
+        && (
+          (
+            'activeUserIds' in licenseData(companyId)
+            && licenseData(companyId).activeUserIds[request.auth.uid] == true
+          )
+          || activeLicenseRoleUser(companyId)
+        );
     }
 
     function hasCompany(companyId) {
@@ -266,10 +292,11 @@ service cloud.firestore {
         && licenseUpdateOnlyOwnSeat();
     }
 
-    match /users/{uid} {
-      allow get, create, update: if isAuthenticated()
-        && request.auth.uid == uid
-        && request.resource.data.uid == uid;
+    match /users/{userDocumentId} {
+      allow get: if isAuthenticated()
+        && resource.data.uid == request.auth.uid;
+      allow create, update: if isAuthenticated()
+        && request.resource.data.uid == request.auth.uid;
       allow list, delete: if false;
     }
 

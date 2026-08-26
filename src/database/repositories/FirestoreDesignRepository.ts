@@ -14,6 +14,7 @@ import { cloneDesignProject } from '../../domain/designs/utils/cloneDesignProjec
 import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import { DesignRepository, ListDesignsOptions } from './DesignRepository';
 
 type CloudDesignDocument = {
@@ -87,7 +88,7 @@ export class FirestoreDesignRepository implements DesignRepository {
       }
 
       const snapshot = await getDoc(
-        doc(services.firestore, workspace.rootCollection, workspace.rootId, 'designs', id),
+        doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.designs, id),
       );
 
       return snapshot.exists() ? parseCloudDesign(snapshot.data()) : null;
@@ -105,7 +106,7 @@ export class FirestoreDesignRepository implements DesignRepository {
       }
 
       const snapshots = await getDocs(
-        collection(services.firestore, workspace.rootCollection, workspace.rootId, 'designs'),
+        collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.designs),
       );
       const search = options.search?.trim().toLocaleLowerCase('tr-TR') ?? '';
       const offset = options.offset ?? 0;
@@ -200,7 +201,7 @@ async function saveCloudDesign(project: DesignProject): Promise<void> {
   }
 
   await setDoc(
-    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'designs', project.id),
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.designs, project.id),
     {
       data: project,
       updatedAt: project.updatedAt,

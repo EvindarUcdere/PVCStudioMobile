@@ -9,6 +9,7 @@ import { ProductionProfileSystem } from '../../domain/production-calculation/typ
 import { logger } from '../logger';
 import { getFirebaseServices } from './firebaseConfig';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
+import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 import { listCompanyProductionRules } from './companyProductionRuleCloudService';
 
 type CloudProductionProfileSystemDocument = {
@@ -27,7 +28,14 @@ export async function listProductionProfileSystemsFromCloud(
   }
 
   try {
-    const snapshots = await getDocs(collection(services.firestore, 'companies', workspace.rootId, 'productionProfileSystems'));
+    const snapshots = await getDocs(
+      collection(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.productionProfileSystems,
+      ),
+    );
     const rules = await listCompanyProductionRules(workspace.rootId);
     return snapshots.docs
       .map((snapshot) => parseCloudProfile(snapshot.data(), snapshot.id))
@@ -66,7 +74,13 @@ export async function getProductionProfileSystemFromCloud(
 
   try {
     const snapshot = await getDoc(
-      doc(services.firestore, 'companies', workspace.rootId, 'productionProfileSystems', profileSystemId),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.productionProfileSystems,
+        profileSystemId,
+      ),
     );
     return snapshot.exists() ? parseCloudProfile(snapshot.data(), snapshot.id) : null;
   } catch (error) {
@@ -91,7 +105,13 @@ export async function saveProductionProfileSystemToCloud(
   try {
     await ensureCompanyWorkspace();
     await setDoc(
-      doc(services.firestore, 'companies', workspace.rootId, 'productionProfileSystems', parsed.id),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.productionProfileSystems,
+        parsed.id,
+      ),
       {
         data: firestoreSafeProfile,
         companyId: parsed.companyId,

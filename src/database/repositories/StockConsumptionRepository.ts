@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { RepositoryError } from '../../domain/designs/errors';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 
 export type StockConsumptionLine = {
   stockItemId: string;
@@ -44,7 +45,7 @@ export async function hasStockConsumptionForDesign(designId: string): Promise<bo
   }
 
   const snapshot = await getDoc(
-    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockConsumptions', designId),
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockConsumptions, designId),
   );
 
   return snapshot.exists();
@@ -74,7 +75,7 @@ export async function saveStockConsumptionForDesign(
   });
 
   await setDoc(
-    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockConsumptions', designId),
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockConsumptions, designId),
     {
       ...record,
       syncedAt: serverTimestamp(),
@@ -92,7 +93,7 @@ export async function listStockConsumptions(): Promise<StockConsumptionRecord[]>
   }
 
   const snapshots = await getDocs(
-    collection(services.firestore, workspace.rootCollection, workspace.rootId, 'stockConsumptions'),
+    collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockConsumptions),
   );
 
   return snapshots.docs

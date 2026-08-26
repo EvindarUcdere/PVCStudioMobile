@@ -28,6 +28,12 @@ import { Quote } from '../../domain/quotes/entities/Quote';
 import { logger } from '../logger';
 import { getFirebaseServices } from './firebaseConfig';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
+import {
+  COMPANY_COLLECTIONS,
+  FIRESTORE_ROOT_COLLECTIONS,
+  SETTINGS_DOCUMENTS,
+  SYNC_DOCUMENTS,
+} from './firestoreSchema';
 
 export type FullSyncResult = {
   userId: string;
@@ -134,7 +140,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   const workspaceDoc = doc(services.firestore, workspace.rootCollection, workspace.rootId);
 
   customers.forEach((customer) => {
-    batch.set(doc(workspaceDoc, 'customers', customer.id), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.customers, customer.id), {
       data: customer,
       updatedAt: customer.updatedAt,
       syncedAt: serverTimestamp(),
@@ -142,7 +148,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   });
 
   designs.forEach((design) => {
-    batch.set(doc(workspaceDoc, 'designs', design.id), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.designs, design.id), {
       data: design,
       updatedAt: design.updatedAt,
       syncedAt: serverTimestamp(),
@@ -150,7 +156,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   });
 
   jobs.forEach((job) => {
-    batch.set(doc(workspaceDoc, 'jobProjects', job.id), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.jobProjects, job.id), {
       data: job,
       updatedAt: job.updatedAt,
       syncedAt: serverTimestamp(),
@@ -158,7 +164,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   });
 
   quotes.forEach((quote) => {
-    batch.set(doc(workspaceDoc, 'quotes', quote.id), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.quotes, quote.id), {
       data: quote,
       updatedAt: quote.updatedAt,
       syncedAt: serverTimestamp(),
@@ -166,7 +172,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   });
 
   cashTransactions.forEach((transaction) => {
-    batch.set(doc(workspaceDoc, 'cashTransactions', transaction.id), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.cashTransactions, transaction.id), {
       data: transaction,
       updatedAt: transaction.updatedAt,
       syncedAt: serverTimestamp(),
@@ -174,7 +180,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   });
 
   stockItems.forEach((item) => {
-    batch.set(doc(workspaceDoc, 'stockItems', item.id), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.stockItems, item.id), {
       data: item,
       updatedAt: item.updatedAt,
       syncedAt: serverTimestamp(),
@@ -182,7 +188,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   });
 
   stockConsumptions.forEach((consumption) => {
-    batch.set(doc(workspaceDoc, 'stockConsumptions', consumption.designId), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.stockConsumptions, consumption.designId), {
       designId: consumption.designId,
       consumedAt: consumption.consumedAt,
       lines: consumption.lines,
@@ -191,7 +197,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
   });
 
   activityLogs.forEach((activityLog) => {
-    batch.set(doc(workspaceDoc, 'activityLogs', activityLog.id), {
+    batch.set(doc(workspaceDoc, COMPANY_COLLECTIONS.activityLogs, activityLog.id), {
       data: activityLog,
       updatedAt: activityLog.createdAt,
       syncedAt: serverTimestamp(),
@@ -221,7 +227,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
     { merge: true },
   );
   batch.set(
-    doc(workspaceDoc, 'settings', 'pricing-settings'),
+    doc(workspaceDoc, COMPANY_COLLECTIONS.settings, SETTINGS_DOCUMENTS.pricingSettings),
     {
       settings: pricingSettings,
       syncedAt: serverTimestamp(),
@@ -229,7 +235,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
     { merge: true },
   );
   batch.set(
-    doc(workspaceDoc, 'settings', 'company-profile'),
+    doc(workspaceDoc, COMPANY_COLLECTIONS.settings, SETTINGS_DOCUMENTS.companyProfile),
     {
       profile: companyProfile,
       syncedAt: serverTimestamp(),
@@ -237,7 +243,7 @@ export async function backupAllLocalDataToCloud(): Promise<FullSyncResult | null
     { merge: true },
   );
   batch.set(
-    doc(workspaceDoc, 'sync', 'summary'),
+    doc(workspaceDoc, COMPANY_COLLECTIONS.sync, SYNC_DOCUMENTS.summary),
     {
       customerCount: customers.length,
       designCount: designs.length,
@@ -285,7 +291,7 @@ export async function backupJobToCloud(job: JobProject): Promise<boolean> {
   }
 
   try {
-    await setSingleDocument(services.firestore, workspace.rootId, 'jobProjects', job.id, {
+    await setSingleDocument(services.firestore, workspace.rootId, COMPANY_COLLECTIONS.jobProjects, job.id, {
       data: job,
       updatedAt: job.updatedAt,
       syncedAt: serverTimestamp(),
@@ -307,7 +313,7 @@ export async function hasCloudStockConsumptionForDesign(designId: string): Promi
 
   try {
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockConsumptions', designId),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockConsumptions, designId),
     );
     return snapshot.exists();
   } catch (error) {
@@ -329,7 +335,7 @@ export async function backupStockConsumptionToCloud(
   }
 
   try {
-    await setSingleDocument(services.firestore, workspace.rootId, 'stockConsumptions', designId, {
+    await setSingleDocument(services.firestore, workspace.rootId, COMPANY_COLLECTIONS.stockConsumptions, designId, {
       designId,
       consumedAt,
       lines,
@@ -351,7 +357,7 @@ export async function backupStockItemToCloud(item: StockItem): Promise<boolean> 
   }
 
   try {
-    await setSingleDocument(services.firestore, workspace.rootId, 'stockItems', item.id, {
+    await setSingleDocument(services.firestore, workspace.rootId, COMPANY_COLLECTIONS.stockItems, item.id, {
       data: item,
       updatedAt: item.updatedAt,
       syncedAt: serverTimestamp(),
@@ -372,7 +378,7 @@ export async function backupCashTransactionToCloud(transaction: CashTransaction)
   }
 
   try {
-    await setSingleDocument(services.firestore, workspace.rootId, 'cashTransactions', transaction.id, {
+    await setSingleDocument(services.firestore, workspace.rootId, COMPANY_COLLECTIONS.cashTransactions, transaction.id, {
       data: transaction,
       updatedAt: transaction.updatedAt,
       syncedAt: serverTimestamp(),
@@ -393,7 +399,7 @@ export async function backupCustomerToCloud(customer: Customer): Promise<boolean
   }
 
   try {
-    await setSingleDocument(services.firestore, workspace.rootId, 'customers', customer.id, {
+    await setSingleDocument(services.firestore, workspace.rootId, COMPANY_COLLECTIONS.customers, customer.id, {
       data: customer,
       updatedAt: customer.updatedAt,
       syncedAt: serverTimestamp(),
@@ -414,7 +420,7 @@ export async function backupDesignToCloud(design: DesignProject): Promise<boolea
   }
 
   try {
-    await setSingleDocument(services.firestore, workspace.rootId, 'designs', design.id, {
+    await setSingleDocument(services.firestore, workspace.rootId, COMPANY_COLLECTIONS.designs, design.id, {
       data: design,
       updatedAt: design.updatedAt,
       syncedAt: serverTimestamp(),
@@ -435,7 +441,7 @@ export async function backupQuoteToCloud(quote: Quote): Promise<boolean> {
   }
 
   try {
-    await setSingleDocument(services.firestore, workspace.rootId, 'quotes', quote.id, {
+    await setSingleDocument(services.firestore, workspace.rootId, COMPANY_COLLECTIONS.quotes, quote.id, {
       data: quote,
       updatedAt: quote.updatedAt,
       syncedAt: serverTimestamp(),
@@ -468,15 +474,21 @@ export async function restoreAllCloudDataToLocal(): Promise<FullSyncResult | nul
     const localCustomers = await customerRepository.list({ includeDeleted: true, limit: 1000 });
     const localDesigns = await designRepository.list({ includeDeleted: true, limit: 1000 });
     const localJobs = await jobRepository.list({ includeDeleted: true, limit: 1000 });
-    const customerSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'customers'), 'customers');
-    const designSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'designs'), 'designs');
-    const jobSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'jobProjects'), 'jobProjects');
-    const quoteSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'quotes'), 'quotes');
-    const cashTransactionSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'cashTransactions'), 'cashTransactions');
-    const stockItemSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'stockItems'), 'stockItems');
-    const stockConsumptionSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'stockConsumptions'), 'stockConsumptions');
-    const activityLogSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'activityLogs'), 'activityLogs');
-    const pricingSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'settings'), 'settings');
+    const customerSnapshots = await getDocsOrEmpty(collection(workspaceDoc, COMPANY_COLLECTIONS.customers), COMPANY_COLLECTIONS.customers);
+    const designSnapshots = await getDocsOrEmpty(collection(workspaceDoc, COMPANY_COLLECTIONS.designs), COMPANY_COLLECTIONS.designs);
+    const jobSnapshots = await getDocsOrEmpty(collection(workspaceDoc, COMPANY_COLLECTIONS.jobProjects), COMPANY_COLLECTIONS.jobProjects);
+    const quoteSnapshots = await getDocsOrEmpty(collection(workspaceDoc, COMPANY_COLLECTIONS.quotes), COMPANY_COLLECTIONS.quotes);
+    const cashTransactionSnapshots = await getDocsOrEmpty(
+      collection(workspaceDoc, COMPANY_COLLECTIONS.cashTransactions),
+      COMPANY_COLLECTIONS.cashTransactions,
+    );
+    const stockItemSnapshots = await getDocsOrEmpty(collection(workspaceDoc, COMPANY_COLLECTIONS.stockItems), COMPANY_COLLECTIONS.stockItems);
+    const stockConsumptionSnapshots = await getDocsOrEmpty(
+      collection(workspaceDoc, COMPANY_COLLECTIONS.stockConsumptions),
+      COMPANY_COLLECTIONS.stockConsumptions,
+    );
+    const activityLogSnapshots = await getDocsOrEmpty(collection(workspaceDoc, COMPANY_COLLECTIONS.activityLogs), COMPANY_COLLECTIONS.activityLogs);
+    const pricingSnapshots = await getDocsOrEmpty(collection(workspaceDoc, COMPANY_COLLECTIONS.settings), COMPANY_COLLECTIONS.settings);
     let restoredCustomers = 0;
     let restoredDesigns = 0;
     let restoredJobs = 0;
@@ -651,7 +663,7 @@ export async function restoreAllCloudDataToLocal(): Promise<FullSyncResult | nul
       }
     }
 
-    const pricingDocument = pricingSnapshots.docs.find((snapshot) => snapshot.id === 'pricing-settings');
+    const pricingDocument = pricingSnapshots.docs.find((snapshot) => snapshot.id === SETTINGS_DOCUMENTS.pricingSettings);
     if (pricingDocument) {
       const data = pricingDocument.data() as CloudPricingDocument;
       if (data.settings) {
@@ -660,7 +672,7 @@ export async function restoreAllCloudDataToLocal(): Promise<FullSyncResult | nul
       }
     }
 
-    const companyProfileDocument = pricingSnapshots.docs.find((snapshot) => snapshot.id === 'company-profile');
+    const companyProfileDocument = pricingSnapshots.docs.find((snapshot) => snapshot.id === SETTINGS_DOCUMENTS.companyProfile);
     if (companyProfileDocument) {
       const data = companyProfileDocument.data() as CloudCompanyProfileDocument;
       if (data.profile) {
@@ -742,13 +754,13 @@ async function setSingleDocument(
   firestore: Firestore,
   companyId: string,
   collectionName:
-    | 'cashTransactions'
-    | 'customers'
-    | 'designs'
-    | 'jobProjects'
-    | 'quotes'
-    | 'stockItems'
-    | 'stockConsumptions',
+    | typeof COMPANY_COLLECTIONS.cashTransactions
+    | typeof COMPANY_COLLECTIONS.customers
+    | typeof COMPANY_COLLECTIONS.designs
+    | typeof COMPANY_COLLECTIONS.jobProjects
+    | typeof COMPANY_COLLECTIONS.quotes
+    | typeof COMPANY_COLLECTIONS.stockItems
+    | typeof COMPANY_COLLECTIONS.stockConsumptions,
   documentId: string,
   data: unknown,
 ): Promise<void> {
@@ -758,7 +770,7 @@ async function setSingleDocument(
   }
 
   const batch = writeBatch(firestore);
-  const workspaceDoc = doc(firestore, 'companies', companyId);
+  const workspaceDoc = doc(firestore, FIRESTORE_ROOT_COLLECTIONS.companies, companyId);
   batch.set(doc(workspaceDoc, collectionName, documentId), data);
   batch.set(
     workspaceDoc,

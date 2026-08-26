@@ -42,8 +42,11 @@ import {
 } from '../../domain/profile-catalog/validation';
 import { logger } from '../logger';
 import { getFirebaseServices } from './firebaseConfig';
-
-const catalogRoot = 'profileCatalog';
+import {
+  FIRESTORE_ROOT_COLLECTIONS,
+  PROFILE_CATALOG_COLLECTIONS,
+  PROFILE_CATALOG_SCOPES,
+} from './firestoreSchema';
 
 export class ProfileCatalogPermissionError extends Error {
   constructor() {
@@ -214,11 +217,11 @@ export async function listProfileCatalogItems(): Promise<ProfileCatalogListItem[
 
   try {
     const [brandSnapshots, systemSnapshots, profileSnapshots, dimensionSnapshots, sourceSnapshots] = await Promise.all([
-      getDocs(collection(services.firestore, catalogRoot, 'global', 'brands')),
-      getDocs(collection(services.firestore, catalogRoot, 'global', 'systems')),
-      getDocs(collection(services.firestore, catalogRoot, 'global', 'profiles')),
-      getDocs(collection(services.firestore, catalogRoot, 'global', 'profileDimensions')),
-      getDocs(collection(services.firestore, catalogRoot, 'global', 'profileSources')),
+      getDocs(collection(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.brands)),
+      getDocs(collection(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.systems)),
+      getDocs(collection(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.profiles)),
+      getDocs(collection(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.profileDimensions)),
+      getDocs(collection(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.profileSources)),
     ]);
 
     const brands = parseDocs(brandSnapshots.docs.map((snapshot) => snapshot.data()), brandSchema);
@@ -274,7 +277,13 @@ export async function createProfileCompatibility(
 
     const compatibility = profileCompatibilitySchema.parse(buildProfileCompatibility(input, now));
     await setDoc(
-      doc(services.firestore, catalogRoot, 'global', 'profileCompatibilities', compatibility.id),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+        PROFILE_CATALOG_SCOPES.global,
+        PROFILE_CATALOG_COLLECTIONS.profileCompatibilities,
+        compatibility.id,
+      ),
       withServerSync(compatibility),
       { merge: false },
     );
@@ -302,7 +311,13 @@ export async function updateProfileCompatibility(
 
   try {
     await setDoc(
-      doc(services.firestore, catalogRoot, 'global', 'profileCompatibilities', parsed.id),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+        PROFILE_CATALOG_SCOPES.global,
+        PROFILE_CATALOG_COLLECTIONS.profileCompatibilities,
+        parsed.id,
+      ),
       withServerSync(parsed),
       { merge: true },
     );
@@ -334,7 +349,15 @@ export async function getProfileCompatibilityById(id: string): Promise<ProfileCo
   }
 
   try {
-    const snapshot = await getDoc(doc(services.firestore, catalogRoot, 'global', 'profileCompatibilities', id));
+    const snapshot = await getDoc(
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+        PROFILE_CATALOG_SCOPES.global,
+        PROFILE_CATALOG_COLLECTIONS.profileCompatibilities,
+        id,
+      ),
+    );
     if (!snapshot.exists()) {
       return null;
     }
@@ -364,7 +387,12 @@ export async function listProfileCompatibilitiesBySystem(systemId: string): Prom
   try {
     const snapshots = await getDocs(
       query(
-        collection(services.firestore, catalogRoot, 'global', 'profileCompatibilities'),
+        collection(
+          services.firestore,
+          FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+          PROFILE_CATALOG_SCOPES.global,
+          PROFILE_CATALOG_COLLECTIONS.profileCompatibilities,
+        ),
         where('systemId', '==', systemId),
       ),
     );
@@ -445,7 +473,12 @@ export async function createDemoProfileCatalogData(): Promise<boolean> {
   try {
     const existing = await getDocs(
       query(
-        collection(services.firestore, catalogRoot, 'global', 'profiles'),
+        collection(
+          services.firestore,
+          FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+          PROFILE_CATALOG_SCOPES.global,
+          PROFILE_CATALOG_COLLECTIONS.profiles,
+        ),
         where('systemId', '==', system.id),
       ),
     );
@@ -454,15 +487,33 @@ export async function createDemoProfileCatalogData(): Promise<boolean> {
     }
 
     const batch = writeBatch(services.firestore);
-    batch.set(doc(services.firestore, catalogRoot, 'global', 'brands', brand.id), withServerSync(brand));
-    batch.set(doc(services.firestore, catalogRoot, 'global', 'systems', system.id), withServerSync(system));
-    batch.set(doc(services.firestore, catalogRoot, 'global', 'profileSources', source.id), withServerSync(source));
+    batch.set(
+      doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.brands, brand.id),
+      withServerSync(brand),
+    );
+    batch.set(
+      doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.systems, system.id),
+      withServerSync(system),
+    );
+    batch.set(
+      doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.profileSources, source.id),
+      withServerSync(source),
+    );
     profiles.forEach((profile) => {
-      batch.set(doc(services.firestore, catalogRoot, 'global', 'profiles', profile.id), withServerSync(profile));
+      batch.set(
+        doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.profileCatalog, PROFILE_CATALOG_SCOPES.global, PROFILE_CATALOG_COLLECTIONS.profiles, profile.id),
+        withServerSync(profile),
+      );
     });
     dimensions.forEach((dimension) => {
       batch.set(
-        doc(services.firestore, catalogRoot, 'global', 'profileDimensions', dimension.id),
+        doc(
+          services.firestore,
+          FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+          PROFILE_CATALOG_SCOPES.global,
+          PROFILE_CATALOG_COLLECTIONS.profileDimensions,
+          dimension.id,
+        ),
         withServerSync(dimension),
       );
     });
@@ -637,7 +688,15 @@ async function getCatalogProfileById(profileId: string): Promise<ProfileCatalogP
     return null;
   }
 
-  const snapshot = await getDoc(doc(services.firestore, catalogRoot, 'global', 'profiles', profileId));
+  const snapshot = await getDoc(
+    doc(
+      services.firestore,
+      FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+      PROFILE_CATALOG_SCOPES.global,
+      PROFILE_CATALOG_COLLECTIONS.profiles,
+      profileId,
+    ),
+  );
   if (!snapshot.exists()) {
     return null;
   }
@@ -659,7 +718,12 @@ async function listCatalogProfilesBySystem(systemId: string): Promise<ProfileCat
 
   const snapshots = await getDocs(
     query(
-      collection(services.firestore, catalogRoot, 'global', 'profiles'),
+      collection(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.profileCatalog,
+        PROFILE_CATALOG_SCOPES.global,
+        PROFILE_CATALOG_COLLECTIONS.profiles,
+      ),
       where('systemId', '==', systemId),
     ),
   );

@@ -24,6 +24,7 @@ import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
 import { ensureFirebaseUser } from './firebaseAuthService';
 import { getFirebaseServices } from './firebaseConfig';
+import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 import { preparePdfDataForDesign } from '../../features/quotes/services/pdfDataPreparationService';
 
 export type CreateProductionOrderInput = {
@@ -59,7 +60,9 @@ export async function listProductionOrdersForJob(companyId: string, jobId: strin
   }
 
   try {
-    const snapshots = await getDocs(collection(services.firestore, 'companies', companyId, 'productionOrders'));
+    const snapshots = await getDocs(
+      collection(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, companyId, COMPANY_COLLECTIONS.productionOrders),
+    );
     return snapshots.docs
       .map((snapshot) => parseProductionOrder(snapshot.data(), snapshot.id))
       .filter((order): order is ProductionOrder => order !== null)
@@ -79,7 +82,9 @@ export async function getProductionOrder(companyId: string, id: string): Promise
   }
 
   try {
-    const snapshot = await getDoc(doc(services.firestore, 'companies', companyId, 'productionOrders', id));
+    const snapshot = await getDoc(
+      doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, companyId, COMPANY_COLLECTIONS.productionOrders, id),
+    );
     return snapshot.exists() ? parseProductionOrder(snapshot.data(), snapshot.id) : null;
   } catch (error) {
     logger.error('Production order get failed', error);
@@ -157,8 +162,20 @@ export async function createProductionOrderFromJob(
   const versionSetFingerprint = createJobDesignVersionSetFingerprint(sortedDesigns);
   const idempotencyId = createProductionOrderId(input.job.id, versionSetFingerprint);
   const counterId = createProductionCounterId(input.job.id);
-  const orderRef = doc(services.firestore, 'companies', input.companyId, 'productionOrders', idempotencyId);
-  const counterRef = doc(services.firestore, 'companies', input.companyId, 'productionOrderCounters', counterId);
+  const orderRef = doc(
+    services.firestore,
+    FIRESTORE_ROOT_COLLECTIONS.companies,
+    input.companyId,
+    COMPANY_COLLECTIONS.productionOrders,
+    idempotencyId,
+  );
+  const counterRef = doc(
+    services.firestore,
+    FIRESTORE_ROOT_COLLECTIONS.companies,
+    input.companyId,
+    COMPANY_COLLECTIONS.productionOrderCounters,
+    counterId,
+  );
 
   try {
     const saved = await runTransaction(services.firestore, async (transaction) => {
@@ -240,7 +257,7 @@ export async function updateProductionOrderStatus(
     updatedAt: createIsoTimestamp(),
   });
   await setDoc(
-    doc(services.firestore, 'companies', companyId, 'productionOrders', id),
+    doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, companyId, COMPANY_COLLECTIONS.productionOrders, id),
     {
       data: updated,
       status: updated.status,

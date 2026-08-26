@@ -4,8 +4,7 @@ import { CompanyProfile } from '../../domain/company/entities/CompanyProfile';
 import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
 import { getFirebaseServices } from './firebaseConfig';
-
-const companyProfileDocumentId = 'company-profile';
+import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS, SETTINGS_DOCUMENTS } from './firestoreSchema';
 
 export async function backupCompanyProfileToCloud(profile: CompanyProfile): Promise<boolean> {
   const services = getFirebaseServices();
@@ -18,7 +17,13 @@ export async function backupCompanyProfileToCloud(profile: CompanyProfile): Prom
   try {
     await ensureCompanyWorkspace();
     await setDoc(
-      doc(services.firestore, 'companies', workspace.rootId, 'settings', companyProfileDocumentId),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.settings,
+        SETTINGS_DOCUMENTS.companyProfile,
+      ),
       {
         profile,
         updatedAt: serverTimestamp(),
@@ -26,7 +31,7 @@ export async function backupCompanyProfileToCloud(profile: CompanyProfile): Prom
       { merge: true },
     );
     await setDoc(
-      doc(services.firestore, 'companies', workspace.rootId),
+      doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, workspace.rootId),
       {
         companyId: workspace.rootId,
         companyProfile: profile,
@@ -52,7 +57,13 @@ export async function restoreCompanyProfileFromCloud(): Promise<CompanyProfile |
   try {
     await ensureCompanyWorkspace();
     const snapshot = await getDoc(
-      doc(services.firestore, 'companies', workspace.rootId, 'settings', companyProfileDocumentId),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.settings,
+        SETTINGS_DOCUMENTS.companyProfile,
+      ),
     );
     const data = snapshot.data();
     return snapshot.exists() && data?.profile ? (data.profile as CompanyProfile) : null;

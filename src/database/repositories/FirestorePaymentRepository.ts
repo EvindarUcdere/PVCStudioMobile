@@ -15,6 +15,7 @@ import { createId } from '../../domain/designs/utils/id';
 import { PaymentInstallment, PaymentPlan } from '../../domain/payments/entities/PaymentPlan';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import { PaymentRepository, SavePaymentPlanInput } from './PaymentRepository';
 
 type CloudPaymentPlanDocument = {
@@ -110,11 +111,11 @@ export class FirestorePaymentRepository implements PaymentRepository {
     const oldInstallments = await this.listInstallmentsByPlan(id);
     oldInstallments.forEach((installment) => {
       batch.delete(
-        doc(services.firestore, workspace.rootCollection, workspace.rootId, 'paymentInstallments', installment.id),
+        doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentInstallments, installment.id),
       );
     });
     batch.set(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'paymentPlans', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentPlans, id),
       {
         data: plan,
         updatedAt: plan.updatedAt,
@@ -124,7 +125,7 @@ export class FirestorePaymentRepository implements PaymentRepository {
     );
     installments.forEach((installment) => {
       batch.set(
-        doc(services.firestore, workspace.rootCollection, workspace.rootId, 'paymentInstallments', installment.id),
+        doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentInstallments, installment.id),
         {
           data: installment,
           updatedAt: now,
@@ -151,7 +152,7 @@ export class FirestorePaymentRepository implements PaymentRepository {
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'paymentPlans'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentPlans),
     );
     const limit = options.limit ?? 100;
 
@@ -215,7 +216,7 @@ export class FirestorePaymentRepository implements PaymentRepository {
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'paymentInstallments'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentInstallments),
     );
 
     return snapshots.docs
@@ -232,7 +233,7 @@ export class FirestorePaymentRepository implements PaymentRepository {
     }
 
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'paymentInstallments', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentInstallments, id),
     );
 
     return snapshot.exists() ? parseCloudPaymentInstallment(snapshot.data()) : null;
@@ -248,7 +249,7 @@ export class FirestorePaymentRepository implements PaymentRepository {
 
     const parsed = paymentInstallmentSchema.parse(installment);
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'paymentInstallments', parsed.id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentInstallments, parsed.id),
       {
         data: parsed,
         updatedAt: createIsoTimestamp(),

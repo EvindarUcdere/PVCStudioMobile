@@ -6,6 +6,7 @@ import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { Quote, QuoteItem, QuoteStatus } from '../../domain/quotes/entities/Quote';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import { QuoteRepository, SaveQuoteInput } from './QuoteRepository';
 
 type CloudQuoteDocument = {
@@ -107,7 +108,7 @@ export class FirestoreQuoteRepository implements QuoteRepository {
 
     const parsed = quoteSchema.parse(quote);
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'quotes', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.quotes, id),
       {
         data: parsed,
         updatedAt: parsed.updatedAt,
@@ -128,7 +129,7 @@ export class FirestoreQuoteRepository implements QuoteRepository {
     }
 
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'quotes', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.quotes, id),
     );
 
     return snapshot.exists() ? parseCloudQuote(snapshot.data()) : null;
@@ -143,7 +144,7 @@ export class FirestoreQuoteRepository implements QuoteRepository {
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'quotes'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.quotes),
     );
     const offset = options.offset ?? 0;
     const limit = options.limit ?? 100;

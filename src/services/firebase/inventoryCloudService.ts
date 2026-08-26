@@ -24,6 +24,7 @@ import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { createId } from '../../domain/designs/utils/id';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
 import { getFirebaseServices } from './firebaseConfig';
+import { COMPANY_COLLECTIONS } from './firestoreSchema';
 
 const inventoryItemSchema: z.ZodType<InventoryItem> = z.object({
   id: z.string().min(1),
@@ -121,7 +122,7 @@ export async function saveInventoryItem(input: SaveInventoryItemInput): Promise<
   });
 
   await setDoc(
-    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'inventoryItems', item.id),
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.inventoryItems, item.id),
     {
       data: item,
       companyId: item.companyId,
@@ -143,7 +144,7 @@ export async function listInventoryItems(companyId: string): Promise<InventoryIt
     return [];
   }
 
-  const snapshots = await getDocs(collection(services.firestore, workspace.rootCollection, workspace.rootId, 'inventoryItems'));
+  const snapshots = await getDocs(collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.inventoryItems));
   return snapshots.docs
     .map((snapshot) => parseInventoryItem(snapshot.data()))
     .filter((item): item is InventoryItem => item !== null)
@@ -157,7 +158,7 @@ export async function listStockMovements(companyId: string, inventoryItemId?: st
     return [];
   }
 
-  const snapshots = await getDocs(collection(services.firestore, workspace.rootCollection, workspace.rootId, 'stockMovements'));
+  const snapshots = await getDocs(collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockMovements));
   return snapshots.docs
     .map((snapshot) => parseStockMovement(snapshot.data()))
     .filter((movement): movement is StockMovement => movement !== null)
@@ -179,7 +180,7 @@ export async function saveInventoryRemnant(input: SaveInventoryRemnantInput): Pr
 
   const remnant = inventoryRemnantSchema.parse(input);
   await setDoc(
-    doc(services.firestore, workspace.rootCollection, workspace.rootId, 'inventoryRemnants', remnant.id),
+    doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.inventoryRemnants, remnant.id),
     {
       data: remnant,
       companyId: remnant.companyId,
@@ -207,8 +208,20 @@ export async function applyInventoryMovement(command: InventoryMovementCommand):
     return null;
   }
 
-  const itemRef = doc(services.firestore, workspace.rootCollection, workspace.rootId, 'inventoryItems', command.inventoryItemId);
-  const movementRef = doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockMovements', command.idempotencyKey);
+  const itemRef = doc(
+    services.firestore,
+    workspace.rootCollection,
+    workspace.rootId,
+    COMPANY_COLLECTIONS.inventoryItems,
+    command.inventoryItemId,
+  );
+  const movementRef = doc(
+    services.firestore,
+    workspace.rootCollection,
+    workspace.rootId,
+    COMPANY_COLLECTIONS.stockMovements,
+    command.idempotencyKey,
+  );
 
   return runTransaction(services.firestore, async (transaction) => {
     const [itemSnapshot, movementSnapshot] = await Promise.all([

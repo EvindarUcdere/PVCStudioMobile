@@ -5,6 +5,7 @@ import { ProductionProfilePrice } from '../../domain/designs/pricing/productionP
 import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
 import { getFirebaseServices } from './firebaseConfig';
+import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 
 export type SaveProductionProfilePriceInput = Omit<ProductionProfilePrice, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string | undefined;
@@ -25,7 +26,14 @@ export async function listProductionProfilePrices(companyId: string): Promise<Pr
   }
 
   try {
-    const snapshots = await getDocs(collection(services.firestore, 'companies', workspace.rootId, 'productionProfilePrices'));
+    const snapshots = await getDocs(
+      collection(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.productionProfilePrices,
+      ),
+    );
     return snapshots.docs
       .map((snapshot) => parseProductionProfilePrice(snapshot.data(), snapshot.id))
       .filter((price): price is ProductionProfilePrice => price !== null)
@@ -48,7 +56,15 @@ export async function getProductionProfilePrice(
   }
 
   try {
-    const snapshot = await getDoc(doc(services.firestore, 'companies', workspace.rootId, 'productionProfilePrices', id));
+    const snapshot = await getDoc(
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.productionProfilePrices,
+        id,
+      ),
+    );
     return snapshot.exists() ? parseProductionProfilePrice(snapshot.data(), snapshot.id) : null;
   } catch (error) {
     logger.error('Production profile price get failed', error);
@@ -91,7 +107,13 @@ export async function saveProductionProfilePrice(
     }
 
     await setDoc(
-      doc(services.firestore, 'companies', workspace.rootId, 'productionProfilePrices', parsed.id),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.productionProfilePrices,
+        parsed.id,
+      ),
       {
         data: removeUndefinedValues(parsed),
         companyId: parsed.companyId,

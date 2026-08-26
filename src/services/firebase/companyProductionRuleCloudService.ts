@@ -12,6 +12,7 @@ import { getCompanyProductionRuleScope } from '../../domain/production-calculati
 import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
 import { getFirebaseServices } from './firebaseConfig';
+import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 
 export type SaveCompanyProductionRuleInput = Omit<CompanyProductionRule, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string | undefined;
@@ -67,7 +68,9 @@ export async function getCompanyProductionRule(
   }
 
   try {
-    const snapshot = await getDoc(doc(services.firestore, 'companies', workspace.rootId, 'productionRules', id));
+    const snapshot = await getDoc(
+      doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, workspace.rootId, COMPANY_COLLECTIONS.productionRules, id),
+    );
     return snapshot.exists() ? parseCompanyProductionRule(snapshot.data(), snapshot.id) : null;
   } catch (error) {
     logger.error('Company production rule get failed', error);
@@ -84,7 +87,9 @@ export async function listCompanyProductionRules(companyId: string): Promise<Com
   }
 
   try {
-    const snapshots = await getDocs(collection(services.firestore, 'companies', workspace.rootId, 'productionRules'));
+    const snapshots = await getDocs(
+      collection(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, workspace.rootId, COMPANY_COLLECTIONS.productionRules),
+    );
     return snapshots.docs
       .map((snapshot) => parseCompanyProductionRule(snapshot.data(), snapshot.id))
       .filter((rule): rule is CompanyProductionRule => rule !== null)
@@ -159,7 +164,13 @@ async function saveCompanyProductionRule(
     );
 
     await setDoc(
-      doc(services.firestore, 'companies', workspace.rootId, 'productionRules', saved.id),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        workspace.rootId,
+        COMPANY_COLLECTIONS.productionRules,
+        saved.id,
+      ),
       {
         data: saved,
         companyId: saved.companyId,

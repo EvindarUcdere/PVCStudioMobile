@@ -15,6 +15,7 @@ import { createId } from '../../domain/designs/utils/id';
 import { StockItem } from '../../domain/inventory/entities/StockItem';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import { ListStockItemsOptions, SaveStockItemInput, StockRepository } from './StockRepository';
 
 type CloudStockItemDocument = {
@@ -88,7 +89,7 @@ export class FirestoreStockRepository implements StockRepository {
     });
 
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockItems', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockItems, id),
       {
         data: stockItem,
         updatedAt: stockItem.updatedAt,
@@ -109,7 +110,7 @@ export class FirestoreStockRepository implements StockRepository {
     }
 
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockItems', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockItems, id),
     );
 
     return snapshot.exists() ? parseCloudStockItem(snapshot.data()) : null;
@@ -124,7 +125,7 @@ export class FirestoreStockRepository implements StockRepository {
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'stockItems'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockItems),
     );
     const offset = options.offset ?? 0;
     const limit = options.limit ?? 200;
@@ -166,7 +167,7 @@ export class FirestoreStockRepository implements StockRepository {
       throw new RepositoryError('Stock item workspace is not authorized.');
     }
 
-    const documentRef = doc(services.firestore, workspace.rootCollection, workspace.rootId, 'stockItems', id);
+    const documentRef = doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.stockItems, id);
     return runTransaction(services.firestore, async (transaction) => {
       const snapshot = await transaction.get(documentRef);
       if (!snapshot.exists()) {

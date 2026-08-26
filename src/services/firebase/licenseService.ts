@@ -5,6 +5,7 @@ import { UserRole } from '../../domain/access/userAccess';
 import { logger } from '../logger';
 import { ensureFirebaseUser } from './firebaseAuthService';
 import { getFirebaseServices } from './firebaseConfig';
+import { FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 
 export type LicenseValidationResult =
   | {
@@ -260,7 +261,7 @@ export async function releaseCurrentLicenseSeat(companyId: string): Promise<bool
   }
 
   try {
-    const licenseRef = doc(services.firestore, 'licenses', companyId);
+    const licenseRef = doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.licenses, companyId);
     await runTransaction(services.firestore, async (transaction) => {
       const snapshot = await transaction.get(licenseRef);
       if (!snapshot.exists()) {
@@ -305,7 +306,7 @@ export async function releaseLicenseRoleSeat(companyId: string, role: UserRole):
   }
 
   try {
-    const licenseRef = doc(services.firestore, 'licenses', companyId);
+    const licenseRef = doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.licenses, companyId);
     await runTransaction(services.firestore, async (transaction) => {
       const snapshot = await transaction.get(licenseRef);
       if (!snapshot.exists()) {
@@ -340,7 +341,7 @@ export async function validateLicenseRolePassword(
   }
 
   try {
-    const licenseRef = doc(services.firestore, 'licenses', companyId);
+    const licenseRef = doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.licenses, companyId);
     return await runTransaction(services.firestore, async (transaction) => {
       const snapshot = await transaction.get(licenseRef);
       if (!snapshot.exists()) {
@@ -389,9 +390,13 @@ export async function validateLicenseRolePassword(
       transaction.set(
         licenseRef,
         {
+          activeUserIds: {
+            [user.uid]: true,
+          },
           activeRoleSeats: {
             [role]: user.uid,
           },
+          lastJoinedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         },
         { merge: true },
@@ -450,7 +455,7 @@ async function getLicenseSnapshot(companyId: string): Promise<{
     return null;
   }
 
-  const licenseRef = doc(services.firestore, 'licenses', companyId);
+  const licenseRef = doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.licenses, companyId);
   const snapshot = await getDoc(licenseRef);
   if (snapshot.exists()) {
     return { ref: licenseRef, data: snapshot.data() as LicenseDocument };

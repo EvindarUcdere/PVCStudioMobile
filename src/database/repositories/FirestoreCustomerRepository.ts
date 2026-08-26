@@ -7,6 +7,7 @@ import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { createId } from '../../domain/designs/utils/id';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import { CustomerRepository, ListCustomersOptions, SaveCustomerInput } from './CustomerRepository';
 
 type CloudCustomerDocument = {
@@ -63,7 +64,7 @@ export class FirestoreCustomerRepository implements CustomerRepository {
     };
 
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'customers', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.customers, id),
       {
         data: customer,
         updatedAt: customer.updatedAt,
@@ -89,7 +90,7 @@ export class FirestoreCustomerRepository implements CustomerRepository {
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'customers'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.customers),
     );
     const search = options.search?.trim().toLocaleLowerCase('tr-TR') ?? '';
     const offset = options.offset ?? 0;
@@ -151,7 +152,7 @@ export class FirestoreCustomerRepository implements CustomerRepository {
     }
 
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'customers', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.customers, id),
     );
 
     return snapshot.exists() ? parseCloudCustomer(snapshot.data()) : null;

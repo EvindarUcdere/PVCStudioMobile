@@ -7,6 +7,7 @@ import { createId } from '../../domain/designs/utils/id';
 import { JobProject } from '../../domain/jobs/entities/JobProject';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import { JobRepository, ListJobProjectsOptions, SaveJobProjectInput } from './JobRepository';
 
 type CloudJobProjectDocument = {
@@ -63,7 +64,7 @@ export class FirestoreJobRepository implements JobRepository {
     };
 
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'jobProjects', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.jobProjects, id),
       {
         data: job,
         updatedAt: job.updatedAt,
@@ -89,7 +90,7 @@ export class FirestoreJobRepository implements JobRepository {
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'jobProjects'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.jobProjects),
     );
     const search = options.search?.trim().toLocaleLowerCase('tr-TR') ?? '';
     const offset = options.offset ?? 0;
@@ -129,7 +130,7 @@ export class FirestoreJobRepository implements JobRepository {
     }
 
     const snapshot = await getDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'jobProjects', id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.jobProjects, id),
     );
 
     return snapshot.exists() ? parseCloudJob(snapshot.data()) : null;

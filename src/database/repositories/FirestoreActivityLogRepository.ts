@@ -7,6 +7,7 @@ import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { createId } from '../../domain/designs/utils/id';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
 import { ActivityLogRepository, SaveActivityLogInput } from './ActivityLogRepository';
 
 type CloudActivityLogDocument = {
@@ -70,7 +71,7 @@ export class FirestoreActivityLogRepository implements ActivityLogRepository {
     });
 
     await setDoc(
-      doc(services.firestore, workspace.rootCollection, workspace.rootId, 'activityLogs', parsed.id),
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.activityLogs, parsed.id),
       {
         data: parsed,
         updatedAt: parsed.createdAt,
@@ -91,7 +92,7 @@ export class FirestoreActivityLogRepository implements ActivityLogRepository {
     }
 
     const snapshots = await getDocs(
-      collection(services.firestore, workspace.rootCollection, workspace.rootId, 'activityLogs'),
+      collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.activityLogs),
     );
     const search = options.search?.trim().toLocaleLowerCase('tr-TR') ?? '';
 

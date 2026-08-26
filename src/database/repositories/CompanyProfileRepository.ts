@@ -7,6 +7,7 @@ import {
 } from '../../domain/company/entities/CompanyProfile';
 import { ensureCompanyWorkspace } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
+import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS, SETTINGS_DOCUMENTS } from '../../services/firebase/firestoreSchema';
 import { logger } from '../../services/logger';
 import { getDatabase } from '../client';
 
@@ -80,7 +81,13 @@ async function saveCompanyProfileToCloud(profile: CompanyProfile): Promise<void>
     }
 
     await setDoc(
-      doc(services.firestore, 'companies', companyId, 'settings', 'company-profile'),
+      doc(
+        services.firestore,
+        FIRESTORE_ROOT_COLLECTIONS.companies,
+        companyId,
+        COMPANY_COLLECTIONS.settings,
+        SETTINGS_DOCUMENTS.companyProfile,
+      ),
       {
         profile,
         syncedAt: serverTimestamp(),
