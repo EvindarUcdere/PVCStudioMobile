@@ -50,6 +50,10 @@ type LicenseDocument = {
   activeRoleSeats?: Partial<Record<UserRole, string>>;
 };
 
+type CompanyRoleDocument = {
+  memberRoles?: Partial<Record<string, UserRole>>;
+};
+
 export type RolePasswordValidationResult =
   | { ok: true }
   | {
@@ -249,6 +253,40 @@ export async function getLicenseSeatSummary(companyId: string): Promise<LicenseS
     logger.error('License seat summary failed', error);
     return null;
   }
+}
+
+export async function getCurrentCloudUserRole(companyId: string): Promise<UserRole | null> {
+  const services = getFirebaseServices();
+  const user = await ensureFirebaseUser();
+
+  if (!services || !user) {
+    return null;
+  }
+
+  try {
+    const companySnapshot = await getDoc(doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, companyId));
+    const companyRole = normalizeUserRoleOrNull(
+      (companySnapshot.data() as CompanyRoleDocument | undefined)?.memberRoles?.[user.uid],
+    );
+    if (companyRole) {
+      return companyRole;
+    }
+
+    const licenseSnapshot = await getLicenseSnapshot(companyId);
+    const roleSeats = licenseSnapshot?.data.activeRoleSeats ?? {};
+    return (
+      (roleSeats.ADMIN === user.uid ? 'ADMIN' : null) ??
+      (roleSeats.DESIGNER === user.uid ? 'DESIGNER' : null) ??
+      (roleSeats.WORKSHOP === user.uid ? 'WORKSHOP' : null)
+    );
+  } catch (error) {
+    logger.error('Current cloud user role lookup failed', error);
+    return null;
+  }
+}
+
+function normalizeUserRoleOrNull(value: unknown): UserRole | null {
+  return value === 'ADMIN' || value === 'WORKSHOP' || value === 'DESIGNER' ? value : null;
 }
 
 export async function releaseCurrentLicenseSeat(companyId: string): Promise<boolean> {

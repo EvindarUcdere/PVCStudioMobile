@@ -3,6 +3,9 @@ import { useCallback, useState } from 'react';
 
 import { getLocalUserRole } from '../../database/repositories/LocalUserSettingsRepository';
 import { getUserAccessProfile, hasPermission, UserPermission, UserRole } from '../../domain/access/userAccess';
+import { getActiveCompanyId } from '../../services/firebase/companyWorkspaceService';
+import { isFirebaseConfigured } from '../../services/firebase/firebaseConfig';
+import { getCurrentCloudUserRole } from '../../services/firebase/licenseService';
 import { logger } from '../../services/logger';
 
 export function useCurrentUserAccess() {
@@ -17,8 +20,10 @@ export function useCurrentUserAccess() {
         setIsLoading(true);
         try {
           const savedRole = await getLocalUserRole();
+          const companyId = isFirebaseConfigured() ? await getActiveCompanyId() : null;
+          const cloudRole = companyId ? await getCurrentCloudUserRole(companyId) : null;
           if (isActive) {
-            setRole(savedRole);
+            setRole(cloudRole ?? (companyId ? 'WORKSHOP' : savedRole));
           }
         } catch (error) {
           logger.error('User role load failed', error);

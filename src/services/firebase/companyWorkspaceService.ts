@@ -76,6 +76,10 @@ export async function ensureCompanyWorkspace(): Promise<string | null> {
       companyPatch.memberRoles = {
         [user.uid]: 'ADMIN',
       };
+    } else if (companySnapshot.data().ownerUserId === user.uid) {
+      companyPatch.memberRoles = {
+        [user.uid]: 'ADMIN',
+      };
     }
 
     await setDoc(companyRef, companyPatch, { merge: true });

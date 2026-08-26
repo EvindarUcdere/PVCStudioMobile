@@ -134,6 +134,12 @@ service cloud.firestore {
       return hasAppRole(companyId, ['ADMIN']);
     }
 
+    function canWriteCompanySettings(companyId, settingId) {
+      return settingId in ['company-profile', 'pricing-settings']
+        ? activeLicenseUser(companyId)
+        : hasAppRole(companyId, ['ADMIN']);
+    }
+
     function canWriteJobs(companyId) {
       return hasCompanyRole(companyId, ['ADMIN', 'SALES', 'PRODUCTION'])
         || hasLicenseRole(companyId, ['ADMIN', 'DESIGNER']);
@@ -283,6 +289,30 @@ service cloud.firestore {
         && request.resource.data.data.status == request.resource.data.status;
     }
 
+    function canUpdateDesignProductionStatus(companyId) {
+      return hasLicenseRole(companyId, ['WORKSHOP'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt', 'syncedAt'])
+        && request.resource.data.data.diff(resource.data.data).affectedKeys().hasOnly([
+          'jobStatus',
+          'updatedAt',
+          'syncStatus',
+          'version'
+        ])
+        && request.resource.data.data.jobStatus in ['approved', 'production', 'installation', 'done'];
+    }
+
+    function canUpdateJobProductionStatus(companyId) {
+      return hasLicenseRole(companyId, ['WORKSHOP'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt', 'syncedAt'])
+        && request.resource.data.data.diff(resource.data.data).affectedKeys().hasOnly([
+          'status',
+          'updatedAt',
+          'syncStatus',
+          'version'
+        ])
+        && request.resource.data.data.status in ['approved', 'production', 'installation', 'done'];
+    }
+
     match /licenses/{companyId} {
       allow get: if isAuthenticated();
       allow list: if false;
@@ -321,15 +351,13 @@ service cloud.firestore {
 
       match /settings/{settingId} {
         allow read: if isCompanyMember(companyId);
-        allow create, update: if settingId == 'pricing-settings'
-          ? canWritePricing(companyId)
-          : hasAppRole(companyId, ['ADMIN']);
+        allow create, update: if canWriteCompanySettings(companyId, settingId);
         allow delete: if false;
       }
 
       match /sync/{syncId} {
         allow read: if isCompanyMember(companyId);
-        allow create, update: if hasAppRole(companyId, ['ADMIN']);
+        allow create, update: if activeLicenseUser(companyId);
         allow delete: if false;
       }
 
@@ -411,13 +439,15 @@ service cloud.firestore {
 
       match /designs/{designId} {
         allow read: if isCompanyMember(companyId);
-        allow create, update: if canWriteSales(companyId);
+        allow create: if canWriteSales(companyId);
+        allow update: if canWriteSales(companyId) || canUpdateDesignProductionStatus(companyId);
         allow delete: if false;
       }
 
       match /jobProjects/{jobId} {
         allow read: if isCompanyMember(companyId);
-        allow create, update: if canWriteJobs(companyId);
+        allow create: if canWriteJobs(companyId);
+        allow update: if canWriteJobs(companyId) || canUpdateJobProductionStatus(companyId);
         allow delete: if false;
       }
 

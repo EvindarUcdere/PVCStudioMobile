@@ -51,7 +51,22 @@ function mapRepositoryError(error: unknown, message: string): RepositoryError {
     return error;
   }
 
-  return new RepositoryError(message, { cause: error });
+  const detail = getErrorDetail(error);
+  return new RepositoryError(detail ? `${message} ${detail}` : message, { cause: error });
+}
+
+function getErrorDetail(error: unknown): string | null {
+  if (!error || typeof error !== 'object') {
+    return null;
+  }
+
+  const code = 'code' in error ? String(error.code) : null;
+  const message = 'message' in error ? String(error.message) : null;
+  if (!code && !message) {
+    return null;
+  }
+
+  return [code, message].filter(Boolean).join(': ');
 }
 
 export class FirestoreDesignRepository implements DesignRepository {
