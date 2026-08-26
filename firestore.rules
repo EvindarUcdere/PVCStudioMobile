@@ -98,13 +98,46 @@ service cloud.firestore {
         && request.resource.data.memberUserIds[request.auth.uid] == true;
     }
 
+    function existingActiveRoleSeats() {
+      return 'activeRoleSeats' in resource.data ? resource.data.activeRoleSeats : {};
+    }
+
+    function requestedActiveRoleSeats() {
+      return 'activeRoleSeats' in request.resource.data ? request.resource.data.activeRoleSeats : {};
+    }
+
+    function roleSeatValue(data, role) {
+      return role in data ? data[role] : null;
+    }
+
+    function roleSeatUnchangedOrOwn(role) {
+      return roleSeatValue(requestedActiveRoleSeats(), role) == roleSeatValue(existingActiveRoleSeats(), role)
+        || (
+          roleSeatValue(existingActiveRoleSeats(), role) in [null, request.auth.uid]
+          && roleSeatValue(requestedActiveRoleSeats(), role) in [null, request.auth.uid]
+        );
+    }
+
+    function roleSeatUpdateOnlyOwnSeat() {
+      return requestedActiveRoleSeats().diff(existingActiveRoleSeats()).affectedKeys().hasOnly([
+          'ADMIN',
+          'WORKSHOP',
+          'DESIGNER'
+        ])
+        && roleSeatUnchangedOrOwn('ADMIN')
+        && roleSeatUnchangedOrOwn('WORKSHOP')
+        && roleSeatUnchangedOrOwn('DESIGNER');
+    }
+
     function licenseUpdateOnlyOwnSeat() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'activeUserIds',
+          'activeRoleSeats',
           'lastJoinedAt',
           'updatedAt'
         ])
         && request.resource.data.activeUserIds.diff(resource.data.activeUserIds).affectedKeys().hasOnly([request.auth.uid])
+        && roleSeatUpdateOnlyOwnSeat()
         && (
           !(request.auth.uid in request.resource.data.activeUserIds)
           || request.resource.data.activeUserIds[request.auth.uid] in [true, false]
