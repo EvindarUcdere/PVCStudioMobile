@@ -185,7 +185,7 @@ export function ProductionProfileSettingsScreen() {
         } catch (loadError) {
           logger.error('Production profile settings load failed', loadError);
           if (isActive) {
-            setError('Profil sistemi ayarlar? y?klenemedi.');
+            setError('Profil sistemi ayarları yüklenemedi.');
           }
         } finally {
           if (isActive) {
@@ -216,7 +216,7 @@ export function ProductionProfileSettingsScreen() {
     setValues(emptyProductionProfileFormValues);
     setIsDirty(false);
     setCalculationResult(null);
-    setMessage('Bo? profil tasla?? a??ld?. Ger?ek profil de?erlerini girip kaydedebilirsiniz.');
+    setMessage('Boş profil taslağı açıldı. Gerçek profil değerlerini girip kaydedebilirsiniz.');
     setError(null);
   }
 
@@ -311,7 +311,7 @@ export function ProductionProfileSettingsScreen() {
 
     const verification = canVerifyProfileSystem(values);
     if (!verification.canVerify) {
-      setError(`Do?rulama i?in eksik alanlar: ${verification.missingLabels.join(', ')}`);
+      setError(`Doğrulama için eksik alanlar: ${verification.missingLabels.join(', ')}`);
       setMessage(null);
       return;
     }
@@ -363,9 +363,9 @@ export function ProductionProfileSettingsScreen() {
       setIsDirty(false);
       setMessage(
         downgradeWarning
-          ? 'Do?rulanm?? teknik verileri de?i?tirdiniz. Yeni s?r?mleme haz?r olmad??? i?in profil tekrar taslak durumuna al?nd?.'
+          ? 'Doğrulanmış teknik verileri değiştirdiniz. Yeni sürümleme hazır olmadığı için profil tekrar taslak durumuna alındı.'
           : saved.status === 'VERIFIED'
-            ? 'Profil sistemi do?rulanm?? olarak kaydedildi.'
+            ? 'Profil sistemi doğrulanmış olarak kaydedildi.'
             : 'Profil sistemi taslak olarak kaydedildi.',
       );
     } catch (saveError) {
@@ -400,10 +400,10 @@ export function ProductionProfileSettingsScreen() {
       setSelectedProfile(archived);
       setValues(toProductionProfileFormValues(archived));
       setIsDirty(false);
-      setMessage('Profil sistemi pasife al?nd?. Eski sipari? kay?tlar? korunur.');
+      setMessage('Profil sistemi pasife alındı. Eski sipariş kayıtları korunur.');
     } catch (archiveError) {
       logger.error('Production profile archive failed', archiveError);
-      setError('Profil sistemi pasife al?namad?.');
+      setError('Profil sistemi pasife alınamadı.');
     } finally {
       setIsSaving(false);
     }
@@ -451,9 +451,9 @@ export function ProductionProfileSettingsScreen() {
       return;
     }
 
-    Alert.alert('Kaydedilmemi? de?i?iklikler var', '??karsan?z profil ?zerindeki de?i?iklikler kaybolur.', [
+    Alert.alert('Kaydedilmemiş değişiklikler var', 'Çıkarsanız profil üzerindeki değişiklikler kaybolur.', [
       { text: 'Kal', style: 'cancel' },
-      { text: '??k', style: 'destructive', onPress: () => router.back() },
+      { text: 'Çık', style: 'destructive', onPress: () => router.back() },
     ]);
   }
 
@@ -909,7 +909,7 @@ export function ProductionProfileSettingsScreen() {
             onUnverifyProcessingRule={(rule) => void unverifyCompanyProcessingRule(rule)}
           />
           <AppButton
-            label={showExpertFields ? 'Uzman Ayarlar?n? Gizle' : 'Uzman Ayarlar?n? G?ster'}
+            label={showExpertFields ? 'Uzman Ayarlarını Gizle' : 'Uzman Ayarlarını Göster'}
             variant="secondary"
             onPress={() => setShowExpertFields((current) => !current)}
           />
@@ -920,10 +920,10 @@ export function ProductionProfileSettingsScreen() {
 
           <View style={styles.verifyRow}>
             <View style={styles.verifyText}>
-              <Text style={styles.label}>Teknik verileri do?rulad?m</Text>
+              <Text style={styles.label}>Teknik verileri doğruladım</Text>
               <Text style={styles.caption}>
-                Bu verilerin ?retici belgesi, mevcut ?retim f?y? veya at?lye makine ayar?yla
-                do?ruland???n? onayl?yorum.
+                Bu verilerin üretici belgesi, mevcut üretim föyü veya atölye makine ayarıyla
+                doğrulandığını onaylıyorum.
               </Text>
             </View>
             <Switch
@@ -935,13 +935,13 @@ export function ProductionProfileSettingsScreen() {
           </View>
 
           <Section title="Genel">
-            <Field label="Profil sistemi ad?" value={values.displayName} onChangeText={(value) => updateValue('displayName', value)} />
+            <Field label="Profil sistemi adı" value={values.displayName} onChangeText={(value) => updateValue('displayName', value)} />
             <Field label="Marka" value={values.brand} onChangeText={(value) => updateValue('brand', value)} />
-            <Field label="Seri ad?" value={values.seriesName} onChangeText={(value) => updateValue('seriesName', value)} />
-            <Field label="S?r?m" value={values.version} onChangeText={(value) => updateValue('version', value)} />
+            <Field label="Seri adı" value={values.seriesName} onChangeText={(value) => updateValue('seriesName', value)} />
+            <Field label="Sürüm" value={values.version} onChangeText={(value) => updateValue('version', value)} />
           </Section>
 
-          <Section title="Kaynak ve Dogrulama">
+          <Section title="Kaynak ve Doğrulama">
             <View style={styles.modeGrid}>
               <ModeButton
                 label="Resmi katalog"
@@ -1028,26 +1028,26 @@ export function ProductionProfileSettingsScreen() {
             <View style={styles.modeGrid}>
               <ModeButton
                 label="Kesime ekle"
-                description="Kaynak pay? uygulama taraf?ndan profil kesim ?l??s?ne eklenir."
+                description="Kaynak payı uygulama tarafından profil kesim ölçüsüne eklenir."
                 selected={values.weldingAllowanceMode === 'ADD_TO_CUT_LENGTH'}
                 onPress={() => updateValue('weldingAllowanceMode', 'ADD_TO_CUT_LENGTH')}
               />
               <ModeButton
                 label="Makine ekliyor"
-                description="Kaynak pay?n? ?retim makinesi otomatik uygular."
+                description="Kaynak payını üretim makinesi otomatik uygular."
                 selected={values.weldingAllowanceMode === 'INCLUDED_BY_MACHINE'}
                 onPress={() => updateValue('weldingAllowanceMode', 'INCLUDED_BY_MACHINE')}
               />
               <ModeButton
                 label="Uygulanmaz"
-                description="Bu sistemde kaynak pay? kullan?lmaz."
+                description="Bu sistemde kaynak payı kullanılmaz."
                 selected={values.weldingAllowanceMode === 'NOT_APPLICABLE'}
                 onPress={() => updateValue('weldingAllowanceMode', 'NOT_APPLICABLE')}
               />
             </View>
             {shouldShowWeldingAllowance(values.weldingAllowanceMode) ? (
               <NumberField
-                label="Her u? i?in kaynak pay?"
+                label="Her uç için kaynak payı"
                 suffix="mm"
                 value={values.weldingAllowanceMmPerEnd}
                 onChangeText={(value) => updateValue('weldingAllowanceMmPerEnd', value)}
@@ -1056,7 +1056,7 @@ export function ProductionProfileSettingsScreen() {
           </Section>
 
           <Pressable style={styles.accordionHeader} onPress={() => setIsAdvancedOpen((current) => !current)}>
-            <Text style={styles.sectionTitle}>Geli?mi? Teknik Ayarlar</Text>
+            <Text style={styles.sectionTitle}>Gelişmiş Teknik Ayarlar</Text>
             <Ionicons
               name={isAdvancedOpen ? 'chevron-up-outline' : 'chevron-down-outline'}
               size={22}
@@ -1067,25 +1067,25 @@ export function ProductionProfileSettingsScreen() {
           {isAdvancedOpen ? (
             <Section>
               <AdjustmentField
-                label="Yatay kasa ekleme/d???m"
+                label="Yatay kasa ekleme/düşüm"
                 value={values.horizontalFrameAdjustment}
                 onChange={(value) => updateAdjustment('horizontalFrameAdjustment', value)}
               />
               <AdjustmentField
-                label="Dikey kasa ekleme/d???m"
+                label="Dikey kasa ekleme/düşüm"
                 value={values.verticalFrameAdjustment}
                 onChange={(value) => updateAdjustment('verticalFrameAdjustment', value)}
               />
-              <NumberField label="Yatay kesim a??s?" suffix="derece" value={values.horizontalCutAngleDeg} onChangeText={(value) => updateValue('horizontalCutAngleDeg', value)} />
-              <NumberField label="Dikey kesim a??s?" suffix="derece" value={values.verticalCutAngleDeg} onChangeText={(value) => updateValue('verticalCutAngleDeg', value)} />
-              <NumberField label="Testere b??ak pay?" suffix="mm" value={values.sawKerfMm} onChangeText={(value) => updateValue('sawKerfMm', value)} />
-              <NumberField label="Ba?lang?? k?rpma pay?" suffix="mm" value={values.startTrimMm} onChangeText={(value) => updateValue('startTrimMm', value)} />
-              <NumberField label="Biti? k?rpma pay?" suffix="mm" value={values.endTrimMm} onChangeText={(value) => updateValue('endTrimMm', value)} />
-              <Text style={styles.subsectionTitle}>Cam Kurallar?</Text>
-              <NumberField label="Sabit cam sol d???m" suffix="mm" value={values.fixedGlassDeductionLeftMm} onChangeText={(value) => updateValue('fixedGlassDeductionLeftMm', value)} />
-              <NumberField label="Sabit cam sa? d???m" suffix="mm" value={values.fixedGlassDeductionRightMm} onChangeText={(value) => updateValue('fixedGlassDeductionRightMm', value)} />
-              <NumberField label="Sabit cam ?st d???m" suffix="mm" value={values.fixedGlassDeductionTopMm} onChangeText={(value) => updateValue('fixedGlassDeductionTopMm', value)} />
-              <NumberField label="Sabit cam alt d???m" suffix="mm" value={values.fixedGlassDeductionBottomMm} onChangeText={(value) => updateValue('fixedGlassDeductionBottomMm', value)} />
+              <NumberField label="Yatay kesim açısı" suffix="derece" value={values.horizontalCutAngleDeg} onChangeText={(value) => updateValue('horizontalCutAngleDeg', value)} />
+              <NumberField label="Dikey kesim açısı" suffix="derece" value={values.verticalCutAngleDeg} onChangeText={(value) => updateValue('verticalCutAngleDeg', value)} />
+              <NumberField label="Testere bıçak payı" suffix="mm" value={values.sawKerfMm} onChangeText={(value) => updateValue('sawKerfMm', value)} />
+              <NumberField label="Başlangıç kırpma payı" suffix="mm" value={values.startTrimMm} onChangeText={(value) => updateValue('startTrimMm', value)} />
+              <NumberField label="Bitiş kırpma payı" suffix="mm" value={values.endTrimMm} onChangeText={(value) => updateValue('endTrimMm', value)} />
+              <Text style={styles.subsectionTitle}>Cam Kuralları</Text>
+              <NumberField label="Sabit cam sol düşüm" suffix="mm" value={values.fixedGlassDeductionLeftMm} onChangeText={(value) => updateValue('fixedGlassDeductionLeftMm', value)} />
+              <NumberField label="Sabit cam sağ düşüm" suffix="mm" value={values.fixedGlassDeductionRightMm} onChangeText={(value) => updateValue('fixedGlassDeductionRightMm', value)} />
+              <NumberField label="Sabit cam üst düşüm" suffix="mm" value={values.fixedGlassDeductionTopMm} onChangeText={(value) => updateValue('fixedGlassDeductionTopMm', value)} />
+              <NumberField label="Sabit cam alt düşüm" suffix="mm" value={values.fixedGlassDeductionBottomMm} onChangeText={(value) => updateValue('fixedGlassDeductionBottomMm', value)} />
               <Text style={styles.subsectionTitle}>Malzeme Recetesi</Text>
               <Text style={styles.caption}>
                 Cam citasi, destek saci, orta kayit, vida ve fire hesabi icin saklanir. Bos kalan degerlerde
@@ -1157,18 +1157,18 @@ function ProductionCalculationCard({
     <View style={styles.calculationCard}>
       <View style={styles.calculationHeader}>
         <View style={styles.calculationTitleWrap}>
-          <Text style={styles.sectionTitle}>Sabit Tek G?z Kasa ve Cam Hesab?</Text>
+          <Text style={styles.sectionTitle}>Sabit Tek Göz Kasa ve Cam Hesabı</Text>
           <Text style={styles.caption}>
-            Se?ili profil sistemindeki do?rulanm?? teknik verilerle sadece d?? kasa kesim listesi olu?ur.
+            Seçili profil sistemindeki doğrulanmış teknik verilerle sadece dış kasa kesim listesi oluşur.
           </Text>
         </View>
         <Ionicons name="cut-outline" size={22} color={colors.primary} />
       </View>
       <View style={styles.dimensionGrid}>
-        <NumberField label="Geni?lik" suffix="mm" value={widthMm} onChangeText={onChangeWidth} />
-        <NumberField label="Y?kseklik" suffix="mm" value={heightMm} onChangeText={onChangeHeight} />
+        <NumberField label="Genişlik" suffix="mm" value={widthMm} onChangeText={onChangeWidth} />
+        <NumberField label="Yükseklik" suffix="mm" value={heightMm} onChangeText={onChangeHeight} />
       </View>
-      <AppButton label="Kasa Hesab?n? Olu?tur" onPress={onCalculate} />
+      <AppButton label="Kasa Hesabını Oluştur" onPress={onCalculate} />
       {result ? <ProductionCalculationResultView result={result} /> : null}
     </View>
   );
@@ -1178,10 +1178,10 @@ function ProductionCalculationResultView({ result }: { result: ProductionCalcula
   if (!result.ok) {
     return (
       <View style={styles.calculationError}>
-        <Text style={styles.errorTitle}>Kesin ?retim hesab? olu?turulamad?.</Text>
+        <Text style={styles.errorTitle}>Kesin üretim hesabı oluşturulamadı.</Text>
         <Text style={styles.caption}>
-          Bu profil sistemi i?in do?rulanm?? ?retim verileri eksik. Yakla??k teklif haz?rlanabilir
-          ancak kesin kesim listesi olu?turulamaz.
+          Bu profil sistemi için doğrulanmış üretim verileri eksik. Yaklaşık teklif hazırlanabilir
+          ancak kesin kesim listesi oluşturulamaz.
         </Text>
         {result.issues.map((issue) => (
           <Text key={`${issue.code}-${issue.field ?? 'general'}`} style={styles.error}>
@@ -1194,7 +1194,7 @@ function ProductionCalculationResultView({ result }: { result: ProductionCalcula
 
   return (
     <View style={styles.calculationResult}>
-      <Text style={styles.resultTitle}>Kesim Par?alar?</Text>
+      <Text style={styles.resultTitle}>Kesim Parçaları</Text>
       {result.frameCuts.map((piece) => (
         <FrameCutView key={piece.orientation} piece={piece} />
       ))}
@@ -1253,7 +1253,7 @@ function FixedGlassView({ glass }: { glass: FixedGlassPiece }) {
           {glass.quantity} adet x {glass.widthMm} x {glass.heightMm} mm
         </Text>
       </View>
-      <Text style={styles.caption}>Cam alan?: {glass.areaSquareMeters} m?</Text>
+      <Text style={styles.caption}>Cam alanı: {glass.areaSquareMeters} m2</Text>
       <View style={styles.traceList}>
         {glass.calculationTrace.map((trace, index) => (
           <TraceRow key={`${trace.label}-${index}`} trace={trace} />
@@ -1274,7 +1274,7 @@ function FrameCutView({ piece }: { piece: FrameCutPiece }) {
       </View>
       { }
       <Text style={styles.caption}>
-        Profil {piece.profileCode} - {piece.angleStartDeg}? / {piece.angleEndDeg}?
+        Profil {piece.profileCode} - {piece.angleStartDeg}° / {piece.angleEndDeg}°
       </Text>
       <View style={styles.traceList}>
         {piece.calculationTrace.map((trace, index) => (
@@ -1312,7 +1312,7 @@ function ProfileList({
 
   return (
     <View style={styles.profileList}>
-      <Text style={styles.sectionTitle}>Kay?tl? Profil Sistemleri</Text>
+      <Text style={styles.sectionTitle}>Kayıtlı Profil Sistemleri</Text>
       {profiles.map((profile) => (
         <AppCard
           key={profile.id}
@@ -1327,7 +1327,7 @@ function ProfileList({
               </Text>
             </View>
             <Text style={[styles.badge, profile.status === 'VERIFIED' ? styles.verifiedBadge : styles.draftBadge]}>
-              {profile.status === 'ARCHIVED' ? 'PAS?F' : profile.status}
+              {profile.status === 'ARCHIVED' ? 'PASİF' : profile.status}
             </Text>
           </View>
         </AppCard>
@@ -1387,7 +1387,7 @@ function ProfileListPanel({
       </View>
       <View style={styles.profileRowsCard}>
         {visibleProfiles.length === 0 ? (
-          <Text style={styles.emptyListText}>Profil bulunamad?.</Text>
+          <Text style={styles.emptyListText}>Profil bulunamadı.</Text>
         ) : (
           visibleProfiles.map((profile, index) => (
             <Pressable
@@ -1481,7 +1481,7 @@ function UploadPlaceholder() {
   return (
     <View style={styles.uploadBox}>
       <Ionicons name="cloud-upload-outline" size={28} color={colors.primary} />
-      <Text style={styles.uploadText}>Kesit resmi y?kleyin</Text>
+      <Text style={styles.uploadText}>Kesit resmi yükleyin</Text>
       <Text style={styles.uploadCaption}>PNG, JPG maks. 2MB</Text>
     </View>
   );
@@ -1658,26 +1658,26 @@ const compatibilityGroupsByProfileType: Partial<
 > = {
   CASE: [
     { title: 'Uyumlu Kanatlar', targetType: 'SASH' },
-    { title: 'Uyumlu Orta Kay?tlar', targetType: 'MULLION' },
-    { title: 'Uyumlu Cam ??talar?', targetType: 'GLAZING_BEAD' },
-    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+    { title: 'Uyumlu Orta Kayıtlar', targetType: 'MULLION' },
+    { title: 'Uyumlu Cam Çıtaları', targetType: 'GLAZING_BEAD' },
+    { title: 'Uyumlu Destek Sacları', targetType: 'REINFORCEMENT' },
     { title: 'Uyumlu Pervaz / Adaptörler', targetType: 'TRIM' },
   ],
   SASH: [
     { title: 'Uyumlu Kasalar', targetType: 'CASE' },
-    { title: 'Uyumlu Cam ??talar?', targetType: 'GLAZING_BEAD' },
-    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+    { title: 'Uyumlu Cam Çıtaları', targetType: 'GLAZING_BEAD' },
+    { title: 'Uyumlu Destek Sacları', targetType: 'REINFORCEMENT' },
   ],
   DOOR_SASH: [
     { title: 'Uyumlu Kasalar', targetType: 'CASE' },
-    { title: 'Uyumlu Orta Kay?tlar', targetType: 'MULLION' },
-    { title: 'Uyumlu Cam ??talar?', targetType: 'GLAZING_BEAD' },
-    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+    { title: 'Uyumlu Orta Kayıtlar', targetType: 'MULLION' },
+    { title: 'Uyumlu Cam Çıtaları', targetType: 'GLAZING_BEAD' },
+    { title: 'Uyumlu Destek Sacları', targetType: 'REINFORCEMENT' },
   ],
   MULLION: [
     { title: 'Uyumlu Kasalar', targetType: 'CASE' },
     { title: 'Uyumlu Kanatlar', targetType: 'SASH' },
-    { title: 'Uyumlu Destek Saclar?', targetType: 'REINFORCEMENT' },
+    { title: 'Uyumlu Destek Sacları', targetType: 'REINFORCEMENT' },
   ],
   GLAZING_BEAD: [
     { title: 'Uyumlu Kasalar', targetType: 'CASE' },
@@ -1686,7 +1686,7 @@ const compatibilityGroupsByProfileType: Partial<
   REINFORCEMENT: [
     { title: 'Uyumlu PVC Profilleri', targetType: 'CASE' },
     { title: 'Uyumlu Kanatlar', targetType: 'SASH' },
-    { title: 'Uyumlu Orta Kay?tlar', targetType: 'MULLION' },
+    { title: 'Uyumlu Orta Kayıtlar', targetType: 'MULLION' },
   ],
 };
 
@@ -1994,7 +1994,7 @@ function MobileProfileEditor({
         <InfoLine text="Stokta duran tam profil cubugunun boyudur. Kesim dusumu degildir; bilmiyorsaniz bos birakin." />
         <MiniField label="Profil Çubuk Boyu" suffix="mm" placeholder="6000" value={values.productionStockLengthMm} onChangeText={(value) => onChange('productionStockLengthMm', value)} />
         <Text style={styles.subsectionTitle}>Kaynak Ayari</Text>
-        <Text style={styles.compactLabel}>Kaynak sirasinda profile pay ekleniyor mu?</Text>
+        <Text style={styles.compactLabel}>Kaynak sırasında profile pay ekleniyor mu?</Text>
         <View style={styles.productionModeGrid}>
           <ProductionModeButton
             label="Kesim olcusune ekle"
@@ -2321,9 +2321,16 @@ function MobileProfileEditor({
         open={openSections.compatibility}
         onToggle={() => toggle('compatibility')}
       >
-        <Text style={styles.profileHelpText}>Profil Parçaları ekranındaki kayıtlar burada tipine göre seçilir. Kasa için kanat, orta kayıt, cam çıtası ve destek sacı gibi parçaları bağlayabilirsin.</Text>
+        <Text style={styles.profileHelpText}>
+          Bu alan gerçek stok listesi değildir; profil sisteminin teknik reçetesidir. Burada kasa, kanat, orta kayıt,
+          cam çıtası ve destek sacı gibi profil parçalarını birbirine bağlarsın.
+        </Text>
+        <Text style={styles.profileHelpText}>
+          Stok düşümü Ürünler ekranındaki gerçek stok kartıyla eşleşince yapılır. Profil stok kartında referenceId,
+          buradaki profil id/stok kodu ile aynı olmalıdır.
+        </Text>
         {visibleCompatibilityGroups.length === 0 ? (
-          <Text style={styles.profileHelpText}>Bu profil tipi i?in ?imdilik Özel uyumluluk alan? yok.</Text>
+          <Text style={styles.profileHelpText}>Bu profil tipi için şimdilik özel uyumluluk alanı yok.</Text>
         ) : (
           visibleCompatibilityGroups.map((group) => (
             <View key={`${group.title}-${group.targetType}`} style={styles.compatibilityBlock}>
@@ -2331,7 +2338,7 @@ function MobileProfileEditor({
                 <Text style={styles.compactLabel}>{group.title}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setPickerType(group.targetType)} style={styles.addSmallButton}>
                   <Ionicons name="add" size={18} color={colors.primary} />
-                  <Text style={styles.addSmallButtonText}>Par?a Se?</Text>
+                  <Text style={styles.addSmallButtonText}>Parça Seç</Text>
                 </Pressable>
               </View>
               <SelectedCompatibilityChips
@@ -2351,42 +2358,42 @@ function MobileProfileEditor({
             ? `${technicalCompleteness.available.length} / ${
                 technicalCompleteness.available.length + technicalCompleteness.missing.length
               } alan mevcut`
-            : 'Bilmiyorsan?z bo? b?rakabilirsiniz'
+            : 'Bilmiyorsanız boş bırakabilirsiniz'
         }
         open={openSections.technical}
         onToggle={() => toggle('technical')}
       >
-        <Text style={styles.profileHelpText}>Bilmiyorsan?z bo? b?rakabilirsiniz. Bu bilgiler ?retim readiness yerine ge?mez.</Text>
+        <Text style={styles.profileHelpText}>Bilmiyorsanız boş bırakabilirsiniz. Bu bilgiler üretim hazırlığı yerine geçmez.</Text>
         <View style={styles.twoColumnGrid}>
           <MiniField label="Kesit A" placeholder="73" value={values.sectionWidthMm} onChangeText={(value) => onChange('sectionWidthMm', value)} suffix="mm" />
           <MiniField label="Kesit B" placeholder="73" value={values.sectionHeightMm} onChangeText={(value) => onChange('sectionHeightMm', value)} suffix="mm" />
         </View>
         {isReinforcement ? (
-          <MiniField label="Malzeme / Sac Kal?nl???" placeholder="1.5" value={values.materialThicknessMm} onChangeText={(value) => onChange('materialThicknessMm', value)} suffix="mm" />
+          <MiniField label="Malzeme / Sac Kalınlığı" placeholder="1.5" value={values.materialThicknessMm} onChangeText={(value) => onChange('materialThicknessMm', value)} suffix="mm" />
         ) : (
-          <MiniField label="Et Kal?nl???" placeholder="2.0" value={values.wallThicknessMm} onChangeText={(value) => onChange('wallThicknessMm', value)} suffix="mm" />
+          <MiniField label="Et Kalınlığı" placeholder="2.0" value={values.wallThicknessMm} onChangeText={(value) => onChange('wallThicknessMm', value)} suffix="mm" />
         )}
-        <MiniField label="Profil A??rl???" placeholder="1.586" value={values.weightKgPerMeter} onChangeText={(value) => onChange('weightKgPerMeter', value)} suffix="kg/m" />
+        <MiniField label="Profil Ağırlığı" placeholder="1.586" value={values.weightKgPerMeter} onChangeText={(value) => onChange('weightKgPerMeter', value)} suffix="kg/m" />
         {shouldShowGlassFields ? (
           <View style={styles.twoColumnGrid}>
-            <MiniField label="Cam Kal?nl??? Min" placeholder="24" value={values.glassMinMm} onChangeText={(value) => onChange('glassMinMm', value)} suffix="mm" />
-            <MiniField label="Cam Kal?nl??? Max" placeholder="32" value={values.glassMaxMm} onChangeText={(value) => onChange('glassMaxMm', value)} suffix="mm" />
+            <MiniField label="Cam Kalınlığı Min" placeholder="24" value={values.glassMinMm} onChangeText={(value) => onChange('glassMinMm', value)} suffix="mm" />
+            <MiniField label="Cam Kalınlığı Max" placeholder="32" value={values.glassMaxMm} onChangeText={(value) => onChange('glassMaxMm', value)} suffix="mm" />
           </View>
         ) : null}
         {values.sectionImageUrl ? (
           <View style={styles.readOnlyPreviewBox}>
-            <Text style={styles.compactLabel}>Profil Kesit G?rseli</Text>
+            <Text style={styles.compactLabel}>Profil Kesit Görseli</Text>
             <Text numberOfLines={2} style={styles.profileHelpText}>{values.sectionImageUrl}</Text>
           </View>
         ) : (
-          <Text style={styles.profileHelpText}>Kesit g?rseli i?in ?u an ?al??an upload altyap?s? yok; bo? b?rak?ld?.</Text>
+          <Text style={styles.profileHelpText}>Kesit görseli için şu an çalışan upload altyapısı yok; boş bırakıldı.</Text>
         )}
-        <Text style={styles.subsectionTitle}>Geli?mi? Teknik Bilgiler</Text>
+        <Text style={styles.subsectionTitle}>Gelişmiş Teknik Bilgiler</Text>
         <ChoiceGrid
-          label="Bilgi Kayna??"
+          label="Bilgi Kaynağı"
           options={[
             { label: 'Resmi Katalog', value: 'OFFICIAL_CATALOG' },
-            { label: 'At?lye Bilgisi', value: 'WORKSHOP_VERIFIED' },
+            { label: 'Atölye Bilgisi', value: 'WORKSHOP_VERIFIED' },
             { label: 'Manuel', value: 'MANUAL' },
             { label: 'Eski Katalog', value: 'LEGACY_CATALOG' },
           ]}
@@ -2395,7 +2402,7 @@ function MobileProfileEditor({
         />
         <MiniField label="Kaynak URL" placeholder="Opsiyonel teknik katalog linki" value={values.technicalSourceUrl} onChangeText={(value) => onChange('technicalSourceUrl', value)} />
         <MiniField label="Sayfa" placeholder="12" value={values.technicalSourcePage} onChangeText={(value) => onChange('technicalSourcePage', value)} />
-        <MiniField label="Not" placeholder="?l?? kayna?? veya at?lye notu" value={values.technicalSourceNote} onChangeText={(value) => onChange('technicalSourceNote', value)} />
+        <MiniField label="Not" placeholder="Ölçü kaynağı veya atölye notu" value={values.technicalSourceNote} onChangeText={(value) => onChange('technicalSourceNote', value)} />
       </AccordionSection>
 
       <AppButton label={isSaving ? 'Kaydediliyor...' : 'Kaydet'} loading={isSaving} disabled={isSaving} onPress={onSave} />
@@ -2553,21 +2560,21 @@ function ReadinessSummary({ readiness }: { readiness: ReturnType<typeof getProdu
   }
 
   if (readiness.status === 'READY') {
-    return <Text style={styles.readyText}>? Üretim bilgileri yeterli</Text>;
+    return <Text style={styles.readyText}>Üretim bilgileri yeterli</Text>;
   }
 
   const labels: Record<string, string> = {
-    WELDING_ALLOWANCE_MISSING: 'Kaynak pay? tan?mlanmam??',
+    WELDING_ALLOWANCE_MISSING: 'Kaynak payı tanımlanmamış',
     WELDING_ALLOWANCE_SCOPE_MISSING: 'Kaynak payinin uygulanma sekli secilmemis',
-    SAW_KERF_INVALID: 'Testere ayar? ge?ersiz',
-    STOCK_LENGTH_INVALID: 'Profil ?ubuk boyu ge?ersiz',
-    TRIMMING_ALLOWANCE_INVALID: 'K?rpma pay? ge?ersiz',
-    CUT_ANGLE_INVALID: 'Kesim a??s? ge?ersiz',
+    SAW_KERF_INVALID: 'Testere ayarı geçersiz',
+    STOCK_LENGTH_INVALID: 'Profil çubuk boyu geçersiz',
+    TRIMMING_ALLOWANCE_INVALID: 'Kırpma payı geçersiz',
+    CUT_ANGLE_INVALID: 'Kesim açısı geçersiz',
   };
 
   return (
     <View style={styles.readinessBox}>
-      <Text style={styles.blockedText}>? Üretim bilgisi eksik</Text>
+      <Text style={styles.blockedText}>Üretim bilgisi eksik</Text>
       {readiness.missing.map((reason) => (
         <Text key={reason} style={styles.profileHelpText}>- {labels[reason] ?? reason}</Text>
       ))}
@@ -2585,7 +2592,7 @@ function SelectedCompatibilityChips({
   onRemove: (id: string) => void;
 }) {
   if (compatibilities.length === 0) {
-    return <Text style={styles.profileHelpText}>Se?ilmi? profil yok.</Text>;
+    return <Text style={styles.profileHelpText}>Seçilmiş profil yok.</Text>;
   }
 
   return (
@@ -2632,7 +2639,7 @@ function ProfilePickerModal({
       <View style={styles.modalBackdrop}>
         <View style={styles.profilePickerSheet}>
           <View style={styles.profilePickerHeader}>
-            <Text style={styles.sectionTitle}>Par?a Se?</Text>
+            <Text style={styles.sectionTitle}>Parça Seç</Text>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerIconButton}>
               <Ionicons name="close" size={20} color={colors.textPrimary} />
             </Pressable>
@@ -2690,11 +2697,11 @@ function getFormValidationMessage(values: ProductionProfileFormValues): string {
   }
 
   if (!values.displayName.trim()) {
-    return 'Profil ad? gerekli.';
+    return 'Profil adı gerekli.';
   }
 
   if (!values.profileType) {
-    return 'Profil tipi se?in.';
+    return 'Profil tipi seçin.';
   }
 
   const positiveFields = [
@@ -2706,7 +2713,7 @@ function getFormValidationMessage(values: ProductionProfileFormValues): string {
     values.productionStockLengthMm,
   ];
   if (positiveFields.some((value) => value.trim() && ((parseDecimal(value) ?? 0) <= 0))) {
-    return "0'dan b?y?k bir de?er girin.";
+    return "0'dan büyük bir değer girin.";
   }
 
   const nonNegativeFields = [
@@ -2717,7 +2724,7 @@ function getFormValidationMessage(values: ProductionProfileFormValues): string {
     values.trimmingAllowanceMm,
   ];
   if (nonNegativeFields.some((value) => value.trim() && ((parseDecimal(value) ?? -1) < 0))) {
-    return 'Negatif de?er girilemez.';
+    return 'Negatif değer girilemez.';
   }
 
   if (
@@ -2731,14 +2738,14 @@ function getFormValidationMessage(values: ProductionProfileFormValues): string {
   const glassMin = values.glassMinMm.trim() ? parseDecimal(values.glassMinMm) : undefined;
   const glassMax = values.glassMaxMm.trim() ? parseDecimal(values.glassMaxMm) : undefined;
   if (glassMin === null || glassMax === null) {
-    return 'Cam kal?nl??? i?in ge?erli bir say? girin.';
+    return 'Cam kalınlığı için geçerli bir sayı girin.';
   }
 
   if (glassMin !== undefined && glassMax !== undefined && glassMax < glassMin) {
-    return 'Minimum cam kal?nl??? maksimum de?erden b?y?k olamaz.';
+    return 'Minimum cam kalınlığı maksimum değerden büyük olamaz.';
   }
 
-  return 'Profil kaydedilemedi. Alanlar? kontrol edip tekrar deneyin.';
+  return 'Profil kaydedilemedi. Alanları kontrol edip tekrar deneyin.';
 }
 
 function MiniField({
@@ -2778,13 +2785,13 @@ function EmptyProfileState({ onCreate }: { onCreate: () => void }) {
     <View style={styles.emptyProfileCard}>
       <Ionicons name="albums-outline" size={26} color={colors.primary} />
       <View style={styles.emptyProfileText}>
-        <Text style={styles.statusTitle}>Hen?z profil sistemi yok</Text>
+        <Text style={styles.statusTitle}>Henüz profil sistemi yok</Text>
         <Text style={styles.caption}>
-          Kesin ?retim hesab? i?in ?nce ustan?n ger?ek profil listesinden bir taslak olu?turun. Do?rulanmam??
-          de?erler ?retim kesim listesinde kullan?lmaz.
+          Kesin üretim hesabı için önce ustanın gerçek profil listesinden bir taslak oluşturun. Doğrulanmamış
+          değerler üretim kesim listesinde kullanılmaz.
         </Text>
       </View>
-      <AppButton label="Bo? Taslak Ba?lat" variant="secondary" onPress={onCreate} />
+      <AppButton label="Boş Taslak Başlat" variant="secondary" onPress={onCreate} />
     </View>
   );
 }
@@ -2794,18 +2801,18 @@ function ProfileEntryGuide() {
     <View style={styles.guideCard}>
       <View style={styles.guideHeader}>
         <Ionicons name="information-circle-outline" size={22} color={colors.primary} />
-        <Text style={styles.guideTitle}>Nereye ne yazacaks?n?</Text>
+        <Text style={styles.guideTitle}>Nereye ne yazacaksın?</Text>
       </View>
       <Text style={styles.caption}>
-        Kesim listesindeki "Stok Kodu" ana kasa koduna yaz?l?r. "A??klama" k?sm?ndaki ?r?n ad? ise profil
-        katalog sat?r?na not/?r?n ad? olarak girilir.
+        Kesim listesindeki "Stok Kodu" ana kasa koduna yazılır. "Açıklama" kısmındaki ürün adı ise profil
+        katalog satırına not/ürün adı olarak girilir.
       </Text>
       <View style={styles.guideRows}>
-        <GuideRow label="Profil sistemi ad?" value="Legend Art 73 Ant.Gri gibi kendi anlayaca??n ad" />
-        <GuideRow label="Marka" value="Legend Art, F?ratpen, Winsa vb." />
-        <GuideRow label="Seri ad?" value="Pervaz Kasa 73 gibi liste/katalogdaki seri" />
-        <GuideRow label="Ana kasa profil kodu" value="Kesim listesindeki Stok Kodu, ?rn 125673072" />
-        <GuideRow label="Profil stok boyu" value="Profil ?ubu?unun ham boyu, emin de?ilsen ustadan sor" />
+        <GuideRow label="Profil sistemi adı" value="Legend Art 73 Ant.Gri gibi kendi anlayacağın ad" />
+        <GuideRow label="Marka" value="Legend Art, Fıratpen, Winsa vb." />
+        <GuideRow label="Seri adı" value="Pervaz Kasa 73 gibi liste/katalogdaki seri" />
+        <GuideRow label="Ana kasa profil kodu" value="Kesim listesindeki Stok Kodu, örn 125673072" />
+        <GuideRow label="Profil stok boyu" value="Profil çubuğunun ham boyu, emin değilsen ustadan sor" />
       </View>
     </View>
   );
@@ -4122,7 +4129,7 @@ function ProfileAddFormCardV2({
           <MiniField label="Kaynak Sayfa" placeholder="12" value={values.technicalSourcePage} onChangeText={(value) => onChange('technicalSourcePage', value)} />
         </View>
         <MiniField label="Kaynak URL" placeholder="Opsiyonel teknik katalog linki" value={values.technicalSourceUrl} onChangeText={(value) => onChange('technicalSourceUrl', value)} />
-        <MiniField label="Teknik Not" placeholder="Olcu kaynagi veya at?lye notu" value={values.technicalSourceNote} onChangeText={(value) => onChange('technicalSourceNote', value)} />
+        <MiniField label="Teknik Not" placeholder="Ölçü kaynağı veya atölye notu" value={values.technicalSourceNote} onChangeText={(value) => onChange('technicalSourceNote', value)} />
         <View style={styles.formStatusRow}>
           <Text style={styles.caption}>Aktif</Text>
           <Text style={styles.draftPill}>Taslak</Text>
@@ -4213,8 +4220,8 @@ function ProfileAddFormCard({
           onChangeText={(value) => onChange('stockLengthMm', value)}
         />
         <Text style={styles.profileHelpText}>
-          Kesit geni?li?i, y?ksekli?i ve resmi ?r?n katalog sat?rlar?nda tutulacak. Bu ekran ?nce en h?zl? profil
-          tasla??n? olu?turmaya odaklan?r.
+          Kesit genişliği, yüksekliği ve resmi ürün katalog satırlarında tutulacak. Bu ekran önce en hızlı profil
+          taslağını oluşturmaya odaklanır.
         </Text>
       </ProfileFormSection>
 
@@ -4316,14 +4323,14 @@ function SimpleProfileDraftCard({
     <View style={styles.simpleDraftCard}>
       <View style={styles.guideHeader}>
         <Ionicons name="create-outline" size={22} color={colors.primary} />
-        <Text style={styles.guideTitle}>Basit profil tasla??</Text>
+        <Text style={styles.guideTitle}>Basit profil taslağı</Text>
       </View>
       <Text style={styles.caption}>
-        Åimdilik sadece bu alanlar? doldurup kaydet. Teknik kesim de?erlerini daha sonra usta ile birlikte
+        Şimdilik sadece bu alanları doldurup kaydet. Teknik kesim değerlerini daha sonra usta ile birlikte
         tamamlayabiliriz.
       </Text>
       <Field
-        label="Profil sistemi ad?"
+        label="Profil sistemi adı"
         placeholder="Orn: Legend Art 73 Ant.Gri"
         value={values.displayName}
         onChangeText={(value) => onChange('displayName', value)}
@@ -4551,13 +4558,13 @@ function StatusCard({
   const title = archived
     ? 'Pasif Profil Sistemi'
     : isVerified
-      ? 'Do?rulanm?? Profil Sistemi'
+      ? 'Doğrulanmış Profil Sistemi'
       : 'Taslak Profil Sistemi';
   const description = archived
-    ? 'Bu profil sistemi yeni ?retim hesaplar?nda kullan?lmamal?.'
+    ? 'Bu profil sistemi yeni üretim hesaplarında kullanılmamalı.'
     : isVerified
-      ? 'Bu profil sistemi kesin ?retim hesab?nda kullan?labilir.'
-      : 'Bu teknik veriler hen?z do?rulanmad?. Kesin ?retim hesab?nda kullan?lamaz.';
+      ? 'Bu profil sistemi kesin üretim hesabında kullanılabilir.'
+      : 'Bu teknik veriler henüz doğrulanmadı. Kesin üretim hesabında kullanılamaz.';
 
   return (
     <View style={styles.statusCard}>
