@@ -28,6 +28,7 @@ export function JobsScreen() {
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
   const [customerPickerQuery, setCustomerPickerQuery] = useState('');
+  const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<JobStatus | 'all'>('all');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -46,7 +47,7 @@ export function JobsScreen() {
     const query = customerPickerQuery.trim().toLocaleLowerCase('tr-TR');
 
     if (!query) {
-      return [];
+      return customers.slice(0, 12);
     }
 
     return customers
@@ -55,7 +56,7 @@ export function JobsScreen() {
           .toLocaleLowerCase('tr-TR')
           .includes(query),
       )
-      .slice(0, 8);
+      .slice(0, 12);
   }, [customerPickerQuery, customers]);
 
   const statusCounts = useMemo(() => {
@@ -158,6 +159,7 @@ export function JobsScreen() {
       setName('');
       setSelectedCustomerId(null);
       setCustomerPickerQuery('');
+      setIsCustomerPickerOpen(false);
       setShowCreateForm(false);
       await load();
       router.push(routes.jobDetails(saved.id));
@@ -207,7 +209,10 @@ export function JobsScreen() {
                 <AppButton
                   label={showCreateForm ? 'Kapat' : '+ Yeni Is'}
                   variant={showCreateForm ? 'secondary' : 'primary'}
-                  onPress={() => setShowCreateForm((value) => !value)}
+                  onPress={() => {
+                    setShowCreateForm((value) => !value);
+                    setIsCustomerPickerOpen(false);
+                  }}
                   style={styles.newJobButton}
                 />
               </View>
@@ -260,6 +265,7 @@ export function JobsScreen() {
                             onPress={() => {
                               setSelectedCustomerId(null);
                               setCustomerPickerQuery('');
+                              setIsCustomerPickerOpen(false);
                             }}
                             style={styles.clearSelectionButton}
                           >
@@ -271,13 +277,14 @@ export function JobsScreen() {
                         accessibilityLabel="Müşteri ara"
                         autoCorrect={false}
                         onChangeText={setCustomerPickerQuery}
+                        onFocus={() => setIsCustomerPickerOpen(true)}
                         placeholder="Listeden müşteri seç"
                         placeholderTextColor={colors.textSecondary}
                         returnKeyType="search"
                         style={styles.input}
                         value={customerPickerQuery}
                       />
-                      {customerPickerQuery.trim() ? (
+                      {isCustomerPickerOpen ? (
                         <View style={styles.customerResultList}>
                           <CustomerResult
                             title="Müşterisiz iş oluştur"
@@ -285,6 +292,7 @@ export function JobsScreen() {
                             onPress={() => {
                               setSelectedCustomerId(null);
                               setCustomerPickerQuery('');
+                              setIsCustomerPickerOpen(false);
                             }}
                           />
                           {customerPickerResults.map((customer) => (
@@ -296,6 +304,7 @@ export function JobsScreen() {
                               onPress={() => {
                                 setSelectedCustomerId(customer.id);
                                 setCustomerPickerQuery('');
+                                setIsCustomerPickerOpen(false);
                               }}
                             />
                           ))}
