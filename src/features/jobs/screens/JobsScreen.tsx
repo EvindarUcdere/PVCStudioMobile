@@ -1,6 +1,6 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
@@ -22,10 +22,12 @@ import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
 
 export function JobsScreen() {
+  const params = useLocalSearchParams<{ create?: string }>();
   const [jobs, setJobs] = useState<JobProject[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
+  const [customerPickerQuery, setCustomerPickerQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<JobStatus | 'all'>('all');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -38,6 +40,23 @@ export function JobsScreen() {
     () => new Map(customers.map((customer) => [customer.id, customer])),
     [customers],
   );
+  const selectedCustomer = selectedCustomerId ? customerById.get(selectedCustomerId) ?? null : null;
+
+  const customerPickerResults = useMemo(() => {
+    const query = customerPickerQuery.trim().toLocaleLowerCase('tr-TR');
+
+    if (!query) {
+      return [];
+    }
+
+    return customers
+      .filter((customer) =>
+        `${customer.fullName} ${customer.phone ?? ''} ${customer.address ?? ''}`
+          .toLocaleLowerCase('tr-TR')
+          .includes(query),
+      )
+      .slice(0, 8);
+  }, [customerPickerQuery, customers]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<JobStatus, number> = {
@@ -103,8 +122,11 @@ export function JobsScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (params.create === '1') {
+        setShowCreateForm(true);
+      }
       void load();
-    }, [load]),
+    }, [load, params.create]),
   );
 
   async function saveJob() {
@@ -135,6 +157,7 @@ export function JobsScreen() {
       });
       setName('');
       setSelectedCustomerId(null);
+      setCustomerPickerQuery('');
       setShowCreateForm(false);
       await load();
       router.push(routes.jobDetails(saved.id));
@@ -225,20 +248,62 @@ export function JobsScreen() {
                     value={name}
                   />
                   {customers.length > 0 ? (
-                    <View style={styles.chips}>
-                      <Chip
-                        label="Musterisiz"
-                        selected={selectedCustomerId === null}
-                        onPress={() => setSelectedCustomerId(null)}
+                    <View style={styles.customerPicker}>
+                      <Text style={styles.formLabel}>Müşteri</Text>
+                      <View style={styles.selectedCustomerRow}>
+                        <Text numberOfLines={1} style={styles.selectedCustomerText}>
+                          {selectedCustomer?.fullName ?? 'Müşterisiz iş'}
+                        </Text>
+                        {selectedCustomer ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              setSelectedCustomerId(null);
+                              setCustomerPickerQuery('');
+                            }}
+                            style={styles.clearSelectionButton}
+                          >
+                            <Text style={styles.clearSelectionText}>Temizle</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                      <TextInput
+                        accessibilityLabel="Müşteri ara"
+                        autoCorrect={false}
+                        onChangeText={setCustomerPickerQuery}
+                        placeholder="Listeden müşteri seç"
+                        placeholderTextColor={colors.textSecondary}
+                        returnKeyType="search"
+                        style={styles.input}
+                        value={customerPickerQuery}
                       />
-                      {customers.slice(0, 8).map((customer) => (
-                        <Chip
-                          key={customer.id}
-                          label={customer.fullName}
-                          selected={selectedCustomerId === customer.id}
-                          onPress={() => setSelectedCustomerId(customer.id)}
-                        />
-                      ))}
+                      {customerPickerQuery.trim() ? (
+                        <View style={styles.customerResultList}>
+                          <CustomerResult
+                            title="Müşterisiz iş oluştur"
+                            selected={selectedCustomerId === null}
+                            onPress={() => {
+                              setSelectedCustomerId(null);
+                              setCustomerPickerQuery('');
+                            }}
+                          />
+                          {customerPickerResults.map((customer) => (
+                            <CustomerResult
+                              key={customer.id}
+                              title={customer.fullName}
+                              subtitle={customer.phone ?? customer.address ?? undefined}
+                              selected={selectedCustomerId === customer.id}
+                              onPress={() => {
+                                setSelectedCustomerId(customer.id);
+                                setCustomerPickerQuery('');
+                              }}
+                            />
+                          ))}
+                          {customerPickerResults.length === 0 ? (
+                            <Text style={styles.emptyCustomerResult}>Müşteri bulunamadı.</Text>
+                          ) : null}
+                        </View>
+                      ) : null}
                     </View>
                   ) : null}
                   {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -298,6 +363,38 @@ function SummaryBox({ label, value }: { label: string; value: string }) {
       <Text style={styles.summaryLabel}>{label}</Text>
       <Text style={styles.summaryValue}>{value}</Text>
     </View>
+  );
+}
+
+function CustomerResult({
+  title,
+  subtitle,
+  selected,
+  onPress,
+}: {
+  title: string;
+  subtitle?: string | undefined;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.customerResultRow, selected ? styles.customerResultSelected : null]}
+    >
+      <View style={styles.customerResultMain}>
+        <Text numberOfLines={1} style={styles.customerResultName}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text numberOfLines={1} style={styles.customerResultMeta}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {selected ? <Text style={styles.customerResultCheck}>Seçili</Text> : null}
+    </Pressable>
   );
 }
 
@@ -441,14 +538,85 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: spacing.sm,
   },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
   chipButton: {
     minHeight: 38,
     paddingHorizontal: spacing.sm,
+  },
+  customerPicker: {
+    gap: spacing.xs,
+  },
+  formLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
+  },
+  selectedCustomerRow: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minHeight: 40,
+    paddingHorizontal: spacing.sm,
+  },
+  selectedCustomerText: {
+    ...typography.body,
+    color: colors.textPrimary,
+    flex: 1,
+    fontWeight: '700',
+  },
+  clearSelectionButton: {
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+  },
+  clearSelectionText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  customerResultList: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  customerResultRow: {
+    alignItems: 'center',
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  customerResultSelected: {
+    backgroundColor: '#E7F1EE',
+  },
+  customerResultMain: {
+    flex: 1,
+  },
+  customerResultName: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '700',
+  },
+  customerResultMeta: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  customerResultCheck: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  emptyCustomerResult: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    padding: spacing.sm,
   },
   resultText: {
     ...typography.caption,

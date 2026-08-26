@@ -17,9 +17,9 @@ import {
 } from '../../../database/repositories/createRepositories';
 import { UserPermission } from '../../../domain/access/userAccess';
 import { RepositoryError } from '../../../domain/designs/errors';
-import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
-import { colors, spacing, typography } from '../../../theme';
 import { logger } from '../../../services/logger';
+import { colors, spacing, typography } from '../../../theme';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
 type QuickAction = {
   title: string;
@@ -133,7 +133,7 @@ export function HomeScreen() {
         lowStockItems: lowStockItems.length,
       });
       if (failedParts.length > 0) {
-        setStatsError('BazÄ± Ã¶zet bilgiler yÃ¼klenemedi. Firma kodu ve internet baÄŸlantÄ±sÄ±nÄ± kontrol edin.');
+        setStatsError('Bazı özet bilgiler yüklenemedi. Firma kodu ve internet bağlantısını kontrol edin.');
       }
     } catch (error) {
       logger.error('Home stats load failed', error);
@@ -159,7 +159,11 @@ export function HomeScreen() {
         <Text style={styles.subtitle}>İş, tasarım, teklif ve üretimi tek yerden takip edin.</Text>
 
         <View style={styles.heroActions}>
-          <AppButton label="+ Yeni İş" onPress={() => router.push(routes.jobs)} style={styles.heroButton} />
+          <AppButton
+            label="+ Yeni İş"
+            onPress={() => router.push({ pathname: routes.jobs, params: { create: '1' } })}
+            style={styles.heroButton}
+          />
           <AppButton
             label="+ Yeni Tasarım"
             onPress={() => router.push(routes.newDesign)}
@@ -253,8 +257,8 @@ async function safeLoadHomePart<T>(
   try {
     return { ok: true, data: await loader() };
   } catch (error) {
-    if (isExpectedWorkspaceError(error)) {
-      logger.info('Home stats skipped until company workspace is ready', { part });
+    if (isExpectedWorkspaceError(error) || isPermissionDeniedError(error)) {
+      logger.info('Home stats skipped until workspace or role is ready', { part });
     } else {
       logger.error('Home stats part load failed', error, {
         screen: 'home',
@@ -268,6 +272,16 @@ async function safeLoadHomePart<T>(
 
 function isExpectedWorkspaceError(error: unknown): boolean {
   return error instanceof RepositoryError && error.message.includes('Firebase company workspace is required');
+}
+
+function isPermissionDeniedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const code = 'code' in error ? String(error.code) : '';
+  const message = 'message' in error ? String(error.message) : '';
+  return code === 'permission-denied' || message.includes('Missing or insufficient permissions');
 }
 
 function getLocalDateString(): string {

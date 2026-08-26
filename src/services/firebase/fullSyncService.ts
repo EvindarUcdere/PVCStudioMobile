@@ -468,15 +468,15 @@ export async function restoreAllCloudDataToLocal(): Promise<FullSyncResult | nul
     const localCustomers = await customerRepository.list({ includeDeleted: true, limit: 1000 });
     const localDesigns = await designRepository.list({ includeDeleted: true, limit: 1000 });
     const localJobs = await jobRepository.list({ includeDeleted: true, limit: 1000 });
-    const customerSnapshots = await getDocs(collection(workspaceDoc, 'customers'));
-    const designSnapshots = await getDocs(collection(workspaceDoc, 'designs'));
-    const jobSnapshots = await getDocs(collection(workspaceDoc, 'jobProjects'));
-    const quoteSnapshots = await getDocs(collection(workspaceDoc, 'quotes'));
-    const cashTransactionSnapshots = await getDocs(collection(workspaceDoc, 'cashTransactions'));
-    const stockItemSnapshots = await getDocs(collection(workspaceDoc, 'stockItems'));
-    const stockConsumptionSnapshots = await getDocs(collection(workspaceDoc, 'stockConsumptions'));
-    const activityLogSnapshots = await getDocs(collection(workspaceDoc, 'activityLogs'));
-    const pricingSnapshots = await getDocs(collection(workspaceDoc, 'settings'));
+    const customerSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'customers'), 'customers');
+    const designSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'designs'), 'designs');
+    const jobSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'jobProjects'), 'jobProjects');
+    const quoteSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'quotes'), 'quotes');
+    const cashTransactionSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'cashTransactions'), 'cashTransactions');
+    const stockItemSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'stockItems'), 'stockItems');
+    const stockConsumptionSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'stockConsumptions'), 'stockConsumptions');
+    const activityLogSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'activityLogs'), 'activityLogs');
+    const pricingSnapshots = await getDocsOrEmpty(collection(workspaceDoc, 'settings'), 'settings');
     let restoredCustomers = 0;
     let restoredDesigns = 0;
     let restoredJobs = 0;
@@ -701,6 +701,32 @@ export async function restoreAllCloudDataToLocal(): Promise<FullSyncResult | nul
 
 function isCloudNewer(cloudUpdatedAt: string, localUpdatedAt: string): boolean {
   return new Date(cloudUpdatedAt).getTime() > new Date(localUpdatedAt).getTime();
+}
+
+async function getDocsOrEmpty(
+  queryRef: Parameters<typeof getDocs>[0],
+  collectionName: string,
+): Promise<Awaited<ReturnType<typeof getDocs>>> {
+  try {
+    return await getDocs(queryRef);
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      logger.info('Cloud restore skipped collection without role permission', { collectionName });
+      return { docs: [], size: 0 } as unknown as Awaited<ReturnType<typeof getDocs>>;
+    }
+
+    throw error;
+  }
+}
+
+function isPermissionDeniedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const code = 'code' in error ? String(error.code) : '';
+  const message = 'message' in error ? String(error.message) : '';
+  return code === 'permission-denied' || message.includes('Missing or insufficient permissions');
 }
 
 function normalizeCloudDesign(design: DesignProject): DesignProject {
