@@ -54,29 +54,63 @@ service cloud.firestore {
         && companyData(companyId).memberRoles[request.auth.uid] in roles;
     }
 
+    function hasLicenseRole(companyId, roles) {
+      return activeLicenseUser(companyId)
+        && 'activeRoleSeats' in licenseData(companyId)
+        && (
+          (
+            'ADMIN' in licenseData(companyId).activeRoleSeats
+            && licenseData(companyId).activeRoleSeats.ADMIN == request.auth.uid
+            && 'ADMIN' in roles
+          )
+          || (
+            'WORKSHOP' in licenseData(companyId).activeRoleSeats
+            && licenseData(companyId).activeRoleSeats.WORKSHOP == request.auth.uid
+            && 'WORKSHOP' in roles
+          )
+          || (
+            'DESIGNER' in licenseData(companyId).activeRoleSeats
+            && licenseData(companyId).activeRoleSeats.DESIGNER == request.auth.uid
+            && 'DESIGNER' in roles
+          )
+        );
+    }
+
+    function hasAppRole(companyId, roles) {
+      return hasCompanyRole(companyId, roles) || hasLicenseRole(companyId, roles);
+    }
+
     function isCompanyAdmin(companyId) {
       return (
           hasCompany(companyId)
           && isCompanyMember(companyId)
           && companyData(companyId).ownerUserId == request.auth.uid
         )
-        || hasCompanyRole(companyId, ['ADMIN']);
+        || hasAppRole(companyId, ['ADMIN']);
     }
 
     function canWriteSales(companyId) {
-      return hasCompanyRole(companyId, ['ADMIN', 'SALES']);
+      return hasCompanyRole(companyId, ['ADMIN', 'SALES'])
+        || hasLicenseRole(companyId, ['ADMIN', 'DESIGNER']);
     }
 
     function canWriteProduction(companyId) {
-      return hasCompanyRole(companyId, ['ADMIN', 'PRODUCTION']);
+      return hasCompanyRole(companyId, ['ADMIN', 'PRODUCTION'])
+        || hasLicenseRole(companyId, ['ADMIN', 'WORKSHOP']);
     }
 
     function canWriteWarehouse(companyId) {
-      return hasCompanyRole(companyId, ['ADMIN', 'WAREHOUSE']);
+      return hasCompanyRole(companyId, ['ADMIN', 'WAREHOUSE'])
+        || hasLicenseRole(companyId, ['ADMIN', 'WORKSHOP']);
     }
 
     function canWritePricing(companyId) {
-      return hasCompanyRole(companyId, ['ADMIN']);
+      return hasAppRole(companyId, ['ADMIN']);
+    }
+
+    function canWriteJobs(companyId) {
+      return hasCompanyRole(companyId, ['ADMIN', 'SALES', 'PRODUCTION'])
+        || hasLicenseRole(companyId, ['ADMIN', 'DESIGNER']);
     }
 
     function companyDocumentShape(companyId) {
@@ -262,13 +296,13 @@ service cloud.firestore {
         allow read: if isCompanyMember(companyId);
         allow create, update: if settingId == 'pricing-settings'
           ? canWritePricing(companyId)
-          : hasCompanyRole(companyId, ['ADMIN']);
+          : hasAppRole(companyId, ['ADMIN']);
         allow delete: if false;
       }
 
       match /sync/{syncId} {
         allow read: if isCompanyMember(companyId);
-        allow create, update: if hasCompanyRole(companyId, ['ADMIN']);
+        allow create, update: if hasAppRole(companyId, ['ADMIN']);
         allow delete: if false;
       }
 
@@ -328,7 +362,7 @@ service cloud.firestore {
         allow create: if validInventoryMovement(companyId, movementId)
           && (
             request.resource.data.movementType == 'ADJUST'
-              ? hasCompanyRole(companyId, ['ADMIN'])
+              ? hasAppRole(companyId, ['ADMIN'])
               : canWriteWarehouse(companyId)
           );
         allow update, delete: if false;
@@ -356,7 +390,7 @@ service cloud.firestore {
 
       match /jobProjects/{jobId} {
         allow read: if isCompanyMember(companyId);
-        allow create, update: if hasCompanyRole(companyId, ['ADMIN', 'SALES', 'PRODUCTION']);
+        allow create, update: if canWriteJobs(companyId);
         allow delete: if false;
       }
 
