@@ -14,6 +14,7 @@ import { colors, radius, spacing, typography } from '../../../theme';
 type DesignSpecificationPickerProps = {
   design: DesignProject;
   rates: PriceEstimateRates;
+  showPrices?: boolean;
   onSelectProfileSystem: (option: ProfileSystemPriceOption) => void;
   onSelectGlassType: (option: GlassPriceOption) => void;
 };
@@ -21,6 +22,7 @@ type DesignSpecificationPickerProps = {
 export function DesignSpecificationPicker({
   design,
   rates,
+  showPrices = true,
   onSelectProfileSystem,
   onSelectGlassType,
 }: DesignSpecificationPickerProps) {
@@ -38,13 +40,14 @@ export function DesignSpecificationPicker({
           <View style={styles.tableHeader}>
             <Text style={[styles.headerCell, styles.nameCell]}>Profil</Text>
             <Text style={[styles.headerCell, styles.sizeCell]}>Seri</Text>
-            <Text style={[styles.headerCell, styles.priceCell]}>TL/m</Text>
+            {showPrices ? <Text style={[styles.headerCell, styles.priceCell]}>TL/m</Text> : null}
           </View>
           {rates.profileSystems.map((option) => (
             <ProfileTableRow
               key={option.id}
               option={option}
               selected={selectedProfileId === option.id}
+              showPrices={showPrices}
               onPress={() => onSelectProfileSystem(option)}
             />
           ))}
@@ -57,13 +60,14 @@ export function DesignSpecificationPicker({
             <View style={styles.tableHeader}>
               <Text style={[styles.headerCell, styles.nameCell]}>Cam</Text>
               <Text style={[styles.headerCell, styles.sizeCell]}>Formul</Text>
-              <Text style={[styles.headerCell, styles.priceCell]}>TL/m2</Text>
+              {showPrices ? <Text style={[styles.headerCell, styles.priceCell]}>TL/m2</Text> : null}
             </View>
             {rates.glassTypes.map((option) => (
               <GlassTableRow
                 key={option.id}
                 option={option}
                 selected={selectedGlassId === option.id}
+                showPrices={showPrices}
                 onPress={() => onSelectGlassType(option)}
               />
             ))}
@@ -77,10 +81,12 @@ export function DesignSpecificationPicker({
 function ProfileTableRow({
   option,
   selected,
+  showPrices,
   onPress,
 }: {
   option: ProfileSystemPriceOption;
   selected: boolean;
+  showPrices: boolean;
   onPress: () => void;
 }) {
   return (
@@ -95,9 +101,11 @@ function ProfileTableRow({
       <Text numberOfLines={1} style={styles.sizeText}>
         {option.profileWidth} mm
       </Text>
-      <Text numberOfLines={1} style={styles.priceText}>
-        {formatCurrency(option.meterPrice)}
-      </Text>
+      {showPrices ? (
+        <Text numberOfLines={1} style={styles.priceText}>
+          {formatCurrency(option.meterPrice)}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -105,10 +113,12 @@ function ProfileTableRow({
 function GlassTableRow({
   option,
   selected,
+  showPrices,
   onPress,
 }: {
   option: GlassPriceOption;
   selected: boolean;
+  showPrices: boolean;
   onPress: () => void;
 }) {
   return (
@@ -123,9 +133,11 @@ function GlassTableRow({
       <Text numberOfLines={1} style={styles.sizeText}>
         {option.formula ?? 'Ozel'}
       </Text>
-      <Text numberOfLines={1} style={styles.priceText}>
-        {formatCurrency(option.squareMeterPrice)}
-      </Text>
+      {showPrices ? (
+        <Text numberOfLines={1} style={styles.priceText}>
+          {formatCurrency(option.squareMeterPrice)}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }

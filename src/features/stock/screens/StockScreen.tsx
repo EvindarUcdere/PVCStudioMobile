@@ -615,11 +615,14 @@ export function StockScreen() {
                       <TextInput
                         accessibilityLabel="Referans id"
                         onChangeText={(value) => updateRealInventoryForm('referenceId', value)}
-                        placeholder="Profil / aksesuar / sac referans id"
+                        placeholder="Uretim referans id"
                         placeholderTextColor={colors.textSecondary}
                         style={styles.input}
                         value={realInventoryForm.referenceId}
                       />
+                      <Text style={styles.caption}>
+                        Profil: profil sistem id/kodu. Aksesuar: BOM accessoryId. PVC dolgu: pvc-panel. Sineklik: insect-screen:fixed, insect-screen:sliding-horizontal veya insect-screen:sliding-vertical. Vida: screw. Sarf: sarf kuralindaki referans kodu.
+                      </Text>
                       <View style={styles.row}>
                         <TextInput
                           accessibilityLabel="Stok kodu"

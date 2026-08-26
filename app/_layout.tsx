@@ -9,6 +9,7 @@ import { AppScreen } from '../src/components/ui/AppScreen';
 import { EmptyState } from '../src/components/ui/EmptyState';
 import { LoadingScreen } from '../src/components/ui/LoadingScreen';
 import { routes } from '../src/constants/routes';
+import { isLocalUserRoleAuthenticated } from '../src/database/repositories/LocalUserSettingsRepository';
 import { useAppInitialization } from '../src/hooks/useAppInitialization';
 import { installRemoteErrorReporting } from '../src/services/errorReportingService';
 import { ensureCompanyWorkspace } from '../src/services/firebase/companyWorkspaceService';
@@ -76,15 +77,23 @@ export default function RootLayout() {
         return;
       }
 
-      verifiedCompanyIdRef.current = license.companyId;
-
       if (license.source === 'firebase') {
         const workspaceCompanyId = await ensureCompanyWorkspace();
         if (!workspaceCompanyId) {
           verifiedCompanyIdRef.current = null;
           router.replace(routes.companyProfile);
+          return;
         }
       }
+
+      const roleAuthenticated = await isLocalUserRoleAuthenticated();
+      if (!roleAuthenticated) {
+        verifiedCompanyIdRef.current = null;
+        router.replace(routes.companyProfile);
+        return;
+      }
+
+      verifiedCompanyIdRef.current = license.companyId;
     } catch (error) {
       verifiedCompanyIdRef.current = null;
       logger.error('Firma erisim kontrolu basarisiz oldu', error, {

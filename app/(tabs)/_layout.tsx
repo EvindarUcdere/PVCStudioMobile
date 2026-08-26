@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCurrentUserAccess } from '../../src/features/access/useCurrentUserAccess';
 import { colors, radius, shadows, spacing } from '../../src/theme';
 
 type TabIconName = keyof typeof Ionicons.glyphMap;
@@ -34,6 +35,7 @@ function TabIcon({ name, focused }: { name: TabIconName; focused: boolean }) {
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const access = useCurrentUserAccess();
   const bottomInset = Math.max(insets.bottom, spacing.sm);
   const tabBarHeight = 64 + bottomInset;
 
@@ -66,7 +68,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="designs"
         options={{
-          title: 'Tasarımlar',
+          title: 'Tasarimlar',
+          ...(access.has('VIEW_DESIGNS') ? {} : { href: null }),
           tabBarIcon: ({ focused }) => <TabIcon name="albums-outline" focused={focused} />,
         }}
       />
@@ -74,6 +77,7 @@ export default function TabsLayout() {
         name="new-design"
         options={{
           title: '',
+          ...(access.has('MANAGE_DESIGNS') ? {} : { href: null }),
           tabBarLabel: () => null,
           tabBarIcon: ({ focused }) => <NewTabIcon focused={focused} />,
         }}
@@ -81,14 +85,15 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="customers"
         options={{
-          title: 'Müşteriler',
+          title: 'Musteriler',
+          ...(access.has('VIEW_CUSTOMERS') ? {} : { href: null }),
           tabBarIcon: ({ focused }) => <TabIcon name="people-outline" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="more"
         options={{
-          title: 'Diğer',
+          title: 'Diger',
           tabBarIcon: ({ focused }) => <TabIcon name="menu-outline" focused={focused} />,
         }}
       />

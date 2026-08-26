@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppHeader } from '../../../components/ui/AppHeader';
@@ -13,11 +13,14 @@ import {
 import {
   getLocalOperatorName,
   saveLocalOperatorName,
+  saveLocalUserRole,
+  saveLocalUserRoleAuthenticated,
 } from '../../../database/repositories/LocalUserSettingsRepository';
 import {
   CompanyProfile,
   defaultCompanyProfile,
 } from '../../../domain/company/entities/CompanyProfile';
+import { UserRole, userRoleOptions } from '../../../domain/access/userAccess';
 import {
   signOutFirebaseUser,
 } from '../../../services/firebase/firebaseAuthService';
@@ -31,7 +34,9 @@ import { restoreAllCloudDataToLocal } from '../../../services/firebase/fullSyncS
 import {
   getLicenseSeatSummary,
   LicenseSeatSummary,
+  releaseLicenseRoleSeat,
   releaseCurrentLicenseSeat,
+  validateLicenseRolePassword,
   validateAndJoinLicense,
 } from '../../../services/firebase/licenseService';
 import { logger } from '../../../services/logger';
@@ -53,6 +58,8 @@ export function CompanyProfileScreen() {
   const [values, setValues] = useState<CompanyProfileForm>(toFormValues(defaultCompanyProfile));
   const [companyCodeInput, setCompanyCodeInput] = useState('');
   const [operatorName, setOperatorName] = useState('');
+  const [loginRole, setLoginRole] = useState<UserRole>('ADMIN');
+  const [rolePassword, setRolePassword] = useState('');
   const [savedCompanyId, setSavedCompanyId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -120,6 +127,20 @@ export function CompanyProfileScreen() {
     setIsSaving(false);
   }
 
+  async function authenticateSelectedRole(companyId: string): Promise<boolean> {
+    const roleValidation = await validateLicenseRolePassword(companyId, loginRole, rolePassword);
+    if (!roleValidation.ok) {
+      await releaseCurrentLicenseSeat(companyId);
+      setError(roleValidation.message);
+      return false;
+    }
+
+    await saveLocalUserRole(loginRole);
+    await saveLocalUserRoleAuthenticated(true);
+    setRolePassword('');
+    return true;
+  }
+
   async function save() {
     if (submitLockRef.current) {
       return;
@@ -163,6 +184,10 @@ export function CompanyProfileScreen() {
 
       const savedProfile = await saveCompanyProfile(parsed);
       await saveLocalOperatorName(operatorName);
+      const roleAuthenticated = await authenticateSelectedRole(parsed.companyId);
+      if (!roleAuthenticated) {
+        return;
+      }
       setValues(toFormValues(savedProfile));
       const normalizedCompanyId = normalizeCompanyId(savedProfile.companyId);
       setCompanyCodeInput(normalizedCompanyId);
@@ -202,6 +227,37 @@ export function CompanyProfileScreen() {
     }
   }
 
+  async function releaseRoleSeat(role: UserRole) {
+    const companyId = normalizeCompanyId(companyCodeInput);
+    if (!firebaseReady || !companyId) {
+      setError('Rol koltugunu bosaltmak icin firma kodu ve Firebase gerekli.');
+      return;
+    }
+
+    setIsLicenseBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const adminValidation = await validateLicenseRolePassword(companyId, 'ADMIN', rolePassword);
+      if (!adminValidation.ok) {
+        setError(`Rol koltugu bosaltmak icin yonetici sifresi gerekli. ${adminValidation.message}`);
+        return;
+      }
+
+      const released = await releaseLicenseRoleSeat(companyId, role);
+      if (!released) {
+        setError('Rol koltugu bosaltilamadi.');
+        return;
+      }
+
+      setRolePassword('');
+      await loadLicenseSummary(companyId);
+      setMessage(`${role} rol koltugu bosaltildi.`);
+    } finally {
+      setIsLicenseBusy(false);
+    }
+  }
+
   function confirmLeaveCompany() {
     Alert.alert(
       'Firmadan çık',
@@ -232,10 +288,14 @@ export function CompanyProfileScreen() {
 
       await saveCompanyProfile(defaultCompanyProfile);
       await saveLocalOperatorName('');
+      await saveLocalUserRole('ADMIN');
+      await saveLocalUserRoleAuthenticated(false);
       setValues(toFormValues(defaultCompanyProfile));
       setCompanyCodeInput('');
       setSavedCompanyId('');
       setOperatorName('');
+      setLoginRole('ADMIN');
+      setRolePassword('');
       setLicenseSummary(null);
       setMessage('Bu cihaz firmadan ayrıldı. Tekrar firma koduyla giriş yapabilirsiniz.');
       router.replace(routes.companyProfile);
@@ -288,6 +348,10 @@ export function CompanyProfileScreen() {
 
       await saveCompanyProfile(parsed);
       await saveLocalOperatorName(operatorName);
+      const roleAuthenticated = await authenticateSelectedRole(parsed.companyId);
+      if (!roleAuthenticated) {
+        return;
+      }
       const result = await restoreAllCloudDataToLocal();
       if (!result) {
         setError('Firma kodu ile bulut verisine baglanilamadi. Kod ve internet baglantisini kontrol edin.');
@@ -461,6 +525,46 @@ export function CompanyProfileScreen() {
                 value={operatorName}
               />
             </View>
+            <View style={styles.field}>
+              <Text style={styles.label}>Giris rolu</Text>
+              <View style={styles.roleOptions}>
+                {userRoleOptions.map((option) => {
+                  const selected = loginRole === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setLoginRole(option.value);
+                        setRolePassword('');
+                        clearStatus();
+                      }}
+                      style={[styles.roleOption, selected ? styles.roleOptionSelected : null]}
+                    >
+                      <Text style={[styles.roleTitle, selected ? styles.roleTitleSelected : null]}>{option.label}</Text>
+                      <Text style={styles.statusCaption}>{option.description}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <View style={styles.field}>
+              <Text style={styles.label}>Rol sifresi</Text>
+              <TextInput
+                accessibilityLabel="Rol sifresi"
+                autoCapitalize="none"
+                autoCorrect={false}
+                onChangeText={(value) => {
+                  setRolePassword(value);
+                  clearStatus();
+                }}
+                placeholder="Secilen role ait sifre"
+                placeholderTextColor={colors.textSecondary}
+                secureTextEntry
+                style={styles.input}
+                value={rolePassword}
+              />
+            </View>
             {fields.map((field) => (
               <View key={field.key} style={styles.field}>
                 <Text style={styles.label}>{field.label}</Text>
@@ -500,7 +604,7 @@ export function CompanyProfileScreen() {
                 </Text>
                 {licenseSummary.seats.map((seat, index) => (
                   <Text key={seat.userId} style={styles.statusCaption}>
-                    {index + 1}. {seat.userId.slice(0, 10)}... {seat.isCurrentDevice ? '(bu cihaz)' : ''}
+                    {index + 1}. {seat.userId.slice(0, 10)}... {seat.roles.length > 0 ? ` ${seat.roles.join(', ')}` : 'rol yok'} {seat.isCurrentDevice ? '(bu cihaz)' : ''}
                   </Text>
                 ))}
               </View>
@@ -524,6 +628,21 @@ export function CompanyProfileScreen() {
                 onPress={() => void releaseThisDeviceSeat()}
                 style={styles.flexButton}
               />
+            </View>
+            <Text style={styles.statusCaption}>
+              Rol koltugu bosaltmak icin Rol sifresi alanina yonetici sifresi yazin.
+            </Text>
+            <View style={styles.roleReleaseGrid}>
+              {userRoleOptions.map((option) => (
+                <AppButton
+                  key={option.value}
+                  label={`${option.label} Bosalt`}
+                  variant="secondary"
+                  loading={isLicenseBusy}
+                  disabled={isLicenseBusy}
+                  onPress={() => void releaseRoleSeat(option.value)}
+                />
+              ))}
             </View>
             <AppButton
               label="Firmadan Çık"
@@ -628,6 +747,29 @@ const styles = StyleSheet.create({
   field: {
     gap: spacing.xs,
   },
+  roleOptions: {
+    gap: spacing.sm,
+  },
+  roleOption: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.md,
+  },
+  roleOptionSelected: {
+    backgroundColor: '#E7F1EE',
+    borderColor: colors.primary,
+  },
+  roleTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '700',
+  },
+  roleTitleSelected: {
+    color: colors.primary,
+  },
   label: {
     ...typography.caption,
     color: colors.textSecondary,
@@ -648,6 +790,9 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  roleReleaseGrid: {
     gap: spacing.sm,
   },
   flexButton: {

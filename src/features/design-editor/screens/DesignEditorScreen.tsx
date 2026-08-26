@@ -62,6 +62,7 @@ import {
 } from '../../../utils/inputValidation';
 import { CustomerSelector } from '../../customers/components/CustomerSelector';
 import { JobStatusSelector } from '../../designs/components/JobStatusSelector';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { DesignCanvas } from '../components/DesignCanvas';
 import { DesignMaterialSummaryCard } from '../components/DesignMaterialSummaryCard';
 import { DesignPriceEstimateCard } from '../components/DesignPriceEstimateCard';
@@ -71,6 +72,7 @@ import { SelectedPanelSheet } from '../components/SelectedPanelSheet';
 import { useDesignEditor } from '../hooks/useDesignEditor';
 
 export function DesignEditorScreen() {
+  const access = useCurrentUserAccess();
   const { designId } = useLocalSearchParams<{ designId: string }>();
   const {
     design,
@@ -768,6 +770,7 @@ export function DesignEditorScreen() {
                 <DesignSpecificationPicker
                   design={design}
                   rates={pricingRates}
+                  showPrices={access.has('VIEW_PRICES')}
                   onSelectProfileSystem={updateProfileSystem}
                   onSelectGlassType={updateDefaultGlass}
                 />
@@ -785,7 +788,7 @@ export function DesignEditorScreen() {
               </>
             ) : null}
             <DesignMaterialSummaryCard design={design} />
-            <DesignPriceEstimateCard design={design} />
+            {access.has('VIEW_PRICES') ? <DesignPriceEstimateCard design={design} /> : null}
             <DesignStockNeedsCard design={design} rates={pricingRates} />
             {!shutterOnly ? <SelectedPanelSheet design={design} selectedNodeId={selectedNodeId} /> : null}
           </ScrollView>

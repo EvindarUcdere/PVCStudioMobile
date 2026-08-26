@@ -12,12 +12,15 @@ import { createDesignRepository } from '../../../database/repositories/createRep
 import { calculateDesignPriceEstimate } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
+import { AccessDeniedScreen } from '../../access/AccessDeniedScreen';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { preparePdfDataForDesign } from '../services/pdfDataPreparationService';
 import { buildCustomerQuotePdfHtml, buildProductionPdfHtml, sharePdfHtml } from '../services/pdfService';
 
 type PdfPreviewType = 'quote' | 'production';
 
 export function PdfPreviewScreen() {
+  const access = useCurrentUserAccess();
   const { designId, type, customerName, customerPhone, note } = useLocalSearchParams<{
     designId: string;
     type?: PdfPreviewType;
@@ -31,11 +34,17 @@ export function PdfPreviewScreen() {
   const [isSharing, setIsSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const previewType: PdfPreviewType = type === 'production' ? 'production' : 'quote';
+  const canOpenPreview = previewType === 'production' ? access.has('VIEW_WORKSHOP') : access.has('VIEW_QUOTES');
 
   useEffect(() => {
     let isActive = true;
 
     async function loadPreview() {
+      if (!canOpenPreview) {
+        setIsLoading(false);
+        return;
+      }
+
       if (!designId) {
         setError('Tasarim kaydi bulunamadi.');
         setIsLoading(false);
@@ -91,7 +100,7 @@ export function PdfPreviewScreen() {
     return () => {
       isActive = false;
     };
-  }, [customerName, customerPhone, designId, note, previewType]);
+  }, [canOpenPreview, customerName, customerPhone, designId, note, previewType]);
 
   async function sharePreviewPdf() {
     if (!html || isSharing) {
@@ -109,12 +118,16 @@ export function PdfPreviewScreen() {
     }
   }
 
-  if (isLoading) {
+  if (access.isLoading || isLoading) {
     return (
       <AppScreen centered scroll={false}>
         <ActivityIndicator color={colors.primary} />
       </AppScreen>
     );
+  }
+
+  if (!canOpenPreview) {
+    return <AccessDeniedScreen />;
   }
 
   if (error || !html) {

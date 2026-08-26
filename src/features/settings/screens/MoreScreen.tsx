@@ -8,16 +8,19 @@ import { AppCard } from '../../../components/ui/AppCard';
 import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { routes } from '../../../constants/routes';
+import { UserPermission } from '../../../domain/access/userAccess';
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
 import {
   backupAllLocalDataToCloud,
   restoreAllCloudDataToLocal,
 } from '../../../services/firebase/fullSyncService';
 import { colors, spacing, typography } from '../../../theme';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
 type MoreOption = {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
+  permission: UserPermission;
   state?: string;
   onPress?: () => void;
 };
@@ -26,90 +29,105 @@ const options: MoreOption[] = [
   {
     title: 'Teklifler',
     icon: 'document-text-outline',
-    state: 'Aç',
+    permission: 'VIEW_QUOTES',
+    state: 'Ac',
     onPress: () => router.push(routes.quotes),
   },
   {
-    title: 'Atölye',
+    title: 'Atolye',
     icon: 'construct-outline',
-    state: 'Aç',
+    permission: 'VIEW_WORKSHOP',
+    state: 'Ac',
     onPress: () => router.push(routes.workshop),
   },
   {
     title: 'Gelir / Gider',
     icon: 'cash-outline',
-    state: 'Aç',
+    permission: 'VIEW_FINANCE',
+    state: 'Ac',
     onPress: () => router.push(routes.finance),
   },
   {
-    title: 'İşler',
+    title: 'Isler',
     icon: 'briefcase-outline',
-    state: 'Aç',
+    permission: 'VIEW_JOBS',
+    state: 'Ac',
     onPress: () => router.push(routes.jobs),
   },
   {
     title: 'Urunler',
     icon: 'cube-outline',
+    permission: 'VIEW_STOCK',
     state: 'Liste',
     onPress: () => router.push(routes.products),
   },
   {
     title: 'Stok',
     icon: 'cube-outline',
-    state: 'Aç',
+    permission: 'VIEW_STOCK',
+    state: 'Ac',
     onPress: () => router.push(routes.stock),
   },
   {
     title: 'Hareketler',
     icon: 'time-outline',
-    state: 'Aç',
+    permission: 'MANAGE_SETTINGS',
+    state: 'Ac',
     onPress: () => router.push(routes.activity),
   },
   {
-    title: 'Geri Dönüşüm',
+    title: 'Geri Donusum',
     icon: 'refresh-circle-outline',
+    permission: 'MANAGE_SETTINGS',
     state: 'Geri al',
     onPress: () => router.push(routes.recycleBin),
   },
   {
-    title: 'Fiyat Ayarları',
+    title: 'Fiyat Ayarlari',
     icon: 'calculator-outline',
-    state: 'Aç',
+    permission: 'EDIT_PRICES',
+    state: 'Ac',
     onPress: () => router.push(routes.pricingSettings),
   },
   {
     title: 'Firma Bilgileri',
     icon: 'business-outline',
-    state: 'Aç',
+    permission: 'MANAGE_SETTINGS',
+    state: 'Ac',
     onPress: () => router.push(routes.companyProfile),
   },
   {
-    title: 'Profil Parçaları',
+    title: 'Profil Parcalari',
     icon: 'layers-outline',
-    state: 'Parça',
+    permission: 'MANAGE_SETTINGS',
+    state: 'Parca',
     onPress: () => router.push(routes.profileCatalog),
   },
   {
     title: 'Profil Sistemi',
     icon: 'cut-outline',
-    state: 'Üretim',
+    permission: 'MANAGE_SETTINGS',
+    state: 'Uretim',
     onPress: () => router.push(routes.productionProfileSettings),
   },
   {
-    title: 'Cam Kütüphanesi',
+    title: 'Cam Kutuphanesi',
     icon: 'grid-outline',
-    state: 'Düzenle',
+    permission: 'EDIT_PRICES',
+    state: 'Duzenle',
     onPress: () => router.push(routes.pricingSettings),
   },
   {
-    title: 'Uygulama Ayarları',
+    title: 'Uygulama Ayarlari',
     icon: 'settings-outline',
-    state: 'Açık',
+    permission: 'VIEW_JOBS',
+    state: 'Ac',
     onPress: () => router.push(routes.appSettings),
   },
   {
-    title: 'Hakkında',
+    title: 'Hakkinda',
     icon: 'information-circle-outline',
+    permission: 'VIEW_JOBS',
     state: 'PVC Studio',
     onPress: () => router.push(routes.about),
   },
@@ -117,13 +135,15 @@ const options: MoreOption[] = [
 
 export function MoreScreen() {
   const firebaseReady = isFirebaseConfigured();
+  const access = useCurrentUserAccess();
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const visibleOptions = options.filter((option) => access.has(option.permission));
 
   async function backupAll() {
     if (!firebaseReady) {
-      setSyncError('Firebase config girilmedi. Önce .env dosyasını doldurun.');
+      setSyncError('Firebase config girilmedi. Once .env dosyasini doldurun.');
       setSyncMessage(null);
       return;
     }
@@ -134,12 +154,12 @@ export function MoreScreen() {
     try {
       const result = await backupAllLocalDataToCloud();
       if (!result) {
-        setSyncError('Bulut yedeği başarısız oldu.');
+        setSyncError('Bulut yedegi basarisiz oldu.');
         return;
       }
 
       setSyncMessage(
-        `${result.customers} müşteri, ${result.jobs} iş, ${result.designs} tasarım, ${result.quotes} teklif, ${result.cashTransactions} kasa kaydı, ${result.stockItems} stok ürünü buluta yedeklendi. Firma kodu: ${result.companyId}`,
+        `${result.customers} musteri, ${result.jobs} is, ${result.designs} tasarim, ${result.quotes} teklif, ${result.cashTransactions} kasa kaydi, ${result.stockItems} stok urunu buluta yedeklendi. Firma kodu: ${result.companyId}`,
       );
     } finally {
       setIsSyncing(false);
@@ -148,7 +168,7 @@ export function MoreScreen() {
 
   async function restoreAll() {
     if (!firebaseReady) {
-      setSyncError('Firebase config girilmedi. Önce .env dosyasını doldurun.');
+      setSyncError('Firebase config girilmedi. Once .env dosyasini doldurun.');
       setSyncMessage(null);
       return;
     }
@@ -159,7 +179,7 @@ export function MoreScreen() {
     try {
       const result = await restoreAllCloudDataToLocal();
       if (!result) {
-        setSyncError('Buluttan geri yükleme başarısız oldu.');
+        setSyncError('Buluttan geri yukleme basarisiz oldu.');
         return;
       }
 
@@ -172,11 +192,11 @@ export function MoreScreen() {
         result.cashTransactions +
         result.stockItems;
       const cloudSummary = cloudTotals
-        ? `Bulutta ${cloudTotals.customers} müşteri, ${cloudTotals.jobs} iş, ${cloudTotals.designs} tasarım, ${cloudTotals.quotes} teklif, ${cloudTotals.cashTransactions} kasa kaydı, ${cloudTotals.stockItems} stok ürünü bulundu. `
+        ? `Bulutta ${cloudTotals.customers} musteri, ${cloudTotals.jobs} is, ${cloudTotals.designs} tasarim, ${cloudTotals.quotes} teklif, ${cloudTotals.cashTransactions} kasa kaydi, ${cloudTotals.stockItems} stok urunu bulundu. `
         : '';
 
       setSyncMessage(
-        `${cloudSummary}${updatedTotal} kayıt bu telefonda güncellendi. Veriler zaten güncelse 0 görünmesi normaldir. Firma kodu: ${result.companyId}`,
+        `${cloudSummary}${updatedTotal} kayit bu telefonda guncellendi. Veriler zaten guncelse 0 gorunmesi normaldir. Firma kodu: ${result.companyId}`,
       );
     } finally {
       setIsSyncing(false);
@@ -185,7 +205,7 @@ export function MoreScreen() {
 
   return (
     <AppScreen>
-      <AppHeader title="Diğer" subtitle="Fiyat, kütüphane, yedekleme ve firma ayarları." />
+      <AppHeader title="Diger" subtitle={`${access.profile.label} rolu icin acik ekranlar.`} />
       <View style={styles.statusCard}>
         <Ionicons
           name={firebaseReady ? 'cloud-done-outline' : 'cloud-offline-outline'}
@@ -195,43 +215,45 @@ export function MoreScreen() {
         <View style={styles.statusText}>
           <Text style={styles.statusTitle}>Firebase</Text>
           <Text style={styles.statusCaption}>
-            {firebaseReady ? 'Bulut yedekleme hazır' : 'Config girilmedi, lokal mod aktif'}
+            {firebaseReady ? 'Bulut yedekleme hazir' : 'Config girilmedi, lokal mod aktif'}
           </Text>
         </View>
       </View>
-      <AppCard style={styles.backupCard}>
-        <Text style={styles.backupTitle}>Yedekleme / Kurtarma</Text>
-        <Text style={styles.backupCaption}>
-          Normal kullanımda veriler internet varken otomatik senkronlanır. Bu butonları telefon
-          değişimi, sorun sonrası kurtarma veya elle güvenlik yedeği almak için kullanın.
-        </Text>
-        <View style={styles.syncActions}>
-          <AppButton
-            label="Tüm Verileri Buluta Yedekle"
-            variant="secondary"
-            loading={isSyncing}
-            disabled={isSyncing}
-            onPress={() => void backupAll()}
-            style={styles.syncButton}
-          />
-          <AppButton
-            label="Buluttaki Verileri Bu Telefona Al"
-            variant="secondary"
-            disabled={isSyncing}
-            onPress={() => void restoreAll()}
-            style={styles.syncButton}
-          />
-        </View>
-      </AppCard>
+      {access.has('MANAGE_SETTINGS') ? (
+        <AppCard style={styles.backupCard}>
+          <Text style={styles.backupTitle}>Yedekleme / Kurtarma</Text>
+          <Text style={styles.backupCaption}>
+            Normal kullanimda veriler internet varken otomatik senkronlanir. Bu butonlari telefon
+            degisimi, sorun sonrasi kurtarma veya elle guvenlik yedegi almak icin kullanin.
+          </Text>
+          <View style={styles.syncActions}>
+            <AppButton
+              label="Tum Verileri Buluta Yedekle"
+              variant="secondary"
+              loading={isSyncing}
+              disabled={isSyncing}
+              onPress={() => void backupAll()}
+              style={styles.syncButton}
+            />
+            <AppButton
+              label="Buluttaki Verileri Bu Telefona Al"
+              variant="secondary"
+              disabled={isSyncing}
+              onPress={() => void restoreAll()}
+              style={styles.syncButton}
+            />
+          </View>
+        </AppCard>
+      ) : null}
       {syncMessage ? <Text style={styles.success}>{syncMessage}</Text> : null}
       {syncError ? <Text style={styles.error}>{syncError}</Text> : null}
       <View style={styles.list}>
-        {options.map((option) => (
+        {visibleOptions.map((option) => (
           <AppCard key={option.title} onPress={option.onPress}>
             <View style={styles.optionRow}>
               <Ionicons name={option.icon} size={23} color={colors.primary} />
               <Text style={styles.optionTitle}>{option.title}</Text>
-              <Text style={styles.optionState}>{option.state ?? 'Aç'}</Text>
+              <Text style={styles.optionState}>{option.state ?? 'Ac'}</Text>
             </View>
           </AppCard>
         ))}

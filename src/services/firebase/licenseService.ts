@@ -1,6 +1,7 @@
 import { deleteField, doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 
 import { getLegacyLocalDeviceId } from '../../database/repositories/LocalUserSettingsRepository';
+import { UserRole } from '../../domain/access/userAccess';
 import { logger } from '../logger';
 import { ensureFirebaseUser } from './firebaseAuthService';
 import { getFirebaseServices } from './firebaseConfig';
@@ -24,6 +25,7 @@ export type LicenseValidationResult =
 export type LicenseSeat = {
   userId: string;
   isCurrentDevice: boolean;
+  roles: UserRole[];
 };
 
 export type LicenseSeatSummary = {
@@ -43,7 +45,24 @@ type LicenseDocument = {
   activeUserIds?: Record<string, boolean>;
   offlineEnabled?: boolean;
   offlineGraceDays?: number;
+  rolePasswords?: Partial<Record<UserRole, string>>;
+  activeRoleSeats?: Partial<Record<UserRole, string>>;
 };
+
+export type RolePasswordValidationResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason:
+        | 'firebase-not-configured'
+        | 'license-not-found'
+        | 'license-inactive'
+        | 'passwords-not-configured'
+        | 'invalid-password'
+        | 'role-in-use'
+        | 'unknown';
+      message: string;
+    };
 
 export async function validateAndJoinLicense(companyId: string): Promise<LicenseValidationResult> {
   const services = getFirebaseServices();
@@ -206,11 +225,15 @@ export async function getLicenseSeatSummary(companyId: string): Promise<LicenseS
 
     const license = licenseSnapshot.data;
     const activeUserIds = license.activeUserIds ?? {};
+    const activeRoleSeats = license.activeRoleSeats ?? {};
     const seats = Object.entries(activeUserIds)
       .filter(([, isActive]) => isActive === true)
       .map(([userId]) => ({
         userId,
         isCurrentDevice: userId === user.uid,
+        roles: Object.entries(activeRoleSeats)
+          .filter(([, roleUserId]) => roleUserId === userId)
+          .map(([role]) => role as UserRole),
       }));
     const maxUsers = typeof license.maxUsers === 'number' && license.maxUsers > 0 ? Math.floor(license.maxUsers) : null;
 
@@ -260,6 +283,12 @@ export async function releaseCurrentLicenseSeat(companyId: string): Promise<bool
         }
       });
 
+      Object.entries(license.activeRoleSeats ?? {}).forEach(([role, roleUserId]) => {
+        if (roleUserId === user.uid || (legacySeatId && roleUserId === legacySeatId)) {
+          updates[`activeRoleSeats.${role}`] = deleteField();
+        }
+      });
+
       transaction.update(licenseRef, updates);
     });
     return true;
@@ -267,6 +296,126 @@ export async function releaseCurrentLicenseSeat(companyId: string): Promise<bool
     logger.error('License seat release failed', error);
     return false;
   }
+}
+
+export async function releaseLicenseRoleSeat(companyId: string, role: UserRole): Promise<boolean> {
+  const services = getFirebaseServices();
+  if (!services) {
+    return false;
+  }
+
+  try {
+    const licenseRef = doc(services.firestore, 'licenses', companyId);
+    await runTransaction(services.firestore, async (transaction) => {
+      const snapshot = await transaction.get(licenseRef);
+      if (!snapshot.exists()) {
+        return;
+      }
+
+      transaction.update(licenseRef, {
+        [`activeRoleSeats.${role}`]: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    return true;
+  } catch (error) {
+    logger.error('License role seat release failed', error);
+    return false;
+  }
+}
+
+export async function validateLicenseRolePassword(
+  companyId: string,
+  role: UserRole,
+  password: string,
+): Promise<RolePasswordValidationResult> {
+  const services = getFirebaseServices();
+  const user = await ensureFirebaseUser();
+  if (!services || !user) {
+    return {
+      ok: false,
+      reason: 'firebase-not-configured',
+      message: 'Firebase hazir degil. Kullanici rolu sifresi kontrol edilemedi.',
+    };
+  }
+
+  try {
+    const licenseRef = doc(services.firestore, 'licenses', companyId);
+    return await runTransaction(services.firestore, async (transaction) => {
+      const snapshot = await transaction.get(licenseRef);
+      if (!snapshot.exists()) {
+        return {
+          ok: false as const,
+          reason: 'license-not-found' as const,
+          message: 'Bu firma kodu icin lisans bulunamadi.',
+        };
+      }
+
+      const license = snapshot.data() as LicenseDocument;
+      if (license.isActive !== true || isExpired(license.expiresAt)) {
+        return {
+          ok: false as const,
+          reason: 'license-inactive' as const,
+          message: 'Bu firma kodu aktif degil veya lisans suresi dolmus.',
+        };
+      }
+
+      const configuredPassword = license.rolePasswords?.[role]?.trim();
+      if (!configuredPassword) {
+        return {
+          ok: false as const,
+          reason: 'passwords-not-configured' as const,
+          message: 'Bu firma icin rol sifreleri lisans kaydinda tanimli degil.',
+        };
+      }
+
+      if (configuredPassword !== password.trim()) {
+        return {
+          ok: false as const,
+          reason: 'invalid-password' as const,
+          message: 'Kullanici rolu sifresi hatali.',
+        };
+      }
+
+      const activeRoleUserId = license.activeRoleSeats?.[role];
+      if (activeRoleUserId && activeRoleUserId !== user.uid) {
+        return {
+          ok: false as const,
+          reason: 'role-in-use' as const,
+          message: `${getRoleLabel(role)} rolu baska bir cihazda aktif. Once o cihazdan cikis yapin veya yoneticiden koltugu bosaltin.`,
+        };
+      }
+
+      transaction.set(
+        licenseRef,
+        {
+          activeRoleSeats: {
+            [role]: user.uid,
+          },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+
+      return { ok: true as const };
+    });
+  } catch (error) {
+    logger.error('License role password validation failed', error);
+    return {
+      ok: false,
+      reason: 'unknown',
+      message: 'Kullanici rolu sifresi kontrol edilirken hata olustu.',
+    };
+  }
+}
+
+function getRoleLabel(role: UserRole): string {
+  const labels: Record<UserRole, string> = {
+    ADMIN: 'Tam Yetkili',
+    WORKSHOP: 'Atolye',
+    DESIGNER: 'Tasarim / Is Emri',
+  };
+  return labels[role];
 }
 
 function isExpired(expiresAt: string | null | undefined): boolean {

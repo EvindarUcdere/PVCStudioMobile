@@ -48,6 +48,7 @@ import {
 } from '../../../services/firebase/productionOrderCloudService';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { preparePdfDataForDesign, PreparedPdfData } from '../../quotes/services/pdfDataPreparationService';
 import {
   shareJobProductionPdf,
@@ -65,6 +66,7 @@ type MaterialTotal = {
 };
 
 export function JobDetailsScreen() {
+  const access = useCurrentUserAccess();
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
   const [job, setJob] = useState<JobProject | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -654,12 +656,12 @@ export function JobDetailsScreen() {
         <Info label="Müşteri" value={customer?.fullName ?? 'Müşterisiz'} />
         <Info label="Durum" value={jobStatusLabels[job.status]} />
         <Info label="Tasarım sayısı" value={String(designs.length)} />
-        <Info label="Toplam teklif" value={formatCurrency(quoteTotal)} />
+        {access.has('VIEW_PRICES') ? <Info label="Toplam teklif" value={formatCurrency(quoteTotal)} /> : null}
         <AppButton
           label="İşi Atölyeye Gönder"
           loading={isSendingWorkshop}
-          disabled={isSendingWorkshop || designs.length === 0 || job.status === 'approved' || job.status === 'production'}
-          onPress={() => void sendJobToWorkshop()}
+          disabled={!access.has('MANAGE_JOBS') || isSendingWorkshop || designs.length === 0 || job.status === 'approved' || job.status === 'production'}
+          onPress={() => (access.has('MANAGE_JOBS') ? void sendJobToWorkshop() : undefined)}
         />
         <AppButton
           label="Toplu İmalat PDF"
@@ -742,15 +744,15 @@ export function JobDetailsScreen() {
             label="Stok Kontrol Et"
             variant="secondary"
             loading={isCheckingProductionStock}
-            disabled={isCheckingProductionStock || designs.length === 0}
-            onPress={() => void checkProductionStock()}
+            disabled={!access.has('MANAGE_PRODUCTION') || isCheckingProductionStock || designs.length === 0}
+            onPress={() => (access.has('MANAGE_PRODUCTION') ? void checkProductionStock() : undefined)}
             style={styles.stockActionButton}
           />
           <AppButton
             label="Uretime Ayir"
             loading={isReservingStock}
-            disabled={isReservingStock || !canReserveCurrentProductionStock}
-            onPress={confirmReserveProductionStock}
+            disabled={!access.has('MANAGE_PRODUCTION') || isReservingStock || !canReserveCurrentProductionStock}
+            onPress={() => (access.has('MANAGE_PRODUCTION') ? confirmReserveProductionStock() : undefined)}
             style={styles.stockActionButton}
           />
         </View>
@@ -759,16 +761,16 @@ export function JobDetailsScreen() {
             label="Malzemeyi Uretime Cikar"
             variant="secondary"
             loading={isConsumingStock}
-            disabled={isConsumingStock || trackedProductionRows.length === 0}
-            onPress={confirmConsumeProductionStock}
+            disabled={!access.has('MANAGE_PRODUCTION') || isConsumingStock || trackedProductionRows.length === 0}
+            onPress={() => (access.has('MANAGE_PRODUCTION') ? confirmConsumeProductionStock() : undefined)}
             style={styles.stockActionButton}
           />
           <AppButton
             label="Rezervasyonu Kaldir"
             variant="secondary"
             loading={isReleasingStock}
-            disabled={isReleasingStock || trackedProductionRows.length === 0}
-            onPress={confirmReleaseProductionStock}
+            disabled={!access.has('MANAGE_PRODUCTION') || isReleasingStock || trackedProductionRows.length === 0}
+            onPress={() => (access.has('MANAGE_PRODUCTION') ? confirmReleaseProductionStock() : undefined)}
             style={styles.stockActionButton}
           />
         </View>
@@ -811,14 +813,14 @@ export function JobDetailsScreen() {
         <Text style={styles.sectionTitle}>Teklif ve ödeme</Text>
         <Info label="Teklif durumu" value={quote ? quoteStatusLabel(quote.status) : 'Teklif yok'} />
         <Info label="Tasarım satırı" value={quote ? String(quote.items.length) : String(designs.length)} />
-        <Info label="Toplam tutar" value={formatCurrency(quoteTotal)} />
-        <Info label="Ödenen" value={formatCurrency(paidAmount)} />
-        <Info label="Kalan" value={formatCurrency(remainingAmount)} />
-        <Info
+        {access.has('VIEW_PRICES') ? <Info label="Toplam tutar" value={formatCurrency(quoteTotal)} /> : null}
+        {access.has('VIEW_PRICES') ? <Info label="Odenen" value={formatCurrency(paidAmount)} /> : null}
+        {access.has('VIEW_PRICES') ? <Info label="Kalan" value={formatCurrency(remainingAmount)} /> : null}
+        {access.has('VIEW_PRICES') ? <Info
           label="Sonraki vade"
           value={nextDueInstallment ? `${nextDueInstallment.dueDate} - ${formatCurrency(nextDueInstallment.amount)}` : 'Yok'}
-        />
-        <AppButton
+        /> : null}
+        {access.has('VIEW_QUOTES') ? <AppButton
           label={quote ? 'Teklif / Ödeme Aç' : 'Teklif Oluştur'}
           disabled={designs.length === 0}
           onPress={() => {
@@ -826,7 +828,7 @@ export function JobDetailsScreen() {
               router.push(routes.designQuote(designs[0].id));
             }
           }}
-        />
+        /> : null}
       </AppCard>
 
       <AppCard style={styles.summaryCard}>
@@ -851,7 +853,8 @@ export function JobDetailsScreen() {
         <AppButton
           label="Yeni Tasarım"
           variant="secondary"
-          onPress={() => router.push(routes.newDesignForJob(job.id, job.customerId))}
+          disabled={!access.has('MANAGE_DESIGNS')}
+          onPress={() => (access.has('MANAGE_DESIGNS') ? router.push(routes.newDesignForJob(job.id, job.customerId)) : undefined)}
           style={styles.smallButton}
         />
       </View>
@@ -869,9 +872,11 @@ export function JobDetailsScreen() {
             </Text>
             <View style={styles.designFooter}>
               <Text style={styles.caption}>{jobStatusLabels[design.jobStatus]}</Text>
-              <Text style={styles.designPrice}>
-                {formatCurrency(rates ? calculateDesignPriceEstimate(design, rates).total : 0)}
-              </Text>
+              {access.has('VIEW_PRICES') ? (
+                <Text style={styles.designPrice}>
+                  {formatCurrency(rates ? calculateDesignPriceEstimate(design, rates).total : 0)}
+                </Text>
+              ) : null}
             </View>
           </AppCard>
         ))

@@ -738,6 +738,86 @@ export function ProductionProfileSettingsScreen() {
     );
   }
 
+  async function saveCompanyProcessingRule(rule: CompanyProductionRule) {
+    const now = new Date().toISOString();
+    const previousRule = values.companyProductionRules.find((item) => item.id === rule.id) ?? null;
+    const nextRule = applyRuleVerificationTransition({
+      previous: previousRule,
+      next: {
+        ...rule,
+        companyId,
+        productionProfileSystemId: selectedProfile?.id ?? rule.productionProfileSystemId,
+        ruleType: 'PROCESSING',
+        updatedAt: now,
+      },
+    });
+
+    if (selectedProfile) {
+      const savedRule = await updateCompanyProductionRule(nextRule);
+      if (!savedRule) {
+        setError('Sarf kurali Firebase uzerine kaydedilemedi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Sarf kurali kaydedildi.');
+      return;
+    }
+
+    updateValue('companyProductionRules', upsertRuleByScope(values.companyProductionRules, nextRule));
+    setMessage('Sarf kurali taslaga eklendi. Profil kaydedilince buluta yazilacak.');
+  }
+
+  function confirmVerifyCompanyProcessingRule(rule: CompanyProductionRule) {
+    Alert.alert(
+      'Sarf kuralini dogrula',
+      'Bu sarf miktari ve hesap seklinin gercek uretimde kullandiginiz kural oldugunu dogruluyor musunuz?',
+      [
+        { text: 'Vazgec', style: 'cancel' },
+        {
+          text: 'Dogrula',
+          onPress: () => {
+            void verifyCompanyProcessingRule(rule);
+          },
+        },
+      ],
+    );
+  }
+
+  async function verifyCompanyProcessingRule(rule: CompanyProductionRule) {
+    const user = await ensureFirebaseUser();
+    await saveCompanyProcessingRule(verifyCompanyProductionRule({
+      next: rule,
+      userId: user?.uid ?? null,
+      verificationNote: rule.verificationNote ?? rule.note ?? null,
+    }));
+  }
+
+  async function unverifyCompanyProcessingRule(rule: CompanyProductionRule) {
+    await saveCompanyProcessingRule(removeCompanyProductionRuleVerification(rule));
+  }
+
+  async function archiveCompanyProcessingRule(rule: CompanyProductionRule) {
+    if (selectedProfile && !rule.id.startsWith('draft-rule-')) {
+      const archived = await archiveCompanyProductionRule(companyId, rule.id);
+      if (!archived) {
+        setError('Sarf kurali kaldirilamadi.');
+        return;
+      }
+      const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
+      updateValue('companyProductionRules', rules);
+      setMessage('Sarf kurali kaldirildi.');
+      return;
+    }
+
+    updateValue(
+      'companyProductionRules',
+      values.companyProductionRules.map((item) =>
+        item.id === rule.id ? { ...item, status: 'ARCHIVED', updatedAt: new Date().toISOString() } : item,
+      ),
+    );
+  }
+
   async function seedDemoProductionProfiles() {
     if (isSeedingDemo) {
       return;
@@ -823,6 +903,10 @@ export function ProductionProfileSettingsScreen() {
             onArchiveAccessoryRule={(rule) => void archiveCompanyAccessoryRule(rule)}
             onVerifyAccessoryRule={confirmVerifyCompanyAccessoryRule}
             onUnverifyAccessoryRule={(rule) => void unverifyCompanyAccessoryRule(rule)}
+            onSaveProcessingRule={(rule) => void saveCompanyProcessingRule(rule)}
+            onArchiveProcessingRule={(rule) => void archiveCompanyProcessingRule(rule)}
+            onVerifyProcessingRule={confirmVerifyCompanyProcessingRule}
+            onUnverifyProcessingRule={(rule) => void unverifyCompanyProcessingRule(rule)}
           />
           <AppButton
             label={showExpertFields ? 'Uzman Ayarlar?n? Gizle' : 'Uzman Ayarlar?n? G?ster'}
@@ -1629,6 +1713,10 @@ function MobileProfileEditor({
   onArchiveAccessoryRule,
   onVerifyAccessoryRule,
   onUnverifyAccessoryRule,
+  onSaveProcessingRule,
+  onArchiveProcessingRule,
+  onVerifyProcessingRule,
+  onUnverifyProcessingRule,
 }: {
   values: ProductionProfileFormValues;
   profiles: ProductionProfileSystem[];
@@ -1652,6 +1740,10 @@ function MobileProfileEditor({
   onArchiveAccessoryRule: (rule: CompanyProductionRule) => void;
   onVerifyAccessoryRule: (rule: CompanyProductionRule) => void;
   onUnverifyAccessoryRule: (rule: CompanyProductionRule) => void;
+  onSaveProcessingRule: (rule: CompanyProductionRule) => void;
+  onArchiveProcessingRule: (rule: CompanyProductionRule) => void;
+  onVerifyProcessingRule: (rule: CompanyProductionRule) => void;
+  onUnverifyProcessingRule: (rule: CompanyProductionRule) => void;
 }) {
   const [openSections, setOpenSections] = useState({
     profile: true,
@@ -1659,6 +1751,7 @@ function MobileProfileEditor({
     cutRules: false,
     glazingRules: false,
     accessoryRules: false,
+    processingRules: false,
     reinforcement: false,
     compatibility: false,
     technical: false,
@@ -1671,6 +1764,8 @@ function MobileProfileEditor({
   const [glazingRuleModalVisible, setGlazingRuleModalVisible] = useState(false);
   const [editingAccessoryRule, setEditingAccessoryRule] = useState<CompanyProductionRule | null>(null);
   const [accessoryRuleModalVisible, setAccessoryRuleModalVisible] = useState(false);
+  const [editingProcessingRule, setEditingProcessingRule] = useState<CompanyProductionRule | null>(null);
+  const [processingRuleModalVisible, setProcessingRuleModalVisible] = useState(false);
   const previewProfile = toProductionProfileSystem(
     values,
     selectedProfile?.companyId ?? 'preview-company',
@@ -1696,6 +1791,9 @@ function MobileProfileEditor({
   );
   const activeAccessoryRules = values.companyProductionRules.filter(
     (rule) => rule.ruleType === 'ACCESSORY' && rule.status !== 'ARCHIVED',
+  );
+  const activeProcessingRules = values.companyProductionRules.filter(
+    (rule) => rule.ruleType === 'PROCESSING' && rule.status !== 'ARCHIVED',
   );
   const isReinforcement = values.profileType === 'REINFORCEMENT';
   const canSelectReinforcement = !isReinforcement && values.profileType !== 'GLAZING_BEAD';
@@ -1763,6 +1861,24 @@ function MobileProfileEditor({
   function saveAccessoryRuleFromModal(rule: CompanyProductionRule) {
     onSaveAccessoryRule(rule);
     closeAccessoryRuleModal();
+  }
+
+  function openNewProcessingRule() {
+    setEditingProcessingRule(createDraftProcessingRule({
+      companyId: selectedProfile?.companyId ?? 'draft-company',
+      productionProfileSystemId: selectedProfile?.id ?? 'draft-profile',
+    }));
+    setProcessingRuleModalVisible(true);
+  }
+
+  function closeProcessingRuleModal() {
+    setProcessingRuleModalVisible(false);
+    setEditingProcessingRule(null);
+  }
+
+  function saveProcessingRuleFromModal(rule: CompanyProductionRule) {
+    onSaveProcessingRule(rule);
+    closeProcessingRuleModal();
   }
 
   const glazingBeadProfiles = profiles
@@ -2100,6 +2216,58 @@ function MobileProfileEditor({
       </AccordionSection>
 
       <AccordionSection
+        title="Sarf Kurallari"
+        subtitle={`${activeProcessingRules.length} aktif kural`}
+        open={openSections.processingRules}
+        onToggle={() => toggle('processingRules')}
+        tone={activeProcessingRules.some((rule) => rule.verificationStatus === 'DRAFT') ? 'warning' : undefined}
+      >
+        <Text style={styles.profileHelpText}>
+          Silikon, takoz, kopuk ve dubel gibi firma tarafindan belirlenen sarflari tanimlayin. Kaydedilen kurallar imalat recetesinde CONSUMABLE stok ihtiyacina donusur.
+        </Text>
+        {activeProcessingRules.length === 0 ? (
+          <Text style={styles.emptyListText}>Bu profil sistemi icin sarf kurali yok.</Text>
+        ) : (
+          <View style={styles.ruleList}>
+            {activeProcessingRules.map((rule) => (
+              <Pressable
+                key={rule.id}
+                accessibilityRole="button"
+                onPress={() => {
+                  setEditingProcessingRule(rule);
+                  setProcessingRuleModalVisible(true);
+                }}
+                style={styles.ruleRow}
+              >
+                <View style={styles.ruleInfo}>
+                  <Text style={styles.ruleTitle}>{buildProcessingRuleSummary(rule)}</Text>
+                  <Text style={styles.profileMetaText}>
+                    {rule.accessoryId ?? 'Sarf kodu yok'} - {verificationStatusLabel(rule.verificationStatus)}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => (rule.verificationStatus === 'VERIFIED' ? onUnverifyProcessingRule(rule) : onVerifyProcessingRule(rule))}
+                  style={styles.ruleActionButton}
+                >
+                  <Text style={styles.ruleActionText}>
+                    {rule.verificationStatus === 'VERIFIED' ? 'Taslak yap' : 'Dogrula'}
+                  </Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => onArchiveProcessingRule(rule)} style={styles.headerIconButton}>
+                  <Ionicons name="trash-outline" size={18} color={colors.error} />
+                </Pressable>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <Pressable accessibilityRole="button" onPress={openNewProcessingRule} style={styles.addRuleButton}>
+          <Ionicons name="add" size={18} color={colors.surface} />
+          <Text style={styles.addRuleButtonText}>Sarf Kurali Ekle</Text>
+        </Pressable>
+      </AccordionSection>
+
+      <AccordionSection
         title="Destek Saci / Takviye"
         subtitle={
           isReinforcement
@@ -2264,8 +2432,16 @@ function MobileProfileEditor({
       <AccessoryRuleEditorModal
         visible={accessoryRuleModalVisible}
         rule={editingAccessoryRule}
+        mode="ACCESSORY"
         onClose={closeAccessoryRuleModal}
         onSave={saveAccessoryRuleFromModal}
+      />
+      <AccessoryRuleEditorModal
+        visible={processingRuleModalVisible}
+        rule={editingProcessingRule}
+        mode="PROCESSING"
+        onClose={closeProcessingRuleModal}
+        onSave={saveProcessingRuleFromModal}
       />
     </View>
   );
@@ -2915,11 +3091,13 @@ function GlazingRuleEditorModal({
 function AccessoryRuleEditorModal({
   visible,
   rule,
+  mode,
   onClose,
   onSave,
 }: {
   visible: boolean;
   rule: CompanyProductionRule | null;
+  mode: 'ACCESSORY' | 'PROCESSING';
   onClose: () => void;
   onSave: (rule: CompanyProductionRule) => void;
 }) {
@@ -2971,7 +3149,7 @@ function AccessoryRuleEditorModal({
     const accessoryId = draft.accessoryId?.trim();
 
     if (!accessoryId) {
-      setError('Aksesuar stok/katalog kodunu girin.');
+      setError(mode === 'PROCESSING' ? 'Sarf stok referans kodunu girin.' : 'Aksesuar stok/katalog kodunu girin.');
       return;
     }
 
@@ -3002,15 +3180,15 @@ function AccessoryRuleEditorModal({
 
     onSave({
       ...draft,
-      ruleType: 'ACCESSORY',
+      ruleType: mode,
       resultProfileType: null,
       referenceContext: 'OTHER',
       operation: 'SUBTRACT',
       valueMm: 0,
-      accessoryTargetContext: draft.accessoryTargetContext ?? 'TURN_SASH',
-      accessoryOpeningType: draft.accessoryOpeningType ?? null,
+      accessoryTargetContext: mode === 'PROCESSING' ? 'WINDOW' : draft.accessoryTargetContext ?? 'TURN_SASH',
+      accessoryOpeningType: mode === 'PROCESSING' ? null : draft.accessoryOpeningType ?? null,
       accessoryId,
-      accessoryCategory: draft.accessoryCategory ?? 'HANDLE',
+      accessoryCategory: mode === 'PROCESSING' ? 'OTHER' : draft.accessoryCategory ?? 'HANDLE',
       accessoryUnit: draft.accessoryUnit ?? 'PIECE',
       quantityCalculationType: draft.quantityCalculationType ?? 'FIXED_PER_TARGET',
       quantity,
@@ -3022,12 +3200,20 @@ function AccessoryRuleEditorModal({
     });
   }
 
+  const isProcessing = mode === 'PROCESSING';
+  const modalTitle = isProcessing ? 'Sarf Kurali' : 'Aksesuar BOM Kurali';
+  const introText = isProcessing
+    ? 'Silikon, takoz, kopuk, dubel gibi sarflarin imalat basina, kanat basina, kapi basina veya metre basina tuketimini tanimlayin.'
+    : 'Secilen profil sisteminde hangi acilim veya kapi icin hangi aksesuarin kac adet kullanilacagini tanimlayin.';
+  const codeLabel = isProcessing ? 'Sarf Referans Kodu' : 'Aksesuar / Stok Kodu';
+  const codePlaceholder = isProcessing ? 'silicone / wedge / foam / dowel' : 'HND-001';
+
   return (
     <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
         <View style={styles.profilePickerSheet}>
           <View style={styles.profilePickerHeader}>
-            <Text style={styles.sectionTitle}>Aksesuar BOM Kurali</Text>
+            <Text style={styles.sectionTitle}>{modalTitle}</Text>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerIconButton}>
               <Ionicons name="close" size={20} color={colors.textPrimary} />
             </Pressable>
@@ -3040,32 +3226,49 @@ function AccessoryRuleEditorModal({
             contentContainerStyle={styles.modalFormContent}
           >
             <Text style={styles.profileHelpText}>
-              Secilen profil sisteminde hangi acilim veya kapi icin hangi aksesuarin kac adet kullanilacagini tanimlayin.
+              {introText}
             </Text>
-            <ChoiceGrid
-              label="Hedef"
-              options={accessoryTargetContextOptions}
-              value={draft.accessoryTargetContext ?? 'TURN_SASH'}
-              onSelect={(value) => update('accessoryTargetContext', value)}
-            />
-            <ChoiceGrid
-              label="Acilim Tipi"
-              options={accessoryOpeningTypeOptions}
-              value={draft.accessoryOpeningType ?? 'any'}
-              onSelect={(value) => update('accessoryOpeningType', value === 'any' ? null : value)}
-            />
+            {isProcessing ? (
+              <View style={styles.readOnlyPreviewBox}>
+                <Text style={styles.compactLabel}>Stok Etkisi</Text>
+                <Text style={styles.profileHelpText}>
+                  Bu kural imalat PDF hazirliginda CONSUMABLE stok ihtiyaci olusturur ve is uretime alininca stoktan dusulur.
+                </Text>
+              </View>
+            ) : (
+              <>
+                <ChoiceGrid
+                  label="Hedef"
+                  options={accessoryTargetContextOptions}
+                  value={draft.accessoryTargetContext ?? 'TURN_SASH'}
+                  onSelect={(value) => update('accessoryTargetContext', value)}
+                />
+                <ChoiceGrid
+                  label="Acilim Tipi"
+                  options={accessoryOpeningTypeOptions}
+                  value={draft.accessoryOpeningType ?? 'any'}
+                  onSelect={(value) => update('accessoryOpeningType', value === 'any' ? null : value)}
+                />
+              </>
+            )}
             <MiniField
-              label="Aksesuar / Stok Kodu"
-              placeholder="HND-001"
+              label={codeLabel}
+              placeholder={codePlaceholder}
               value={draft.accessoryId ?? ''}
               onChangeText={(value) => update('accessoryId', value)}
             />
-            <ChoiceGrid
-              label="Kategori"
-              options={accessoryCategoryOptions}
-              value={draft.accessoryCategory ?? 'HANDLE'}
-              onSelect={(value) => update('accessoryCategory', value)}
-            />
+            {isProcessing ? (
+              <Text style={styles.profileHelpText}>
+                Stok kartinda itemType CONSUMABLE ve referenceId bu kodla ayni olmalidir.
+              </Text>
+            ) : (
+              <ChoiceGrid
+                label="Kategori"
+                options={accessoryCategoryOptions}
+                value={draft.accessoryCategory ?? 'HANDLE'}
+                onSelect={(value) => update('accessoryCategory', value)}
+              />
+            )}
             <ChoiceGrid
               label="Birim"
               options={accessoryUnitOptions}
@@ -3091,16 +3294,20 @@ function AccessoryRuleEditorModal({
             ) : (
               <Text style={styles.blockedText}>CUSTOM seciliyse sistem otomatik miktar uretmez; bu kural uretim PDF'i icin tamamlanmis sayilmaz.</Text>
             )}
-            <Text style={styles.subsectionTitle}>Olcu Kosullari</Text>
-            <Text style={styles.profileHelpText}>Bos birakilan kosul uygulanmaz. Ornek: 1000-1900 arasi ispanyolet secimi.</Text>
-            <View style={styles.twoColumnGrid}>
-              <MiniField label="Min Genislik" placeholder="mm" value={minWidthText} onChangeText={setMinWidthText} suffix="mm" />
-              <MiniField label="Max Genislik" placeholder="mm" value={maxWidthText} onChangeText={setMaxWidthText} suffix="mm" />
-            </View>
-            <View style={styles.twoColumnGrid}>
-              <MiniField label="Min Yukseklik" placeholder="mm" value={minHeightText} onChangeText={setMinHeightText} suffix="mm" />
-              <MiniField label="Max Yukseklik" placeholder="mm" value={maxHeightText} onChangeText={setMaxHeightText} suffix="mm" />
-            </View>
+            {isProcessing ? null : (
+              <>
+                <Text style={styles.subsectionTitle}>Olcu Kosullari</Text>
+                <Text style={styles.profileHelpText}>Bos birakilan kosul uygulanmaz. Ornek: 1000-1900 arasi ispanyolet secimi.</Text>
+                <View style={styles.twoColumnGrid}>
+                  <MiniField label="Min Genislik" placeholder="mm" value={minWidthText} onChangeText={setMinWidthText} suffix="mm" />
+                  <MiniField label="Max Genislik" placeholder="mm" value={maxWidthText} onChangeText={setMaxWidthText} suffix="mm" />
+                </View>
+                <View style={styles.twoColumnGrid}>
+                  <MiniField label="Min Yukseklik" placeholder="mm" value={minHeightText} onChangeText={setMinHeightText} suffix="mm" />
+                  <MiniField label="Max Yukseklik" placeholder="mm" value={maxHeightText} onChangeText={setMaxHeightText} suffix="mm" />
+                </View>
+              </>
+            )}
             <MiniField
               label="Not"
               placeholder="Opsiyonel"
@@ -3498,6 +3705,40 @@ function createDraftAccessoryRule(input: { companyId: string; productionProfileS
   };
 }
 
+function createDraftProcessingRule(input: { companyId: string; productionProfileSystemId: string }): CompanyProductionRule {
+  const now = new Date().toISOString();
+  return {
+    id: `draft-rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    companyId: input.companyId,
+    productionProfileSystemId: input.productionProfileSystemId,
+    ruleType: 'PROCESSING',
+    resultProfileType: null,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'OTHER',
+    operation: 'SUBTRACT',
+    valueMm: 0,
+    accessoryTargetContext: 'WINDOW',
+    accessoryOpeningType: null,
+    accessoryId: '',
+    accessoryCategory: 'OTHER',
+    accessoryUnit: 'PIECE',
+    quantityCalculationType: 'FIXED_PER_TARGET',
+    quantity: 1,
+    minWidthMm: null,
+    maxWidthMm: null,
+    minHeightMm: null,
+    maxHeightMm: null,
+    sourceType: 'MANUAL',
+    verificationStatus: 'DRAFT',
+    status: 'ACTIVE',
+    note: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 function upsertRuleByScope(rules: CompanyProductionRule[], nextRule: CompanyProductionRule): CompanyProductionRule[] {
   const activeDuplicate = rules.find(
     (rule) =>
@@ -3548,6 +3789,17 @@ function getLocalCompanyProductionRuleScope(rule: CompanyProductionRule): string
     ].join('|');
   }
 
+  if (rule.ruleType === 'PROCESSING') {
+    return [
+      rule.companyId,
+      rule.productionProfileSystemId,
+      rule.ruleType,
+      rule.accessoryId ?? '',
+      rule.accessoryUnit ?? '',
+      rule.quantityCalculationType ?? '',
+    ].join('|');
+  }
+
   return [
     rule.companyId,
     rule.productionProfileSystemId,
@@ -3567,6 +3819,15 @@ function buildAccessoryRuleSummary(rule: CompanyProductionRule): string {
   const quantityType = getAccessoryQuantityTypeLabel(rule.quantityCalculationType ?? 'CUSTOM');
   const quantity = rule.quantityCalculationType === 'CUSTOM' ? 'ozel' : `${rule.quantity ?? 0} ${getAccessoryUnitLabel(rule.accessoryUnit ?? 'PIECE')}`;
   return `${target} / ${opening} - ${category}: ${quantity} (${quantityType})`;
+}
+
+function buildProcessingRuleSummary(rule: CompanyProductionRule): string {
+  const quantityType = getAccessoryQuantityTypeLabel(rule.quantityCalculationType ?? 'CUSTOM');
+  const quantity = rule.quantityCalculationType === 'CUSTOM'
+    ? 'ozel'
+    : `${rule.quantity ?? 0} ${getAccessoryUnitLabel(rule.accessoryUnit ?? 'PIECE')}`;
+  const name = rule.note?.trim() || rule.accessoryId || 'Sarf';
+  return `${name}: ${quantity} (${quantityType})`;
 }
 
 function getAccessoryTargetContextLabel(context: AccessoryTargetContext): string {
@@ -3651,6 +3912,10 @@ function ProfileAddFormCardV2({
   onArchiveAccessoryRule,
   onVerifyAccessoryRule,
   onUnverifyAccessoryRule,
+  onSaveProcessingRule,
+  onArchiveProcessingRule,
+  onVerifyProcessingRule,
+  onUnverifyProcessingRule,
 }: {
   values: ProductionProfileFormValues;
   profiles: ProductionProfileSystem[];
@@ -3674,6 +3939,10 @@ function ProfileAddFormCardV2({
   onArchiveAccessoryRule: (rule: CompanyProductionRule) => void;
   onVerifyAccessoryRule: (rule: CompanyProductionRule) => void;
   onUnverifyAccessoryRule: (rule: CompanyProductionRule) => void;
+  onSaveProcessingRule: (rule: CompanyProductionRule) => void;
+  onArchiveProcessingRule: (rule: CompanyProductionRule) => void;
+  onVerifyProcessingRule: (rule: CompanyProductionRule) => void;
+  onUnverifyProcessingRule: (rule: CompanyProductionRule) => void;
 }) {
   return (
     <MobileProfileEditor
@@ -3699,6 +3968,10 @@ function ProfileAddFormCardV2({
       onArchiveAccessoryRule={onArchiveAccessoryRule}
       onVerifyAccessoryRule={onVerifyAccessoryRule}
       onUnverifyAccessoryRule={onUnverifyAccessoryRule}
+      onSaveProcessingRule={onSaveProcessingRule}
+      onArchiveProcessingRule={onArchiveProcessingRule}
+      onVerifyProcessingRule={onVerifyProcessingRule}
+      onUnverifyProcessingRule={onUnverifyProcessingRule}
     />
   );
 

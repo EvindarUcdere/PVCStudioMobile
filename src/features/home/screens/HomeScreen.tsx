@@ -15,7 +15,9 @@ import {
   createQuoteRepository,
   createStockRepository,
 } from '../../../database/repositories/createRepositories';
+import { UserPermission } from '../../../domain/access/userAccess';
 import { RepositoryError } from '../../../domain/designs/errors';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { colors, spacing, typography } from '../../../theme';
 import { logger } from '../../../services/logger';
 
@@ -23,6 +25,7 @@ type QuickAction = {
   title: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
+  permission: UserPermission;
   onPress: () => void;
 };
 
@@ -39,30 +42,35 @@ const quickActions: QuickAction[] = [
     title: 'İşler',
     description: 'Müşteri bazlı pencere ve kapıları yönetin',
     icon: 'briefcase-outline',
+    permission: 'VIEW_JOBS',
     onPress: () => router.push(routes.jobs),
   },
   {
     title: 'Tasarımlar',
     description: 'Kayıtlı çalışmalarınızı görüntüleyin',
     icon: 'albums-outline',
+    permission: 'VIEW_DESIGNS',
     onPress: () => router.push(routes.designs),
   },
   {
     title: 'Müşteriler',
     description: 'Müşteri listenizi yönetin',
     icon: 'people-outline',
+    permission: 'VIEW_CUSTOMERS',
     onPress: () => router.push(routes.customers),
   },
   {
     title: 'Teklifler',
     description: 'Kayıtlı teklifleri takip edin',
     icon: 'document-text-outline',
+    permission: 'VIEW_QUOTES',
     onPress: () => router.push(routes.quotes),
   },
   {
     title: 'Atölye',
     description: 'Üretim ve montaj işlerini görün',
     icon: 'construct-outline',
+    permission: 'VIEW_WORKSHOP',
     onPress: () => router.push(routes.workshop),
   },
 ];
@@ -76,9 +84,11 @@ const initialStats: HomeStats = {
 };
 
 export function HomeScreen() {
+  const access = useCurrentUserAccess();
   const [stats, setStats] = useState<HomeStats>(initialStats);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const visibleQuickActions = quickActions.filter((item) => access.has(item.permission));
 
   const loadStats = useCallback(async () => {
     setIsLoadingStats(true);
@@ -202,7 +212,7 @@ export function HomeScreen() {
       </AppCard>
 
       <View style={styles.quickGrid}>
-        {quickActions.map((item) => (
+        {visibleQuickActions.map((item) => (
           <AppCard key={item.title} onPress={item.onPress} style={styles.quickCard}>
             <View style={styles.quickHeader}>
               <Ionicons name={item.icon} size={24} color={colors.primary} />

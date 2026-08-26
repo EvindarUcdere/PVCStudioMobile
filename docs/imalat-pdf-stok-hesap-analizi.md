@@ -204,6 +204,33 @@ Durumlar:
 - `NOT_TRACKED`: Stoktan takip edilmiyor.
 - `PURCHASE_TO_ORDER`: Siparise gore tedarik edilecek.
 
+## 8.1. Veri Giris Alanlari
+
+Firma ayarlarinda uretim profil sistemi icin girilen teknik alanlar dogrudan hesaplamaya etki eder:
+
+- Profil cubuk boyu, testere payi ve kerf stratejisi cubuk optimizasyonunda kullanilir.
+- Cam citasi profil kodu ve yatay/dikey cam citasi dusumleri cam citasi kesim listesine girer.
+- Destek saci uyumluluklari ve destek saci kesim kurallari destek saci BOM'una ve stok planina girer.
+- Aksesuar BOM kurallari PDF aksesuar listesine ve `ACCESSORY` stok ihtiyacina girer.
+- Sarf kurallari `PROCESSING` olarak kaydedilir; silikon, takoz, kopuk, dubel gibi kalemler PDF hazirliginda `CONSUMABLE` stok ihtiyacina donusur ve uretime cikista stoktan dusulur.
+
+Stok karti `referenceId` degerleri:
+
+- Aksesuar: aksesuar BOM kuralindaki `accessoryId`.
+- Sarf: sarf kuralindaki referans kodu.
+- PVC dolgu panel: `pvc-panel`.
+- Sineklik: `insect-screen:fixed`, `insect-screen:sliding-horizontal`, `insect-screen:sliding-vertical`.
+- Vida: `screw`.
+- Profil ve destek saci: ilgili profil sistemi id/kodu.
+
+Sarf kuralinda kullanilan hesap tipleri:
+
+- `FIXED_PER_TARGET`: poz/adet basina sabit miktar.
+- `PER_SASH`: acilir kanat adediyle carpilir.
+- `PER_DOOR`: kapi panel adediyle carpilir.
+- `PER_METER`: tasarim dis cevresi metre olarak hesaplanir ve miktarla carpilir.
+- `CUSTOM`: otomatik stok ihtiyaci uretmez.
+
 ## 9. Stok Rezervasyon ve Dusum Mantigi
 
 Is detay ekranindaki gercek stok akisinda kullanici once stok kontrolu yapar.
@@ -233,7 +260,56 @@ Rezervasyon iptali:
 
 Her hareket `idempotencyKey` ile kaydedilir; ayni hareket tekrar gonderilirse tekrar stok dusmemesi hedeflenir.
 
-## 10. Eski Tasarim Bazli Stok Dusumu
+## 10. Kullanici Rolleri ve Ekran Yetkileri
+
+Uygulamada kullanici akisi uc ana role ayrilir:
+
+- `ADMIN`: tum ekranlari, fiyatlari, maliyetleri, stok ve firma ayarlarini gorur.
+- `WORKSHOP`: atolyeye gonderilen isleri, imalat PDF'lerini, stok kontrol/uretime ayirma/uretime cikis adimlarini kullanir. Fiyat, maliyet, finans ve ayar ekranlarini gormez.
+- `DESIGNER`: musteri, tasarim ve is emri olusturur. Fiyat, maliyet, finans, stok ve teknik ayar ekranlarini gormez.
+
+Korunan alanlar:
+
+- Fiyat/teklif ekranlari `VIEW_QUOTES` veya `VIEW_PRICES` yetkisine baglidir.
+- Finans ekrani `VIEW_FINANCE` yetkisine baglidir.
+- Stok ve urun ekranlari `VIEW_STOCK` yetkisine baglidir.
+- Profil sistemi, profil parcalari, fiyat ayarlari, hareketler ve geri donusum gibi yonetim ekranlari `MANAGE_SETTINGS` veya `EDIT_PRICES` yetkisine baglidir.
+- Atolye ve uretim PDF akisi `VIEW_WORKSHOP` yetkisine baglidir.
+- Tasarim olusturma/duzenleme `MANAGE_DESIGNS` yetkisine baglidir.
+
+Not: Bu fazda rol secimi cihazdaki lokal ayara yazilir ve uygulama ekranlarini/akislarini ayirir. Cok kullanicili kesin guvenlik icin sonraki fazda bu rol Firebase kullanici kaydina ve Firestore guvenlik kurallarina baglanmalidir.
+
+Giris yol ayrimi:
+
+- Firma kodu/lisans dogrulama once yapilir.
+- Kullanici giriste rol secer ve secilen role ait sifreyi girer.
+- Sifre, firma lisans kaydindaki role ozel sifreyle kontrol edilir. Uygulama icinde sabit genel sifre tutulmaz.
+- Sifre dogruysa rol cihaz ayarina kaydedilir ve ilgili ekranlar acilir.
+- Sifre dogrulanmadan, firma lisansi dogru olsa bile uygulama ana ekrana gecmez.
+- Rol degistirme ekrani da secilen role ait sifreyi ister.
+
+Lisans kaydinda tanimli olmasi gereken alan:
+
+```json
+{
+  "rolePasswords": {
+    "ADMIN": "firma-yonetici-sifresi",
+    "WORKSHOP": "firma-atolye-sifresi",
+    "DESIGNER": "firma-tasarim-sifresi"
+  },
+  "activeRoleSeats": {
+    "ADMIN": "aktif-yonetici-cihaz-kullanici-id",
+    "WORKSHOP": "aktif-atolye-cihaz-kullanici-id",
+    "DESIGNER": "aktif-tasarim-cihaz-kullanici-id"
+  }
+}
+```
+
+Her rol ayni anda yalnizca bir cihaz tarafindan tutulabilir. Rol sifresi dogru olsa bile `activeRoleSeats` icinde ayni rol baska bir kullanici/cihaz id'sine bagliysa giris reddedilir. Cihaz firmadan ciktiginda veya lisans koltugu bosaltildiginda o cihaza ait rol koltugu da bosaltilir.
+
+Yonetici firma bilgileri ekraninda aktif lisans cihazlarini ve hangi rolu tuttuklarini gorebilir. Bir cihaz kaybolursa veya yanlis rolde kalirsa yonetici sifresi ile ilgili rol koltugu bosaltilabilir. Yonetici rolu baska/kayip cihazda kilitli kalirsa Firebase lisans kaydindaki `activeRoleSeats.ADMIN` alaninin lisans sahibi tarafindan manuel bosaltilmasi gerekir.
+
+## 11. Eski Tasarim Bazli Stok Dusumu
 
 `consumeDesignStock` fonksiyonu daha eski/tahmini stok dusum akisidir.
 
@@ -247,7 +323,7 @@ Bu akis uretim BOM'u yerine fiyat tahmininden gelen degerleri kullanir:
 
 Bu akista kasa/kanat/cita/sac bazinda gercek parca kesimlerine gore stok dusulmez. Bu nedenle son kullaniciya "gercek uretim stok dusumu" olarak degil, eski yaklasik stok akisi olarak anlatilmalidir.
 
-## 11. Teslim Oncesi Kontrol Edilecek Eksikler
+## 12. Teslim Oncesi Kontrol Edilecek Eksikler
 
 1. Duzeltildi: Cam citasi kesim satirlari artik cam sonucundan turetiliyor ve profil stok planina giriyor.
 2. Duzeltildi: Destek saci BOM'u artik destek saci cubuk planina ve gercek stok ihtiyacina baglaniyor.
@@ -264,7 +340,7 @@ Bu akista kasa/kanat/cita/sac bazinda gercek parca kesimlerine gore stok dusulme
 13. Duzeltildi: Uretime cikis sonrasi profil ve destek saci cubuk planlarinda kalan parcalar `inventoryRemnants` kaydi olarak saklanir. Tam cubuk stoktan duser; kalan parca kaydi ayrica izlenir.
 14. Kalan karar: Artan parcanin `REUSABLE` veya `SCRAP` olarak otomatik siniflanmasi icin firma bazli minimum kullanilabilir parca uzunlugu politikasi gerekir. Politika yoksa kayit `UNKNOWN` kalir.
 
-## 12. Son Kullaniciya Verilecek Kisa Ozet
+## 13. Son Kullaniciya Verilecek Kisa Ozet
 
 Sistem, imalat PDF olustururken kasa, kanat, orta kayit, cam, cam citasi, destek saci, aksesuar, PVC dolgu, sineklik ve tanimli sarf kalemlerini firma uretim kurallarina gore hesaplar. Profil ve destek saci kesimleri cubuk planina cevrilir; stok kontrolu bu planlardan, cam BOM'undan, aksesuar BOM'undan ve ek stok gereksinimlerinden yapilir. Stok dusumu dogrudan eldeki stoktan yapilmadan once rezervasyon mantigiyla korunur.
 
