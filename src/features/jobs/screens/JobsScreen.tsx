@@ -313,33 +313,52 @@ export function JobsScreen() {
                 <Text style={styles.error}>{error}</Text>
               ) : null}
 
-              <Text style={styles.resultText}>{filteredJobs.length} is gosteriliyor</Text>
+              <View style={styles.listStatusRow}>
+                <Text style={styles.resultText}>{filteredJobs.length} is gosteriliyor</Text>
+                <Text style={styles.resultFilterText}>
+                  {statusFilter === 'all' ? 'Tum durumlar' : jobStatusLabels[statusFilter]}
+                </Text>
+              </View>
+              <View style={styles.jobTableHeader}>
+                <Text style={[styles.jobTableHeadText, styles.jobNameColumn]}>Is</Text>
+                <Text style={[styles.jobTableHeadText, styles.jobCustomerColumn]}>Musteri</Text>
+                <Text style={[styles.jobTableHeadText, styles.jobStatusColumn]}>Durum</Text>
+                <Text style={[styles.jobTableHeadText, styles.jobDateColumn]}>Guncel</Text>
+              </View>
             </View>
           }
           renderItem={({ item }) => (
-            <AppCard onPress={() => router.push(routes.jobDetails(item.id))} style={styles.jobCard}>
-              <View style={styles.jobHeader}>
-                <View style={styles.jobMain}>
-                  <Text numberOfLines={1} style={styles.jobTitle}>
-                    {item.name}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.caption}>
-                    {customerById.get(item.customerId ?? '')?.fullName ?? 'Musterisiz'}
-                  </Text>
-                </View>
-                <View style={[styles.statusBadge, getStatusBadgeStyle(item.status)]}>
-                  <Text style={styles.statusBadgeText}>{jobStatusLabels[item.status]}</Text>
-                </View>
-              </View>
-              <View style={styles.jobMetaRow}>
-                <Text style={styles.metaText}>Guncel: {formatDate(item.updatedAt)}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push(routes.jobDetails(item.id))}
+              style={({ pressed }) => [styles.jobTableRow, pressed ? styles.jobTableRowPressed : null]}
+            >
+              <View style={styles.jobNameColumn}>
+                <Text numberOfLines={1} style={styles.jobTableTitle}>
+                  {item.name}
+                </Text>
                 {item.notes ? (
-                  <Text numberOfLines={1} style={styles.metaText}>
-                    Not: {item.notes}
+                  <Text numberOfLines={1} style={styles.jobTableMeta}>
+                    {item.notes}
                   </Text>
                 ) : null}
               </View>
-            </AppCard>
+              <View style={styles.jobCustomerColumn}>
+                <Text numberOfLines={1} style={styles.jobTableCellText}>
+                  {customerById.get(item.customerId ?? '')?.fullName ?? 'Musterisiz'}
+                </Text>
+              </View>
+              <View style={styles.jobStatusColumn}>
+                <View style={[styles.statusBadge, getStatusBadgeStyle(item.status)]}>
+                  <Text numberOfLines={1} style={styles.statusBadgeText}>
+                    {jobStatusLabels[item.status]}
+                  </Text>
+                </View>
+              </View>
+              <Text numberOfLines={1} style={[styles.jobTableCellText, styles.jobDateColumn]}>
+                {formatDate(item.updatedAt)}
+              </Text>
+            </Pressable>
           )}
           ListEmptyComponent={
             <EmptyState
@@ -449,7 +468,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   list: {
-    gap: spacing.sm,
     paddingBottom: spacing.xxl,
   },
   headerContent: {
@@ -623,48 +641,102 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontWeight: '700',
   },
-  jobCard: {
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
+  resultFilterText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '800',
   },
-  jobHeader: {
-    alignItems: 'flex-start',
+  listStatusRow: {
+    alignItems: 'center',
     flexDirection: 'row',
-    gap: spacing.sm,
     justifyContent: 'space-between',
   },
-  jobMain: {
-    flex: 1,
-    gap: 2,
+  jobTableHeader: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderTopLeftRadius: radius.sm,
+    borderTopRightRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 34,
+    paddingHorizontal: spacing.sm,
   },
-  jobTitle: {
+  jobTableHeadText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '800',
+    lineHeight: 14,
+  },
+  jobTableRow: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderBottomColor: colors.border,
+    borderLeftColor: colors.border,
+    borderLeftWidth: 1,
+    borderRightColor: colors.border,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 52,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  jobTableRowPressed: {
+    backgroundColor: '#E7F1EE',
+  },
+  jobNameColumn: {
+    flex: 1.25,
+    minWidth: 0,
+  },
+  jobCustomerColumn: {
+    flex: 1,
+    minWidth: 0,
+  },
+  jobStatusColumn: {
+    alignItems: 'flex-start',
+    flex: 0.72,
+    minWidth: 0,
+  },
+  jobDateColumn: {
+    flex: 0.62,
+    minWidth: 0,
+    textAlign: 'right',
+  },
+  jobTableTitle: {
     ...typography.body,
     color: colors.textPrimary,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
+    lineHeight: 16,
   },
-  caption: {
+  jobTableCellText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  jobTableMeta: {
     ...typography.caption,
     color: colors.textSecondary,
-  },
-  jobMetaRow: {
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
-    gap: spacing.xs,
-    paddingTop: spacing.sm,
-  },
-  metaText: {
-    ...typography.caption,
-    color: colors.textSecondary,
+    fontSize: 10,
+    lineHeight: 14,
   },
   statusBadge: {
     borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    maxWidth: 62,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
   },
   statusBadgeText: {
     ...typography.caption,
     color: colors.surface,
+    fontSize: 10,
     fontWeight: '700',
+    lineHeight: 12,
   },
   statusApproved: {
     backgroundColor: colors.primary,
