@@ -12,6 +12,7 @@ import {
 } from '../../../database/repositories/CompanyProfileRepository';
 import {
   getLocalOperatorName,
+  isLocalUserRoleAuthenticated,
   saveLocalOperatorName,
   saveLocalUserRole,
   saveLocalUserRoleAuthenticated,
@@ -61,6 +62,7 @@ export function CompanyProfileScreen() {
   const [loginRole, setLoginRole] = useState<UserRole>('ADMIN');
   const [rolePassword, setRolePassword] = useState('');
   const [savedCompanyId, setSavedCompanyId] = useState('');
+  const [isRoleAuthenticated, setIsRoleAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isLicenseBusy, setIsLicenseBusy] = useState(false);
@@ -91,15 +93,17 @@ export function CompanyProfileScreen() {
   useEffect(() => {
     async function loadProfile() {
       try {
-        const [loadedProfile, loadedOperatorName] = await Promise.all([
+        const [loadedProfile, loadedOperatorName, loadedRoleAuthenticated] = await Promise.all([
           getCompanyProfile(),
           getLocalOperatorName(),
+          isLocalUserRoleAuthenticated(),
         ]);
         setValues(toFormValues(loadedProfile));
         const normalizedCompanyId = normalizeCompanyId(loadedProfile.companyId);
         setCompanyCodeInput(normalizedCompanyId);
         setSavedCompanyId(normalizedCompanyId);
         setOperatorName(loadedOperatorName ?? '');
+        setIsRoleAuthenticated(loadedRoleAuthenticated);
         void loadLicenseSummary(normalizedCompanyId);
       } catch (loadError) {
         logger.error('Company profile load failed', loadError);
@@ -137,6 +141,7 @@ export function CompanyProfileScreen() {
 
     await saveLocalUserRole(loginRole);
     await saveLocalUserRoleAuthenticated(true);
+    setIsRoleAuthenticated(true);
     setRolePassword('');
     return true;
   }
@@ -290,6 +295,7 @@ export function CompanyProfileScreen() {
       await saveLocalOperatorName('');
       await saveLocalUserRole('ADMIN');
       await saveLocalUserRoleAuthenticated(false);
+      setIsRoleAuthenticated(false);
       setValues(toFormValues(defaultCompanyProfile));
       setCompanyCodeInput('');
       setSavedCompanyId('');
@@ -353,22 +359,13 @@ export function CompanyProfileScreen() {
         return;
       }
       const result = await restoreAllCloudDataToLocal();
-      if (!result) {
-        setError('Firma kodu ile bulut verisine baglanilamadi. Kod ve internet baglantisini kontrol edin.');
-        return;
-      }
-
-      const restoredProfile = await getCompanyProfile();
+      const restoredProfile = result ? await getCompanyProfile() : parsed;
       setValues(toFormValues(restoredProfile));
       const normalizedCompanyId = normalizeCompanyId(restoredProfile.companyId);
       setCompanyCodeInput(normalizedCompanyId);
       setSavedCompanyId(normalizedCompanyId);
       void loadLicenseSummary(normalizedCompanyId);
-      setMessage(
-        `Lisans dogrulandi. Artik ${result.companyId} kodlu ortak alandasiniz.${
-          license.maxUsers ? ` Kullanici: ${license.activeUserCount}/${license.maxUsers}` : ''
-        }`,
-      );
+      setMessage(`Giris yapildi.${license.maxUsers ? ` Kullanici: ${license.activeUserCount}/${license.maxUsers}` : ''}`);
       router.replace(routes.home);
     } catch (joinError) {
       logger.error('Company join failed', joinError);
@@ -465,6 +462,82 @@ export function CompanyProfileScreen() {
       <AppScreen centered>
         <ActivityIndicator color={colors.primary} />
       </AppScreen>
+    );
+  }
+
+  if (!savedCompanyId || !isRoleAuthenticated) {
+    return (
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboard}>
+        <AppScreen scroll={false}>
+          <AppHeader title="Giris" subtitle="Firma kodu ve yetki sifresi" />
+          <ScrollView contentContainerStyle={styles.loginContent} showsVerticalScrollIndicator={false}>
+            <View style={styles.loginPanel}>
+              <View style={styles.field}>
+                <Text style={styles.label}>Lisans kodu</Text>
+                <TextInput
+                  accessibilityLabel="Lisans kodu"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  onChangeText={updateCompanyCode}
+                  placeholder="ALI-PVC-2026"
+                  placeholderTextColor={colors.textSecondary}
+                  style={styles.input}
+                  value={companyCodeInput}
+                />
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.label}>Yetki</Text>
+                <View style={styles.roleOptions}>
+                  {userRoleOptions.map((option) => {
+                    const selected = loginRole === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setLoginRole(option.value);
+                          setRolePassword('');
+                          clearStatus();
+                        }}
+                        style={[styles.roleOption, selected ? styles.roleOptionSelected : null]}
+                      >
+                        <Text style={[styles.roleTitle, selected ? styles.roleTitleSelected : null]}>
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.label}>Sifre</Text>
+                <TextInput
+                  accessibilityLabel="Yetki sifresi"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onChangeText={(value) => {
+                    setRolePassword(value);
+                    clearStatus();
+                  }}
+                  placeholder="Yetki sifresi"
+                  placeholderTextColor={colors.textSecondary}
+                  secureTextEntry
+                  style={styles.input}
+                  value={rolePassword}
+                />
+              </View>
+              {message ? <Text style={styles.success}>{message}</Text> : null}
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <AppButton
+                label="Giris Yap"
+                loading={isSaving}
+                disabled={isSaving}
+                onPress={() => void joinCompanyByCode()}
+              />
+            </View>
+          </ScrollView>
+        </AppScreen>
+      </KeyboardAvoidingView>
     );
   }
 
@@ -717,6 +790,14 @@ const styles = StyleSheet.create({
   content: {
     gap: spacing.md,
     paddingBottom: spacing.xl,
+  },
+  loginContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingBottom: spacing.xl,
+  },
+  loginPanel: {
+    gap: spacing.md,
   },
   statusCard: {
     backgroundColor: colors.surface,
