@@ -22,6 +22,7 @@ import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { getCompanyProfile } from '../../../database/repositories/CompanyProfileRepository';
+import { InventoryItemType } from '../../../domain/inventory/realInventory';
 import { calculateFixedGlassProduction } from '../../../domain/production-calculation/productionFrameCalculator';
 import { getProductionReadiness } from '../../../domain/production-calculation/productionReadiness';
 import { getTechnicalCompleteness } from '../../../domain/production-calculation/technicalCompleteness';
@@ -62,6 +63,11 @@ import {
   listCompanyProductionRulesBySystem,
   updateCompanyProductionRule,
 } from '../../../services/firebase/companyProductionRuleCloudService';
+import {
+  listInventoryItems,
+  saveInventoryItem,
+  SaveInventoryItemInput,
+} from '../../../services/firebase/inventoryCloudService';
 import {
   listProductionProfileSystemsFromCloud,
   saveProductionProfileSystemToCloud,
@@ -355,6 +361,8 @@ export function ProductionProfileSettingsScreen() {
         }
       }
 
+      await ensureInventoryItemForProfile(saved);
+
       const nextProfiles = await listProductionProfileSystemsFromCloud(companyId);
       setProfiles(nextProfiles);
       const reloadedProfile = nextProfiles.find((profile) => profile.id === saved.id) ?? saved;
@@ -374,6 +382,69 @@ export function ProductionProfileSettingsScreen() {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function syncInventoryItemsForProfiles() {
+    if (isSaving || profiles.length === 0) {
+      return;
+    }
+
+    setIsSaving(true);
+    setMessage(null);
+    setError(null);
+    try {
+      for (const profile of profiles.filter((item) => item.status !== 'ARCHIVED')) {
+        await ensureInventoryItemForProfile(profile);
+      }
+      setMessage('Profil stok kartları Ürünler ekranıyla eşitlendi.');
+    } catch (syncError) {
+      logger.error('Production profile inventory sync failed', syncError);
+      setError('Profil stok kartları eşitlenemedi.');
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function ensureInventoryItemForProfile(profile: ProductionProfileSystem): Promise<void> {
+    const referenceId = getInventoryReferenceIdForProfile(profile);
+    if (!referenceId) {
+      return;
+    }
+
+    const stockLengthMm = getInventoryStockLengthForProfile(profile);
+    const itemType = getInventoryItemTypeForProfile(profile);
+    const inventoryItems = await listInventoryItems(profile.companyId);
+    const existing = inventoryItems.find((item) =>
+      item.itemType === itemType &&
+      item.referenceId === referenceId &&
+      item.stockLengthMm === stockLengthMm &&
+      (item.color ?? null) === (profile.color ?? null) &&
+      (item.variant ?? null) === (profile.seriesName || null),
+    );
+
+    if (existing) {
+      return;
+    }
+
+    const input: SaveInventoryItemInput = {
+      companyId: profile.companyId,
+      itemType,
+      referenceId,
+      stockCode: profile.stockCode ?? profile.frameProfileCode,
+      name: profile.displayName,
+      unit: 'BAR',
+      onHandQuantity: 0,
+      reservedQuantity: 0,
+      minimumQuantity: 0,
+      location: null,
+      color: profile.color ?? null,
+      variant: profile.seriesName || null,
+      stockLengthMm,
+      trackingPolicy: 'TRACKED',
+      status: 'ACTIVE',
+    };
+
+    await saveInventoryItem(input);
   }
 
   async function archiveSelectedProfile() {
@@ -908,6 +979,15 @@ export function ProductionProfileSettingsScreen() {
             onVerifyProcessingRule={confirmVerifyCompanyProcessingRule}
             onUnverifyProcessingRule={(rule) => void unverifyCompanyProcessingRule(rule)}
           />
+          {profiles.length > 0 ? (
+            <AppButton
+              label="Profil Stok Kartlarını Eşitle"
+              variant="secondary"
+              loading={isSaving}
+              disabled={isSaving}
+              onPress={() => void syncInventoryItemsForProfiles()}
+            />
+          ) : null}
           <AppButton
             label={showExpertFields ? 'Uzman Ayarlarını Gizle' : 'Uzman Ayarlarını Göster'}
             variant="secondary"
@@ -2689,6 +2769,24 @@ function ProfilePickerModal({
 
 function getProfileTypeLabel(type: ProductionProfileType): string {
   return profileTypeOptions.find((option) => option.value === type)?.label ?? 'Diğer';
+}
+
+function getInventoryReferenceIdForProfile(profile: ProductionProfileSystem): string {
+  return (
+    profile.stockCode?.trim() ||
+    profile.frameProfileCode.trim() ||
+    profile.catalogProfileId?.trim() ||
+    profile.id
+  );
+}
+
+function getInventoryItemTypeForProfile(profile: ProductionProfileSystem): InventoryItemType {
+  return profile.profileType === 'REINFORCEMENT' ? 'REINFORCEMENT' : 'PVC_PROFILE';
+}
+
+function getInventoryStockLengthForProfile(profile: ProductionProfileSystem): number | null {
+  const stockLength = profile.productionOverrides?.stockLengthMm ?? profile.technicalValues.stockLengthMm.value;
+  return Number.isFinite(stockLength) && stockLength > 0 ? stockLength : null;
 }
 
 function getFormValidationMessage(values: ProductionProfileFormValues): string {

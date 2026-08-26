@@ -909,8 +909,8 @@ function createOptimizationInputsFromMaterialSummary(
 ): OptimizeProfileCutsInput[] {
   const cuts = materialSummary.profileRows.flatMap<ProfileCutForOptimization>((row) =>
     Array.from({ length: Math.max(0, Math.round(row.quantity)) }, (_, index) => ({
-      cutId: `${row.profileId ?? row.stockCode ?? row.profileType}-${row.cutLengthMm}-${index}`,
-      profileId: row.profileId ?? row.stockCode ?? String(row.profileType),
+      cutId: `${row.stockCode ?? row.profileId ?? row.profileType}-${row.cutLengthMm}-${index}`,
+      profileId: row.stockCode ?? row.profileId ?? String(row.profileType),
       profileType: String(row.profileType),
       lengthMm: row.cutLengthMm,
     })),
