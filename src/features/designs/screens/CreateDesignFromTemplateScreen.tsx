@@ -417,7 +417,12 @@ function ProfileSystemSelector({
           <Text style={styles.clearSelection}>Secme</Text>
         </Pressable>
       </View>
-      <View style={styles.optionGrid}>
+      <View style={styles.profileTable}>
+        <View style={styles.profileTableHeader}>
+          <Text style={[styles.profileTableHeadText, styles.profileSystemColumn]}>Sistem</Text>
+          <Text style={[styles.profileTableHeadText, styles.profileSeriesColumn]}>Marka / Seri</Text>
+          <Text style={[styles.profileTableHeadText, styles.profileStatusColumn]}>Durum</Text>
+        </View>
         {profileSystems.map((profileSystem) => {
           const selected = selectedProfileSystemId === profileSystem.id;
           return (
@@ -425,17 +430,32 @@ function ProfileSystemSelector({
               key={profileSystem.id}
               accessibilityRole="button"
               onPress={() => onSelectProfileSystem(profileSystem.id)}
-              style={[styles.profileOption, selected ? styles.profileOptionSelected : null]}
+              style={[styles.profileTableRow, selected ? styles.profileTableRowSelected : null]}
             >
-              <Text numberOfLines={1} style={[styles.profileOptionTitle, selected ? styles.profileOptionTitleSelected : null]}>
-                {profileSystem.displayName}
-              </Text>
-              <Text numberOfLines={1} style={styles.selectorCaption}>
-                {profileSystem.brand} / {profileSystem.seriesName} - v{profileSystem.version}
-              </Text>
-              <Text style={profileSystem.status === 'VERIFIED' ? styles.verifiedText : styles.draftText}>
-                {profileSystem.status === 'VERIFIED' ? 'VERIFIED' : 'DRAFT'}
-              </Text>
+              <View style={styles.profileSystemColumn}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.profileTableTitle, selected ? styles.profileTableTitleSelected : null]}
+                >
+                  {profileSystem.displayName}
+                </Text>
+                <Text numberOfLines={1} style={styles.profileTableCode}>
+                  {profileSystem.frameProfileCode || '-'}
+                </Text>
+              </View>
+              <View style={styles.profileSeriesColumn}>
+                <Text numberOfLines={1} style={styles.profileTableCellText}>
+                  {profileSystem.brand}
+                </Text>
+                <Text numberOfLines={1} style={styles.profileTableCode}>
+                  {profileSystem.seriesName} - v{profileSystem.version}
+                </Text>
+              </View>
+              <View style={styles.profileStatusColumn}>
+                <Text style={profileSystem.status === 'VERIFIED' ? styles.verifiedText : styles.draftText}>
+                  {profileSystem.status === 'VERIFIED' ? 'ONAYLI' : 'TASLAK'}
+                </Text>
+              </View>
             </Pressable>
           );
         })}
@@ -630,6 +650,75 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
+  },
+  profileTable: {
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  profileTableHeader: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 34,
+    paddingHorizontal: spacing.sm,
+  },
+  profileTableHeadText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '800',
+  },
+  profileTableRow: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 54,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  profileTableRowSelected: {
+    backgroundColor: '#E7F1EE',
+  },
+  profileSystemColumn: {
+    flex: 1.2,
+    minWidth: 0,
+  },
+  profileSeriesColumn: {
+    flex: 1,
+    minWidth: 0,
+  },
+  profileStatusColumn: {
+    alignItems: 'flex-end',
+    flex: 0.55,
+    minWidth: 54,
+  },
+  profileTableTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '800',
+    lineHeight: 16,
+  },
+  profileTableTitleSelected: {
+    color: colors.primary,
+  },
+  profileTableCellText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '700',
+  },
+  profileTableCode: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 10,
+    lineHeight: 14,
   },
   profileOption: {
     backgroundColor: colors.background,

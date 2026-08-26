@@ -3266,9 +3266,13 @@ function buildFrameProfileSvg(
 
   if (archPath) {
     return `
-      <path d="${archPath}" fill="none" stroke="${base}" stroke-width="${round(thickness)}" stroke-linejoin="round" />
-      <path d="${archPath}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round" />
-      ${innerArchPath ? `<path d="${innerArchPath}" fill="none" stroke="${light}" stroke-width="1.8" stroke-linejoin="round" />` : ''}
+      ${
+        innerArchPath
+          ? `<path d="${archPath} ${innerArchPath}" fill="${base}" fill-rule="evenodd" stroke="${stroke}" stroke-width="1.4" stroke-linejoin="round" />`
+          : `<path d="${archPath}" fill="none" stroke="${base}" stroke-width="${round(thickness)}" stroke-linejoin="round" />`
+      }
+      <path d="${archPath}" fill="none" stroke="#24302c" stroke-width="2.2" stroke-linejoin="round" />
+      ${innerArchPath ? `<path d="${innerArchPath}" fill="none" stroke="${light}" stroke-width="1.6" stroke-linejoin="round" />` : ''}
     `;
   }
 

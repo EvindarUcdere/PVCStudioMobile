@@ -569,12 +569,7 @@ export const TemplatePreview = memo(function TemplatePreview({
   return (
     <Svg width="100%" height="100%" viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}>
       {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
-        <Path
-          d={framePath}
-          fill={profilePalette.outer}
-          stroke={colors.textPrimary}
-          strokeWidth={2.4}
-        />
+        <Path d={framePath} fill={colors.surface} stroke={colors.textPrimary} strokeWidth={2.4} />
       ) : (
         <Rect
           x={padding}
@@ -595,10 +590,12 @@ export const TemplatePreview = memo(function TemplatePreview({
       ) : null}
       {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
         <Path
-          d={innerFramePath}
-          fill={colors.surface}
+          d={`${framePath} ${innerFramePath}`}
+          fill={profilePalette.outer}
+          fillRule="evenodd"
           stroke={profilePalette.stroke}
-          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeWidth={1.4}
         />
       ) : null}
       {isSingleTrianglePanel ? (
