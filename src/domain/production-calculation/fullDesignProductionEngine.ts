@@ -50,6 +50,7 @@ type ProfileCutPlan = {
   referenceContext: CutReferenceContext;
   widthMm: number;
   heightMm: number;
+  orientation?: FrameCutPiece['orientation'] | undefined;
 };
 
 export function calculateFullDesignProduction(
@@ -92,6 +93,8 @@ export function calculateFullDesignProduction(
   const frameCuts = plans.flatMap((plan) =>
     plan.component === 'OUTER_FRAME'
       ? createOuterFrameCutPieces(design, plan, profileSystem)
+      : plan.component === 'MULLION'
+        ? createMullionCutPieces(plan, profileSystem)
       : createCutPieces(plan, profileSystem),
   );
   const cutResults = frameCuts.map((piece) => piece.cutResult).filter((result): result is CalculatedCutResult => Boolean(result));
@@ -262,6 +265,7 @@ function mullionPlan(
     referenceContext: 'MULLION',
     widthMm: realLength,
     heightMm: realLength,
+    orientation: split.direction === 'vertical' ? 'VERTICAL' : 'HORIZONTAL',
   };
 }
 
@@ -317,6 +321,17 @@ function createCutPieces(plan: ProfileCutPlan, profileSystem: ProductionProfileS
     createCutPiece(plan, profileSystem, 'HORIZONTAL', plan.widthMm, 2),
     createCutPiece(plan, profileSystem, 'VERTICAL', plan.heightMm, 2),
   ];
+}
+
+function createMullionCutPieces(
+  plan: ProfileCutPlan,
+  profileSystem: ProductionProfileSystem,
+): FrameCutPiece[] {
+  const orientation = plan.orientation ?? 'VERTICAL';
+  const lengthMm = orientation === 'HORIZONTAL' ? plan.widthMm : plan.heightMm;
+  const label = orientation === 'HORIZONTAL' ? 'Yatay T kayit profili' : 'Dik T kayit profili';
+
+  return [withTraceLabel(createCutPiece(plan, profileSystem, orientation, lengthMm, 1), label)];
 }
 
 function createOuterFrameCutPieces(

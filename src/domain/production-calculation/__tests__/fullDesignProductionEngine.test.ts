@@ -21,23 +21,23 @@ describe('calculateFullDesignProduction', () => {
     [
       'fixed + sash',
       split('vertical', panel('fixed'), panel('open-right')),
-      { sashes: 2, doors: 0, mullions: 2, glass: ['FIXED_GLAZING_OPENING', 'SASH_INNER_OPENING'] },
+      { sashes: 2, doors: 0, mullions: 1, glass: ['FIXED_GLAZING_OPENING', 'SASH_INNER_OPENING'] },
     ],
     [
       'mullion',
       split('horizontal', panel('fixed'), panel('fixed')),
-      { sashes: 0, doors: 0, mullions: 2, glass: ['FIXED_GLAZING_OPENING', 'FIXED_GLAZING_OPENING'] },
+      { sashes: 0, doors: 0, mullions: 1, glass: ['FIXED_GLAZING_OPENING', 'FIXED_GLAZING_OPENING'] },
     ],
     [
       'double sash',
       split('vertical', panel('open-left'), panel('open-right')),
-      { sashes: 4, doors: 0, mullions: 2, glass: ['SASH_INNER_OPENING', 'SASH_INNER_OPENING'] },
+      { sashes: 4, doors: 0, mullions: 1, glass: ['SASH_INNER_OPENING', 'SASH_INNER_OPENING'] },
     ],
     ['door', panel('door-right'), { sashes: 0, doors: 2, mullions: 0, glass: ['DOOR_GLAZING_OPENING'] }],
     [
       'door + glass + pvc panel',
       split('horizontal', panel('fixed'), panel('door-left', 'pvc-panel')),
-      { sashes: 0, doors: 2, mullions: 2, glass: ['FIXED_GLAZING_OPENING', 'DOOR_GLAZING_OPENING'] },
+      { sashes: 0, doors: 2, mullions: 1, glass: ['FIXED_GLAZING_OPENING', 'DOOR_GLAZING_OPENING'] },
     ],
   ] as const)('connects full design tree for %s', (_name, child, expected) => {
     const result = calculateFullDesignProduction(design(child), profileSystem());
