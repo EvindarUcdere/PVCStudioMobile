@@ -15,19 +15,9 @@ import {
   createQuoteRepository,
   createStockRepository,
 } from '../../../database/repositories/createRepositories';
-import { UserPermission } from '../../../domain/access/userAccess';
 import { RepositoryError } from '../../../domain/designs/errors';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
-import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
-
-type QuickAction = {
-  title: string;
-  description: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  permission: UserPermission;
-  onPress: () => void;
-};
 
 type HomeStats = {
   openJobs: number;
@@ -36,44 +26,6 @@ type HomeStats = {
   workshopDesigns: number;
   lowStockItems: number;
 };
-
-const quickActions: QuickAction[] = [
-  {
-    title: 'İşler',
-    description: 'Müşteri bazlı pencere ve kapıları yönetin',
-    icon: 'briefcase-outline',
-    permission: 'VIEW_JOBS',
-    onPress: () => router.push(routes.jobs),
-  },
-  {
-    title: 'Tasarımlar',
-    description: 'Kayıtlı çalışmalarınızı görüntüleyin',
-    icon: 'albums-outline',
-    permission: 'VIEW_DESIGNS',
-    onPress: () => router.push(routes.designs),
-  },
-  {
-    title: 'Müşteriler',
-    description: 'Müşteri listenizi yönetin',
-    icon: 'people-outline',
-    permission: 'VIEW_CUSTOMERS',
-    onPress: () => router.push(routes.customers),
-  },
-  {
-    title: 'Teklifler',
-    description: 'Kayıtlı teklifleri takip edin',
-    icon: 'document-text-outline',
-    permission: 'VIEW_QUOTES',
-    onPress: () => router.push(routes.quotes),
-  },
-  {
-    title: 'Atölye',
-    description: 'Üretim ve montaj işlerini görün',
-    icon: 'construct-outline',
-    permission: 'VIEW_WORKSHOP',
-    onPress: () => router.push(routes.workshop),
-  },
-];
 
 const initialStats: HomeStats = {
   openJobs: 0,
@@ -84,11 +36,9 @@ const initialStats: HomeStats = {
 };
 
 export function HomeScreen() {
-  const access = useCurrentUserAccess();
   const [stats, setStats] = useState<HomeStats>(initialStats);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [statsError, setStatsError] = useState<string | null>(null);
-  const visibleQuickActions = quickActions.filter((item) => access.has(item.permission));
 
   const loadStats = useCallback(async () => {
     setIsLoadingStats(true);
@@ -150,32 +100,28 @@ export function HomeScreen() {
   );
 
   return (
-    <AppScreen>
+    <AppScreen contentStyle={styles.screenContent}>
       <View style={styles.hero}>
-        <View style={styles.heroIcon}>
-          <Ionicons name="cube-outline" size={24} color={colors.primary} />
+        <View style={styles.brandRow}>
+          <View style={styles.heroIcon}>
+            <Ionicons name="cube-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.brandCopy}>
+            <Text style={styles.title}>{APP_NAME}</Text>
+            <Text style={styles.subtitle}>İşleri, teklifleri ve üretimi tek akışta takip edin.</Text>
+          </View>
         </View>
-        <Text style={styles.title}>{APP_NAME}</Text>
-        <Text style={styles.subtitle}>İş, tasarım, teklif ve üretimi tek yerden takip edin.</Text>
 
-        <View style={styles.heroActions}>
-          <AppButton
-            label="+ Yeni İş"
-            onPress={() => router.push({ pathname: routes.jobs, params: { create: '1' } })}
-            style={styles.heroButton}
-          />
-          <AppButton
-            label="+ Yeni Tasarım"
-            onPress={() => router.push(routes.newDesign)}
-            variant="secondary"
-            style={styles.heroButton}
-          />
-        </View>
+        <AppButton
+          label="+ Yeni İş"
+          onPress={() => router.push({ pathname: routes.jobs, params: { create: '1' } })}
+          style={styles.primaryAction}
+        />
       </View>
 
       <AppCard style={styles.summaryCard}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Bugünkü durum</Text>
+          <Text style={styles.sectionTitle}>İş takibi</Text>
           {isLoadingStats ? <ActivityIndicator color={colors.primary} size="small" /> : null}
         </View>
         {statsError ? <Text style={styles.errorText}>{statsError}</Text> : null}
@@ -214,18 +160,6 @@ export function HomeScreen() {
           />
         </View>
       </AppCard>
-
-      <View style={styles.quickGrid}>
-        {visibleQuickActions.map((item) => (
-          <AppCard key={item.title} onPress={item.onPress} style={styles.quickCard}>
-            <View style={styles.quickHeader}>
-              <Ionicons name={item.icon} size={24} color={colors.primary} />
-            </View>
-            <Text style={styles.quickTitle}>{item.title}</Text>
-            <Text style={styles.quickDescription}>{item.description}</Text>
-          </AppCard>
-        ))}
-      </View>
 
       <AppCard style={styles.flowCard}>
         <Text style={styles.sectionTitle}>Hızlı akış</Text>
@@ -317,41 +251,53 @@ function SummaryItem({
 }
 
 const styles = StyleSheet.create({
+  screenContent: {
+    paddingHorizontal: 0,
+    paddingTop: spacing.sm,
+  },
   hero: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
+    backgroundColor: colors.background,
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    gap: spacing.md,
+    marginBottom: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  brandRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
   heroIcon: {
     alignItems: 'center',
     backgroundColor: '#E7F1EE',
-    borderRadius: 18,
-    height: 36,
+    borderRadius: 15,
+    height: 30,
     justifyContent: 'center',
-    marginBottom: spacing.md,
-    width: 36,
+    width: 30,
   },
-  title: {
-    ...typography.title,
-    color: colors.textPrimary,
-  },
-  subtitle: {
-    ...typography.body,
-    color: colors.textSecondary,
-    marginBottom: spacing.lg,
-  },
-  heroActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  heroButton: {
+  brandCopy: {
     flex: 1,
   },
+  title: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
+    marginBottom: 2,
+  },
+  subtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  primaryAction: {
+    alignSelf: 'stretch',
+    minHeight: 42,
+    paddingVertical: spacing.sm,
+  },
   summaryCard: {
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
+    marginHorizontal: spacing.md,
   },
   sectionHeader: {
     alignItems: 'center',
@@ -377,7 +323,7 @@ const styles = StyleSheet.create({
   summaryItem: {
     backgroundColor: colors.background,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
     minHeight: 94,
     padding: spacing.sm,
@@ -403,34 +349,9 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
   },
-  quickGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  quickCard: {
-    minHeight: 124,
-    width: '47%',
-  },
-  quickHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  quickTitle: {
-    ...typography.body,
-    color: colors.textPrimary,
-    fontWeight: '700',
-    marginBottom: spacing.xs,
-  },
-  quickDescription: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
   flowCard: {
     marginBottom: spacing.lg,
+    marginHorizontal: spacing.md,
   },
   flowRow: {
     alignItems: 'flex-start',
