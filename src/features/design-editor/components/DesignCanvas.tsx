@@ -661,6 +661,13 @@ export const DesignCanvas = memo(function DesignCanvas({
                 thickness={profileThickness}
                 profilePalette={profilePalette}
               />
+            ) : frameIsArch ? (
+              <ArchFrameProfileOverlay
+                frame={layoutState.layout.frameBounds}
+                archHeight={archHeight}
+                thickness={profileThickness}
+                profilePalette={profilePalette}
+              />
             ) : (
               <FrameProfileOverlay
                 frame={layoutState.layout.frameBounds}
@@ -3402,6 +3409,118 @@ function FrameProfileOverlay({
         profilePalette={profilePalette}
       />
     </>
+  );
+}
+
+function ArchFrameProfileOverlay({
+  frame,
+  archHeight,
+  thickness,
+  profilePalette,
+}: {
+  frame: NodeBounds;
+  archHeight: number;
+  thickness: number;
+  profilePalette: ProfilePalette;
+}) {
+  const inset = Math.min(thickness, Math.min(frame.width, frame.height) * 0.18);
+  const outerPath = getFramePath(frame.x, frame.y, frame.width, frame.height, archHeight);
+  const innerPath = getInsetFramePath(frame.x, frame.y, frame.width, frame.height, archHeight, inset);
+  const highlightPath = getInsetFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    archHeight,
+    inset * 0.34,
+  );
+  const groovePath = getInsetFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    archHeight,
+    inset * 0.68,
+  );
+  const shoulderY = frame.y + getSafeArchHeight(frame.width, frame.height, archHeight);
+  const lowerGrooveY = frame.y + frame.height - inset * 0.52;
+
+  return (
+    <G>
+      <Path
+        d={outerPath}
+        fill="none"
+        stroke={profilePalette.outer}
+        strokeWidth={Math.max(1, inset * 1.32)}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <Path
+        d={`${outerPath} ${innerPath}`}
+        fill={profilePalette.mid}
+        fillRule="evenodd"
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={highlightPath}
+        fill="none"
+        stroke={profilePalette.highlight}
+        strokeOpacity={0.92}
+        strokeWidth={1.35}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={groovePath}
+        fill="none"
+        stroke={profilePalette.profileLine}
+        strokeOpacity={0.58}
+        strokeWidth={0.9}
+        strokeLinejoin="round"
+      />
+      <Line
+        x1={frame.x + inset * 0.48}
+        y1={shoulderY + inset * 0.28}
+        x2={frame.x + inset * 0.48}
+        y2={lowerGrooveY}
+        stroke={profilePalette.highlight}
+        strokeOpacity={0.78}
+        strokeWidth={1.1}
+      />
+      <Line
+        x1={frame.x + frame.width - inset * 0.48}
+        y1={shoulderY + inset * 0.28}
+        x2={frame.x + frame.width - inset * 0.48}
+        y2={lowerGrooveY}
+        stroke={profilePalette.shadow}
+        strokeOpacity={0.7}
+        strokeWidth={1.1}
+      />
+      <Line
+        x1={frame.x + inset * 0.72}
+        y1={lowerGrooveY}
+        x2={frame.x + frame.width - inset * 0.72}
+        y2={lowerGrooveY}
+        stroke={profilePalette.shadow}
+        strokeOpacity={0.72}
+        strokeWidth={1.1}
+      />
+      <Path
+        d={outerPath}
+        fill="none"
+        stroke={colors.textPrimary}
+        strokeWidth={2.2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={innerPath}
+        fill="none"
+        stroke={profilePalette.highlight}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+    </G>
   );
 }
 

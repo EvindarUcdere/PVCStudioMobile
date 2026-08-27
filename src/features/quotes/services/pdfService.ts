@@ -2112,6 +2112,8 @@ function buildDesignSvg(design: DesignProject): string {
           ? buildSlopedFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, slopedHighSide, slopedShoulderRatio)
           : isGable
             ? buildGableFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, trianglePeakRatio, gableShoulderRatio)
+          : isArch
+            ? buildArchFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, archHeight)
           : buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isShapedFrame ? framePath : null, shapedInnerFramePath)
       }
       ${
@@ -2325,6 +2327,8 @@ function buildDesignPreviewSvg(design: DesignProject): string {
           ? buildSlopedFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, slopedHighSide, slopedShoulderRatio)
           : isGable
             ? buildGableFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, trianglePeakRatio, gableShoulderRatio)
+          : isArch
+            ? buildArchFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, archHeight)
           : buildFrameProfileSvg(frame.x, frame.y, frame.width, frame.height, frameProfileThickness, profileColor, isShapedFrame ? framePath : null, shapedInnerFramePath)
       }
       ${
@@ -3502,6 +3506,59 @@ function buildFrameProfileSvg(
   }
 
   return buildBeveledFrameSvg(x, y, width, height, thickness, light, mid, shadow, stroke);
+}
+
+function buildArchFrameProfileSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  thickness: number,
+  profileColor: string,
+  archHeight: number,
+): string {
+  const base = mixHexForPdf(profileColor, '#ffffff', 0.24);
+  const light = mixHexForPdf(base, '#ffffff', 0.72);
+  const mid = mixHexForPdf(base, '#d9dedc', 0.38);
+  const shadow = mixHexForPdf(base, '#7f8985', 0.28);
+  const stroke = mixHexForPdf(profileColor, '#17211e', 0.35);
+  const inset = Math.min(thickness, Math.min(width, height) * 0.18);
+  const outerPath = buildArchFramePath(x, y, width, height, archHeight);
+  const innerPath = buildArchFramePath(
+    x + inset,
+    y + inset,
+    Math.max(1, width - inset * 2),
+    Math.max(1, height - inset * 2),
+    Math.max(20, archHeight - inset),
+  );
+  const highlightPath = buildArchFramePath(
+    x + inset * 0.34,
+    y + inset * 0.34,
+    Math.max(1, width - inset * 0.68),
+    Math.max(1, height - inset * 0.68),
+    Math.max(20, archHeight - inset * 0.34),
+  );
+  const groovePath = buildArchFramePath(
+    x + inset * 0.68,
+    y + inset * 0.68,
+    Math.max(1, width - inset * 1.36),
+    Math.max(1, height - inset * 1.36),
+    Math.max(20, archHeight - inset * 0.68),
+  );
+  const shoulderY = y + getSafeArchHeightForPdf(width, height, archHeight);
+  const lowerGrooveY = y + height - inset * 0.52;
+
+  return `
+    <path d="${outerPath}" fill="none" stroke="${base}" stroke-width="${round(Math.max(1, inset * 1.32))}" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="${outerPath} ${innerPath}" fill="${mid}" fill-rule="evenodd" stroke="${stroke}" stroke-width="1.2" stroke-linejoin="round" />
+    <path d="${highlightPath}" fill="none" stroke="${light}" stroke-opacity="0.92" stroke-width="1.35" stroke-linejoin="round" />
+    <path d="${groovePath}" fill="none" stroke="${mixHexForPdf(stroke, '#ffffff', 0.18)}" stroke-opacity="0.58" stroke-width="0.9" stroke-linejoin="round" />
+    <line x1="${round(x + inset * 0.48)}" y1="${round(shoulderY + inset * 0.28)}" x2="${round(x + inset * 0.48)}" y2="${round(lowerGrooveY)}" stroke="${light}" stroke-opacity="0.78" stroke-width="1.1" />
+    <line x1="${round(x + width - inset * 0.48)}" y1="${round(shoulderY + inset * 0.28)}" x2="${round(x + width - inset * 0.48)}" y2="${round(lowerGrooveY)}" stroke="${shadow}" stroke-opacity="0.7" stroke-width="1.1" />
+    <line x1="${round(x + inset * 0.72)}" y1="${round(lowerGrooveY)}" x2="${round(x + width - inset * 0.72)}" y2="${round(lowerGrooveY)}" stroke="${shadow}" stroke-opacity="0.72" stroke-width="1.1" />
+    <path d="${outerPath}" fill="none" stroke="#24302c" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="${innerPath}" fill="none" stroke="${light}" stroke-width="1.7" stroke-linejoin="round" />
+  `;
 }
 
 function buildArchSplitProfileSvg(
