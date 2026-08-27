@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
@@ -230,10 +230,9 @@ export function JobsScreen() {
                 keyExtractor={(status) => status}
                 keyboardShouldPersistTaps="handled"
                 renderItem={({ item }) => (
-                  <Chip
-                    label={`${item === 'all' ? 'Tumu' : jobStatusLabels[item]} ${
-                      item === 'all' ? jobs.length : statusCounts[item]
-                    }`}
+                  <StatusFilterChip
+                    label={item === 'all' ? 'Tumu' : jobStatusLabels[item]}
+                    count={item === 'all' ? jobs.length : statusCounts[item]}
                     selected={statusFilter === item}
                     onPress={() => setStatusFilter(item)}
                   />
@@ -315,7 +314,12 @@ export function JobsScreen() {
                             value={customerPickerQuery}
                           />
                         ) : null}
-                        <View style={styles.customerResultList}>
+                        <ScrollView
+                          keyboardShouldPersistTaps="handled"
+                          nestedScrollEnabled
+                          showsVerticalScrollIndicator
+                          style={styles.customerResultList}
+                        >
                           <CustomerResult
                             title="Musterisiz is olustur"
                             selected={selectedCustomerId === null}
@@ -343,7 +347,7 @@ export function JobsScreen() {
                           ) : customerPickerResults.length === 0 ? (
                             <Text style={styles.emptyCustomerResult}>Musteri bulunamadi.</Text>
                           ) : null}
-                        </View>
+                        </ScrollView>
                       </View>
                     ) : null}
                   </View>
@@ -464,14 +468,37 @@ function CustomerResult({
   );
 }
 
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+function StatusFilterChip({
+  label,
+  count,
+  selected,
+  onPress,
+}: {
+  label: string;
+  count: number;
+  selected: boolean;
+  onPress: () => void;
+}) {
   return (
-    <AppButton
-      label={label}
-      variant={selected ? 'primary' : 'secondary'}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
       onPress={onPress}
-      style={styles.chipButton}
-    />
+      style={({ pressed }) => [
+        styles.statusChip,
+        selected ? styles.statusChipSelected : null,
+        pressed ? styles.statusChipPressed : null,
+      ]}
+    >
+      <Text style={[styles.statusChipText, selected ? styles.statusChipTextSelected : null]}>
+        {label}
+      </Text>
+      <View style={[styles.statusChipCount, selected ? styles.statusChipCountSelected : null]}>
+        <Text style={[styles.statusChipCountText, selected ? styles.statusChipCountTextSelected : null]}>
+          {count}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -628,9 +655,53 @@ const styles = StyleSheet.create({
     minHeight: 42,
     paddingHorizontal: spacing.md,
   },
-  chipButton: {
-    minHeight: 38,
+  statusChip: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 34,
     paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+  },
+  statusChipSelected: {
+    backgroundColor: '#E7F1EE',
+    borderColor: colors.primary,
+  },
+  statusChipPressed: {
+    opacity: 0.82,
+  },
+  statusChipText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '800',
+  },
+  statusChipTextSelected: {
+    color: colors.primary,
+  },
+  statusChipCount: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: 10,
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  statusChipCountSelected: {
+    backgroundColor: colors.primary,
+  },
+  statusChipCountText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '800',
+    lineHeight: 12,
+  },
+  statusChipCountTextSelected: {
+    color: colors.surface,
   },
   customerPicker: {
     gap: spacing.sm,
@@ -668,6 +739,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
+    maxHeight: 190,
     overflow: 'hidden',
   },
   customerResultRow: {
