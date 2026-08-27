@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -243,51 +244,80 @@ export function JobsScreen() {
 
               {showCreateForm ? (
                 <AppCard style={styles.formCard}>
-                  <Text style={styles.sectionTitle}>Yeni is</Text>
-                  <TextInput
-                    accessibilityLabel="Is adi"
-                    onChangeText={setName}
-                    placeholder="Orn: Ahmet Bey daire pencereleri"
-                    placeholderTextColor={colors.textSecondary}
-                    style={styles.input}
-                    value={name}
-                  />
-                  {customers.length > 0 ? (
-                    <View style={styles.customerPicker}>
-                      <Text style={styles.formLabel}>Müşteri</Text>
-                      <View style={styles.selectedCustomerRow}>
-                        <Text numberOfLines={1} style={styles.selectedCustomerText}>
-                          {selectedCustomer?.fullName ?? 'Müşterisiz iş'}
-                        </Text>
-                        {selectedCustomer ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => {
-                              setSelectedCustomerId(null);
-                              setCustomerPickerQuery('');
-                              setIsCustomerPickerOpen(false);
-                            }}
-                            style={styles.clearSelectionButton}
-                          >
-                            <Text style={styles.clearSelectionText}>Temizle</Text>
-                          </Pressable>
+                  <View style={styles.formHeader}>
+                    <View style={styles.formIcon}>
+                      <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+                    </View>
+                    <View style={styles.formHeaderText}>
+                      <Text style={styles.sectionTitle}>Yeni is</Text>
+                      <Text style={styles.formSubtitle}>Musteri veya santiye icin yeni is dosyasi acin.</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.formLabel}>Is adi</Text>
+                    <TextInput
+                      accessibilityLabel="Is adi"
+                      onChangeText={setName}
+                      placeholder="Orn: Ahmet Bey daire pencereleri"
+                      placeholderTextColor={colors.textSecondary}
+                      style={styles.input}
+                      value={name}
+                    />
+                  </View>
+
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.formLabel}>Musteri</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setIsCustomerPickerOpen((value) => !value)}
+                      style={({ pressed }) => [
+                        styles.selectedCustomerRow,
+                        pressed ? styles.selectedCustomerPressed : null,
+                      ]}
+                    >
+                      <Ionicons name="person-outline" size={17} color={colors.textSecondary} />
+                      <Text numberOfLines={1} style={styles.selectedCustomerText}>
+                        {selectedCustomer?.fullName ?? 'Musterisiz is'}
+                      </Text>
+                      {selectedCustomer ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={(event) => {
+                            event.stopPropagation();
+                            setSelectedCustomerId(null);
+                            setCustomerPickerQuery('');
+                            setIsCustomerPickerOpen(false);
+                          }}
+                          style={styles.clearSelectionButton}
+                        >
+                          <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                        </Pressable>
+                      ) : (
+                        <Ionicons
+                          name={isCustomerPickerOpen ? 'chevron-up-outline' : 'chevron-down-outline'}
+                          size={18}
+                          color={colors.textSecondary}
+                        />
+                      )}
+                    </Pressable>
+                    {isCustomerPickerOpen ? (
+                      <View style={styles.customerPicker}>
+                        {customers.length > 0 ? (
+                          <TextInput
+                            accessibilityLabel="Musteri ara"
+                            autoCorrect={false}
+                            onChangeText={setCustomerPickerQuery}
+                            placeholder="Musteri adi, telefon veya adres ara"
+                            placeholderTextColor={colors.textSecondary}
+                            returnKeyType="search"
+                            style={styles.input}
+                            value={customerPickerQuery}
+                          />
                         ) : null}
-                      </View>
-                      <TextInput
-                        accessibilityLabel="Müşteri ara"
-                        autoCorrect={false}
-                        onChangeText={setCustomerPickerQuery}
-                        onFocus={() => setIsCustomerPickerOpen(true)}
-                        placeholder="Listeden müşteri seç"
-                        placeholderTextColor={colors.textSecondary}
-                        returnKeyType="search"
-                        style={styles.input}
-                        value={customerPickerQuery}
-                      />
-                      {isCustomerPickerOpen ? (
                         <View style={styles.customerResultList}>
                           <CustomerResult
-                            title="Müşterisiz iş oluştur"
+                            title="Musterisiz is olustur"
                             selected={selectedCustomerId === null}
                             onPress={() => {
                               setSelectedCustomerId(null);
@@ -308,15 +338,23 @@ export function JobsScreen() {
                               }}
                             />
                           ))}
-                          {customerPickerResults.length === 0 ? (
-                            <Text style={styles.emptyCustomerResult}>Müşteri bulunamadı.</Text>
+                          {customers.length === 0 ? (
+                            <Text style={styles.emptyCustomerResult}>Kayitli musteri yok.</Text>
+                          ) : customerPickerResults.length === 0 ? (
+                            <Text style={styles.emptyCustomerResult}>Musteri bulunamadi.</Text>
                           ) : null}
                         </View>
-                      ) : null}
-                    </View>
-                  ) : null}
+                      </View>
+                    ) : null}
+                  </View>
                   {error ? <Text style={styles.error}>{error}</Text> : null}
-                  <AppButton label="Is Olustur" loading={isSaving} disabled={isSaving} onPress={() => void saveJob()} />
+                  <AppButton
+                    label="Is Olustur"
+                    loading={isSaving}
+                    disabled={isSaving}
+                    onPress={() => void saveJob()}
+                    style={styles.createSubmitButton}
+                  />
                 </AppCard>
               ) : error ? (
                 <Text style={styles.error}>{error}</Text>
@@ -546,14 +584,39 @@ const styles = StyleSheet.create({
     paddingRight: spacing.md,
   },
   formCard: {
-    gap: spacing.sm,
+    gap: spacing.md,
     marginBottom: spacing.md,
+    padding: spacing.md,
+  },
+  formHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  formIcon: {
+    alignItems: 'center',
+    backgroundColor: '#E7F1EE',
+    borderRadius: 16,
+    height: 32,
+    justifyContent: 'center',
+    width: 32,
+  },
+  formHeaderText: {
+    flex: 1,
   },
   sectionTitle: {
-    ...typography.heading,
+    ...typography.body,
     color: colors.textPrimary,
-    fontSize: 18,
-    lineHeight: 24,
+    fontWeight: '800',
+    lineHeight: 20,
+  },
+  formSubtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  fieldGroup: {
+    gap: spacing.xs,
   },
   input: {
     ...typography.body,
@@ -562,15 +625,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 44,
-    paddingHorizontal: spacing.sm,
+    minHeight: 42,
+    paddingHorizontal: spacing.md,
   },
   chipButton: {
     minHeight: 38,
     paddingHorizontal: spacing.sm,
   },
   customerPicker: {
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
   formLabel: {
     ...typography.caption,
@@ -579,14 +642,17 @@ const styles = StyleSheet.create({
   },
   selectedCustomerRow: {
     alignItems: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: 40,
-    paddingHorizontal: spacing.sm,
+    minHeight: 42,
+    paddingHorizontal: spacing.md,
+  },
+  selectedCustomerPressed: {
+    backgroundColor: '#E7F1EE',
   },
   selectedCustomerText: {
     ...typography.body,
@@ -595,13 +661,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   clearSelectionButton: {
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.xs,
-  },
-  clearSelectionText: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: '700',
+    padding: spacing.xs,
   },
   customerResultList: {
     backgroundColor: colors.surface,
@@ -644,6 +704,10 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
     padding: spacing.sm,
+  },
+  createSubmitButton: {
+    minHeight: 42,
+    paddingVertical: spacing.sm,
   },
   resultText: {
     ...typography.caption,
