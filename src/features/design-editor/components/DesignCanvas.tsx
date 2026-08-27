@@ -34,6 +34,7 @@ import {
   SplitBounds,
 } from '../../../domain/designs/layout/layoutTypes';
 import { calculateDesignMaterialSummary } from '../../../domain/designs/measurement/calculateDesignMaterialSummary';
+import { calculateArcLength, calculateCircularArchYAtX } from '../../../domain/designs/utils/archGeometry';
 import {
   isGlasslessProductionDesign,
   isRollerShutterOnlyDesign,
@@ -72,13 +73,12 @@ function getFramePath(
 ): string {
   const safeArchHeight = Math.min(height * 0.46, width / 2, Math.max(20, archHeight));
   const bodyTop = y + safeArchHeight;
-  const centerX = x + width / 2;
+  const { radiusMm } = calculateArcLength(width, safeArchHeight);
 
   return [
     `M ${x} ${y + height}`,
     `L ${x} ${bodyTop}`,
-    `C ${x} ${y + safeArchHeight * 0.45} ${x + width * 0.24} ${y} ${centerX} ${y}`,
-    `C ${x + width * 0.76} ${y} ${x + width} ${y + safeArchHeight * 0.45} ${x + width} ${bodyTop}`,
+    `A ${radiusMm} ${radiusMm} 0 0 1 ${x + width} ${bodyTop}`,
     `L ${x + width} ${y + height}`,
     'Z',
   ].join(' ');
@@ -570,6 +570,21 @@ export const DesignCanvas = memo(function DesignCanvas({
                 glasslessProduction={glasslessProduction}
                 profilePalette={profilePalette}
               />
+            ) : frameIsArch ? (
+              <ArchPanelSet
+                frame={layoutState.layout.frameBounds}
+                archHeight={archHeight}
+                frameThickness={profileThickness}
+                splitThickness={splitThickness}
+                panelBounds={layoutState.layout.panelBounds}
+                splitBounds={layoutState.layout.splitBounds}
+                selectedNodeId={selectedNodeId}
+                panelNodeById={panelNodeById}
+                doorAssemblyPanelIds={doorAssemblyPanelIds}
+                doorAssemblies={doorAssemblies}
+                glasslessProduction={glasslessProduction}
+                profilePalette={profilePalette}
+              />
             ) : (
               <>
                 {layoutState.layout.panelBounds.map((panel, index) => (
@@ -967,6 +982,290 @@ function DesignPanel({
         </>
       ) : null}
     </>
+  );
+}
+
+function ArchPanelSet({
+  frame,
+  archHeight,
+  frameThickness,
+  splitThickness,
+  panelBounds,
+  splitBounds,
+  selectedNodeId,
+  panelNodeById,
+  doorAssemblyPanelIds,
+  doorAssemblies,
+  glasslessProduction,
+  profilePalette,
+}: {
+  frame: NodeBounds;
+  archHeight: number;
+  frameThickness: number;
+  splitThickness: number;
+  panelBounds: PanelBounds[];
+  splitBounds: SplitBounds[];
+  selectedNodeId: string | null;
+  panelNodeById: Map<
+    string,
+    { glass: { glassTypeId: string } | null; insectScreen?: string | null }
+  >;
+  doorAssemblyPanelIds: Set<string>;
+  doorAssemblies: DoorOpeningAssembly[];
+  glasslessProduction: boolean;
+  profilePalette: ProfilePalette;
+}) {
+  return (
+    <G>
+      {panelBounds.map((panel, index) => {
+        const drawablePanel = getDrawablePanelBounds(panel, frame, frameThickness, splitThickness);
+        const panelNode = panelNodeById.get(panel.nodeId);
+        const infillType = glasslessProduction
+          ? 'empty'
+          : panelNode?.glass?.glassTypeId === 'pvc-panel'
+          ? 'pvc_panel'
+          : 'glass';
+
+        if (!isPanelUnderArchCurve(drawablePanel, frame, archHeight)) {
+          return (
+            <G key={panel.nodeId} clipPath="url(#editorFrameClip)">
+              <DesignPanel
+                panel={drawablePanel}
+                index={index}
+                selected={panel.nodeId === selectedNodeId}
+                profilePalette={profilePalette}
+                infillType={infillType}
+              />
+            </G>
+          );
+        }
+
+        return (
+          <G key={panel.nodeId} clipPath="url(#editorFrameClip)">
+            <ArchPanel
+              panel={drawablePanel}
+              selected={panel.nodeId === selectedNodeId}
+              hasInsectScreen={Boolean(panelNode?.insectScreen)}
+              infillType={infillType}
+              frame={frame}
+              archHeight={archHeight}
+              profilePalette={profilePalette}
+            />
+          </G>
+        );
+      })}
+      <G clipPath="url(#editorFrameClip)">
+        {splitBounds.map((split) => (
+          <ArchSplitProfile
+            key={split.nodeId}
+            split={split}
+            frame={frame}
+            archHeight={archHeight}
+            thickness={splitThickness}
+            profilePalette={profilePalette}
+          />
+        ))}
+        {panelBounds.map((panel) => {
+          const drawablePanel = getDrawablePanelBounds(panel, frame, frameThickness, splitThickness);
+          const panelNode = panelNodeById.get(panel.nodeId);
+
+          return doorAssemblyPanelIds.has(panel.nodeId) ||
+            panelNode?.glass?.glassTypeId === 'pvc-panel' ? null : (
+            <OpeningSymbol
+              key={`${panel.nodeId}-opening`}
+              bounds={getOpeningSymbolBounds(drawablePanel)}
+              openingType={panel.openingType}
+            />
+          );
+        })}
+        {doorAssemblies.map((assembly) => (
+          <OpeningSymbol
+            key={`door-assembly-${assembly.panelIds.join('-')}`}
+            bounds={getOpeningSymbolBounds(assembly.bounds)}
+            openingType={assembly.openingType}
+          />
+        ))}
+      </G>
+    </G>
+  );
+}
+
+function ArchPanel({
+  panel,
+  selected,
+  hasInsectScreen,
+  infillType,
+  frame,
+  archHeight,
+  profilePalette,
+}: {
+  panel: PanelBounds;
+  selected: boolean;
+  hasInsectScreen: boolean;
+  infillType: 'glass' | 'pvc_panel' | 'empty';
+  frame: NodeBounds;
+  archHeight: number;
+  profilePalette: ProfilePalette;
+}) {
+  const isPvcPanel = infillType === 'pvc_panel';
+  const isEmpty = infillType === 'empty';
+  const hasSash = panel.openingType !== 'fixed';
+  const panelInsets = getPanelDrawingInsets(panel, hasSash);
+  const sashPath = buildArchPanelPath(panel, frame, archHeight, 4);
+  const beadPath = buildArchPanelPath(panel, frame, archHeight, panelInsets.profileInset);
+  const glassPath = buildArchPanelPath(panel, frame, archHeight, panelInsets.glassInset);
+  const glassPoints = buildArchPanelPoints(panel, frame, archHeight, panelInsets.glassInset);
+  const glassBounds = getPolygonBounds(glassPoints);
+  const glassCenter = glassBounds
+    ? { x: glassBounds.x + glassBounds.width / 2, y: glassBounds.y + glassBounds.height / 2 }
+    : getPolygonCentroid(glassPoints);
+
+  return (
+    <G>
+      <Path
+        d={sashPath}
+        fill={hasSash ? profilePalette.mid : profilePalette.highlight}
+        stroke={selected ? colors.primary : profilePalette.stroke}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={beadPath}
+        fill="none"
+        stroke={profilePalette.profileLine}
+        strokeOpacity={0.55}
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={glassPath}
+        fill={isEmpty ? '#FBFDFB' : isPvcPanel ? '#F3F5F1' : 'url(#glassGradient)'}
+        stroke={isEmpty ? '#C9D4CF' : '#AEBBB7'}
+        {...(isEmpty ? { strokeDasharray: [5, 4] } : {})}
+        strokeWidth={isEmpty ? 1.4 : 1.2}
+        strokeLinejoin="round"
+      />
+      {isEmpty ? (
+        <SvgText
+          x={glassCenter.x}
+          y={glassCenter.y}
+          fill={colors.textSecondary}
+          fontSize={11}
+          fontWeight="700"
+          textAnchor="middle"
+        >
+          CAMSIZ
+        </SvgText>
+      ) : isPvcPanel ? (
+        glassBounds ? <PvcPanelDetail {...glassBounds} /> : null
+      ) : (
+        <ArchGlassUnitDetail points={glassPoints} profilePalette={profilePalette} />
+      )}
+      {hasInsectScreen ? (
+        <Path
+          d={glassPath}
+          fill="none"
+          stroke="#166E61"
+          strokeWidth={1.6}
+          strokeDasharray={[5, 4]}
+          strokeLinejoin="round"
+        />
+      ) : null}
+      {selected
+        ? glassPoints.map((point, index) => (
+            <Circle key={`arch-selected-${index}`} cx={point.x} cy={point.y} r={3} fill={colors.primary} />
+          ))
+        : null}
+    </G>
+  );
+}
+
+function ArchGlassUnitDetail({
+  points,
+  profilePalette,
+}: {
+  points: Point[];
+  profilePalette: ProfilePalette;
+}) {
+  const bounds = getPolygonBounds(points);
+  if (!bounds) {
+    return null;
+  }
+
+  return (
+    <G>
+      <Path
+        d={polygonToPath(insetPolygonLikeBounds(points, bounds, 6))}
+        fill="none"
+        stroke={profilePalette.gasket}
+        strokeOpacity={0.45}
+        strokeWidth={0.8}
+        strokeLinejoin="round"
+      />
+      <Line
+        x1={bounds.x + bounds.width * 0.2}
+        y1={bounds.y + bounds.height * 0.35}
+        x2={bounds.x + bounds.width * 0.78}
+        y2={bounds.y + bounds.height * 0.12}
+        stroke="#FFFFFF"
+        strokeOpacity={0.55}
+        strokeWidth={1.2}
+      />
+      <Line
+        x1={bounds.x + bounds.width * 0.34}
+        y1={bounds.y + bounds.height * 0.72}
+        x2={bounds.x + bounds.width * 0.9}
+        y2={bounds.y + bounds.height * 0.28}
+        stroke="#FFFFFF"
+        strokeOpacity={0.36}
+        strokeWidth={1}
+      />
+    </G>
+  );
+}
+
+function ArchSplitProfile({
+  split,
+  frame,
+  archHeight,
+  thickness,
+  profilePalette,
+}: {
+  split: SplitBounds;
+  frame: NodeBounds;
+  archHeight: number;
+  thickness: number;
+  profilePalette: ProfilePalette;
+}) {
+  if (split.direction !== 'vertical') {
+    return <SplitProfile split={split} thickness={thickness} profilePalette={profilePalette} />;
+  }
+
+  const curveTop = getArchTopYAtX(
+    split.dividerX1,
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    archHeight,
+  );
+  const top = Math.max(split.dividerY1, curveTop);
+
+  if (top >= split.dividerY2 - 1) {
+    return null;
+  }
+
+  return (
+    <SplitProfile
+      split={{
+        ...split,
+        y: top,
+        height: split.dividerY2 - top,
+        dividerY1: top,
+      }}
+      thickness={thickness}
+      profilePalette={profilePalette}
+    />
   );
 }
 
@@ -1991,6 +2290,70 @@ function insetPolygonLikeBounds(points: Point[], bounds: LayoutBounds, inset: nu
 
 function toPointsAttribute(points: Point[]): string {
   return points.map((point) => `${point.x},${point.y}`).join(' ');
+}
+
+function isPanelUnderArchCurve(panel: PanelBounds, frame: NodeBounds, archHeight: number): boolean {
+  return panel.y <= frame.y + getSafeArchHeight(frame.width, frame.height, archHeight) + 1;
+}
+
+function buildArchPanelPath(
+  panel: PanelBounds,
+  frame: NodeBounds,
+  archHeight: number,
+  inset: number,
+): string {
+  return polygonToPath(buildArchPanelPoints(panel, frame, archHeight, inset));
+}
+
+function buildArchPanelPoints(
+  panel: PanelBounds,
+  frame: NodeBounds,
+  archHeight: number,
+  inset: number,
+): Point[] {
+  const left = panel.x + inset;
+  const right = panel.x + panel.width - inset;
+  const bottom = panel.y + panel.height - inset;
+  const top = panel.y + inset;
+  const width = Math.max(1, right - left);
+  const topPoints = Array.from({ length: 9 }, (_, index) => {
+    const x = left + (width * index) / 8;
+    return {
+      x,
+      y: Math.max(top, getArchTopYAtX(x, frame.x, frame.y, frame.width, frame.height, archHeight) + inset),
+    };
+  }).filter((point) => point.y < bottom - 1);
+
+  if (topPoints.length < 2) {
+    return [
+      { x: left, y: bottom },
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+    ];
+  }
+
+  return [
+    { x: left, y: bottom },
+    ...topPoints,
+    { x: right, y: bottom },
+  ];
+}
+
+function getArchTopYAtX(
+  px: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  archHeight: number,
+): number {
+  const safeArchHeight = getSafeArchHeight(width, height, archHeight);
+  return y + calculateCircularArchYAtX(px - x, width, safeArchHeight);
+}
+
+function getSafeArchHeight(width: number, height: number, archHeight: number): number {
+  return Math.min(height * 0.46, width / 2, Math.max(20, archHeight));
 }
 
 function getDrawablePanelBounds(

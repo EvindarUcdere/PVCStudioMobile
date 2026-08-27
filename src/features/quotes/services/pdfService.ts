@@ -17,6 +17,7 @@ import {
   DesignPriceEstimate,
   PriceEstimateRates,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { calculateArcLength, calculateCircularArchYAtX } from '../../../domain/designs/utils/archGeometry';
 import { collectPanels } from '../../../domain/designs/utils/findNodeById';
 import {
   getArchHeight,
@@ -826,7 +827,7 @@ function aggregateJobProfileCutRows(input: JobProductionPdfInput): AggregatedPro
             verticalLabel: displayRow.verticalLabel,
             lengthLabel: '',
             partLabel: displayRow.directionLabel,
-            angleLabel: formatAnglePair(row.horizontalAngle, row.verticalAngle),
+            angleLabel: row.shapeLabel ?? formatAnglePair(row.horizontalAngle, row.verticalAngle),
             groupLabel: profileTypeGroupLabel(row.profileType ?? 'CASE'),
             positionNo,
           });
@@ -1232,7 +1233,7 @@ function aggregateProductionOrderProfileCutRows(order: ProductionOrder): Aggrega
             verticalLabel: displayRow.verticalLabel,
             lengthLabel: '',
             partLabel: displayRow.directionLabel,
-            angleLabel: formatAnglePair(row.horizontalAngle, row.verticalAngle),
+            angleLabel: row.shapeLabel ?? formatAnglePair(row.horizontalAngle, row.verticalAngle),
             groupLabel: profileTypeGroupLabel(row.profileType ?? 'CASE'),
             positionNo: position.positionNo,
           });
@@ -1533,7 +1534,7 @@ function getProductionCutDisplayRows(row: WorkshopPdfData['cutRows'][number]): {
 
 function isHorizontalCutRow(label: string | undefined): boolean {
   const normalized = label?.toLocaleLowerCase('tr-TR') ?? '';
-  return normalized.includes('yatay') || normalized.includes('horizontal');
+  return normalized.includes('yatay') || normalized.includes('horizontal') || normalized.includes('kemer');
 }
 
 function isVerticalCutRow(label: string | undefined): boolean {
@@ -1979,6 +1980,18 @@ function buildDesignSvg(design: DesignProject): string {
         profileColor,
         Boolean(panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.insectScreen),
       )
+    : isArch
+    ? buildArchPanelSetSvg({
+        frame,
+        archHeight,
+        panelBounds: layout.panelBounds,
+        panelNodes,
+        panelMeasurements,
+        frameProfileThickness,
+        splitProfileThickness,
+        profileColor,
+        withLabels: true,
+      })
     : layout.panelBounds
         .map((panel, index) => {
       const drawablePanel = getDrawablePanelBoundsForPdf(panel, frame, frameProfileThickness, splitProfileThickness);
@@ -2027,6 +2040,10 @@ function buildDesignSvg(design: DesignProject): string {
 
   const splits = isSingleTrianglePanel || isGable
     ? ''
+    : isArch
+      ? layout.splitBounds
+          .map((split) => buildArchSplitProfileSvg(split, frame, archHeight, splitProfileThickness, profileColor))
+          .join('')
     : layout.splitBounds
         .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
         .join('');
@@ -2202,6 +2219,18 @@ function buildDesignPreviewSvg(design: DesignProject): string {
         profileColor,
         Boolean(panelNodes.get(layout.panelBounds[0]?.nodeId ?? '')?.insectScreen),
       )
+    : isArch
+    ? buildArchPanelSetSvg({
+        frame,
+        archHeight,
+        panelBounds: layout.panelBounds,
+        panelNodes,
+        panelMeasurements: new Map(),
+        frameProfileThickness,
+        splitProfileThickness,
+        profileColor,
+        withLabels: false,
+      })
     : layout.panelBounds
         .map((panel) => {
       const drawablePanel = getDrawablePanelBoundsForPdf(panel, frame, frameProfileThickness, splitProfileThickness);
@@ -2229,6 +2258,10 @@ function buildDesignPreviewSvg(design: DesignProject): string {
 
   const splits = isSingleTrianglePanel || isGable
     ? ''
+    : isArch
+      ? layout.splitBounds
+          .map((split) => buildArchSplitProfileSvg(split, frame, archHeight, splitProfileThickness, profileColor))
+          .join('')
     : layout.splitBounds
         .map((split) => buildSplitProfileSvg(split, splitProfileThickness, profileColor))
         .join('');
@@ -2306,16 +2339,208 @@ function buildDesignPreviewSvg(design: DesignProject): string {
 function buildArchFramePath(x: number, y: number, width: number, height: number, archHeight: number): string {
   const safeArchHeight = Math.min(height * 0.46, width / 2, Math.max(20, archHeight));
   const bodyTop = y + safeArchHeight;
-  const centerX = x + width / 2;
+  const { radiusMm } = calculateArcLength(width, safeArchHeight);
 
   return [
     `M ${round(x)} ${round(y + height)}`,
     `L ${round(x)} ${round(bodyTop)}`,
-    `C ${round(x)} ${round(y + safeArchHeight * 0.45)} ${round(x + width * 0.24)} ${round(y)} ${round(centerX)} ${round(y)}`,
-    `C ${round(x + width * 0.76)} ${round(y)} ${round(x + width)} ${round(y + safeArchHeight * 0.45)} ${round(x + width)} ${round(bodyTop)}`,
+    `A ${round(radiusMm)} ${round(radiusMm)} 0 0 1 ${round(x + width)} ${round(bodyTop)}`,
     `L ${round(x + width)} ${round(y + height)}`,
     'Z',
   ].join(' ');
+}
+
+function buildArchPanelSetSvg({
+  frame,
+  archHeight,
+  panelBounds,
+  panelNodes,
+  panelMeasurements,
+  frameProfileThickness,
+  splitProfileThickness,
+  profileColor,
+  withLabels,
+}: {
+  frame: NodeBounds;
+  archHeight: number;
+  panelBounds: PanelBounds[];
+  panelNodes: Map<string, ReturnType<typeof collectPanels>[number]>;
+  panelMeasurements: Map<string, DesignMaterialSummary['panels'][number]>;
+  frameProfileThickness: number;
+  splitProfileThickness: number;
+  profileColor: string;
+  withLabels: boolean;
+}): string {
+  return panelBounds
+    .map((panel, index) => {
+      const drawablePanel = getDrawablePanelBoundsForPdf(panel, frame, frameProfileThickness, splitProfileThickness);
+
+      if (!isPanelUnderArchCurveForPdf(drawablePanel, frame, archHeight)) {
+        return buildRectPanelForPdf({
+          panel,
+          index,
+          frame,
+          panelNodes,
+          panelMeasurements,
+          frameProfileThickness,
+          splitProfileThickness,
+          profileColor,
+          withLabels,
+        });
+      }
+
+      return buildArchPanelForPdf({
+        panel: drawablePanel,
+        originalPanel: panel,
+        index,
+        frame,
+        archHeight,
+        panelNodes,
+        panelMeasurements,
+        profileColor,
+        withLabels,
+      });
+    })
+    .join('');
+}
+
+function buildArchPanelForPdf({
+  panel,
+  originalPanel,
+  index,
+  frame,
+  archHeight,
+  panelNodes,
+  panelMeasurements,
+  profileColor,
+  withLabels,
+}: {
+  panel: PanelBounds;
+  originalPanel: PanelBounds;
+  index: number;
+  frame: NodeBounds;
+  archHeight: number;
+  panelNodes: Map<string, ReturnType<typeof collectPanels>[number]>;
+  panelMeasurements: Map<string, DesignMaterialSummary['panels'][number]>;
+  profileColor: string;
+  withLabels: boolean;
+}): string {
+  const panelNode = panelNodes.get(panel.nodeId);
+  const isPvcPanel = panelNode?.glass?.glassTypeId === 'pvc-panel';
+  const measurement = panelMeasurements.get(panel.nodeId);
+  const hasSash = panel.openingType !== 'fixed';
+  const panelInsets = getSafePdfPanelInsets(panel, hasSash);
+  const profilePath = buildArchPanelPathForPdf(panel, frame, archHeight, 4);
+  const beadPath = buildArchPanelPathForPdf(panel, frame, archHeight, panelInsets.profileInset);
+  const glassPath = buildArchPanelPathForPdf(panel, frame, archHeight, panelInsets.glassInset);
+  const glassPoints = buildArchPanelPointsForPdf(panel, frame, archHeight, panelInsets.glassInset);
+  const glassBounds = getPdfPolygonBounds(glassPoints);
+  const center = getPdfPolygonCenter(glassPoints);
+  const base = mixHexForPdf(profileColor, '#ffffff', 0.84);
+  const sash = mixHexForPdf(base, '#d9dedc', 0.35);
+  const gasket = mixHexForPdf('#17211e', profileColor, 0.18);
+  const openingBounds = glassBounds
+    ? {
+        x: glassBounds.x + Math.min(12, glassBounds.width * 0.08),
+        y: glassBounds.y + Math.min(12, glassBounds.height * 0.08),
+        width: Math.max(1, glassBounds.width - Math.min(12, glassBounds.width * 0.08) * 2),
+        height: Math.max(1, glassBounds.height - Math.min(12, glassBounds.height * 0.08) * 2),
+      }
+    : getOpeningSymbolBoundsForPdf(panel);
+  const glassLabel = measurement
+    ? isPvcPanel
+      ? `PVC ${measurement.glassWidth} * ${measurement.glassHeight}`
+      : `${measurement.glassWidth} * ${measurement.glassHeight}`
+    : '';
+
+  return `
+    <path d="${profilePath}" fill="${hasSash ? sash : mixHexForPdf(base, '#ffffff', 0.5)}" stroke="#4c5753" stroke-width="1.1" stroke-linejoin="round" />
+    <path d="${beadPath}" fill="none" stroke="${gasket}" stroke-opacity="0.55" stroke-width="1.5" stroke-linejoin="round" />
+    <path d="${glassPath}" fill="${isPvcPanel ? '#f3f5f1' : 'url(#pdfGlassGradient)'}" stroke="#aebbb7" stroke-width="1.2" stroke-linejoin="round" />
+    ${isPvcPanel && glassBounds ? buildPvcPanelDetailSvg(glassBounds.x, glassBounds.y, glassBounds.width, glassBounds.height) : buildArchGlassHighlightsForPdf(glassPoints)}
+    ${panelNode?.insectScreen ? `<path d="${glassPath}" fill="none" stroke="#166e61" stroke-width="1.6" stroke-dasharray="5 4" stroke-linejoin="round" />` : ''}
+    ${isPvcPanel ? '' : buildOpeningSymbol(panel.openingType, openingBounds.x, openingBounds.y, openingBounds.width, openingBounds.height)}
+    ${withLabels ? `<circle cx="${round(center.x)}" cy="${round(center.y)}" r="2.5" fill="#16211d" />
+    <text x="${round(center.x)}" y="${round(center.y - 8)}" text-anchor="middle" font-size="10" font-weight="700" fill="#16211d">${escapeHtml(glassLabel)}</text>
+    <text x="${round((glassBounds?.x ?? panel.x) + 8)}" y="${round((glassBounds?.y ?? panel.y) + 14)}" font-size="10" font-weight="700" fill="#16211d">P${index + 1}</text>
+    ${buildHorizontalDimension(originalPanel.x, originalPanel.x + originalPanel.width, frame.y + frame.height + 42 + index * 4, `${Math.round(originalPanel.realWidth)}`)}` : ''}
+  `;
+}
+
+function buildArchGlassHighlightsForPdf(points: PdfPoint[]): string {
+  const bounds = getPdfPolygonBounds(points);
+  if (!bounds) {
+    return '';
+  }
+
+  return `
+    <line x1="${round(bounds.x + bounds.width * 0.2)}" y1="${round(bounds.y + bounds.height * 0.35)}" x2="${round(bounds.x + bounds.width * 0.78)}" y2="${round(bounds.y + bounds.height * 0.12)}" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2" />
+    <line x1="${round(bounds.x + bounds.width * 0.34)}" y1="${round(bounds.y + bounds.height * 0.72)}" x2="${round(bounds.x + bounds.width * 0.9)}" y2="${round(bounds.y + bounds.height * 0.28)}" stroke="#ffffff" stroke-opacity="0.36" stroke-width="1" />
+  `;
+}
+
+function buildArchPanelPathForPdf(
+  panel: PanelBounds,
+  frame: NodeBounds,
+  archHeight: number,
+  inset: number,
+): string {
+  return pdfPolygonToPath(buildArchPanelPointsForPdf(panel, frame, archHeight, inset));
+}
+
+function buildArchPanelPointsForPdf(
+  panel: PanelBounds,
+  frame: NodeBounds,
+  archHeight: number,
+  inset: number,
+): PdfPoint[] {
+  const left = panel.x + inset;
+  const right = panel.x + panel.width - inset;
+  const bottom = panel.y + panel.height - inset;
+  const top = panel.y + inset;
+  const width = Math.max(1, right - left);
+  const topPoints = Array.from({ length: 9 }, (_, index) => {
+    const pointX = left + (width * index) / 8;
+    return {
+      x: pointX,
+      y: Math.max(top, getArchTopYAtXForPdf(pointX, frame.x, frame.y, frame.width, frame.height, archHeight) + inset),
+    };
+  }).filter((point) => point.y < bottom - 1);
+
+  if (topPoints.length < 2) {
+    return [
+      { x: left, y: bottom },
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+    ];
+  }
+
+  return [
+    { x: left, y: bottom },
+    ...topPoints,
+    { x: right, y: bottom },
+  ];
+}
+
+function isPanelUnderArchCurveForPdf(panel: PanelBounds, frame: NodeBounds, archHeight: number): boolean {
+  return panel.y <= frame.y + getSafeArchHeightForPdf(frame.width, frame.height, archHeight) + 1;
+}
+
+function getArchTopYAtXForPdf(
+  pointX: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  archHeight: number,
+): number {
+  const safeArchHeight = getSafeArchHeightForPdf(width, height, archHeight);
+  return y + calculateCircularArchYAtX(pointX - x, width, safeArchHeight);
+}
+
+function getSafeArchHeightForPdf(width: number, height: number, archHeight: number): number {
+  return Math.min(height * 0.46, width / 2, Math.max(20, archHeight));
 }
 
 function buildRollerShutterSvg(x: number, y: number, width: number, height: number): string {
@@ -3277,6 +3502,43 @@ function buildFrameProfileSvg(
   }
 
   return buildBeveledFrameSvg(x, y, width, height, thickness, light, mid, shadow, stroke);
+}
+
+function buildArchSplitProfileSvg(
+  split: SplitBounds,
+  frame: NodeBounds,
+  archHeight: number,
+  thickness: number,
+  profileColor: string,
+): string {
+  if (split.direction !== 'vertical') {
+    return buildSplitProfileSvg(split, thickness, profileColor);
+  }
+
+  const curveTop = getArchTopYAtXForPdf(
+    split.dividerX1,
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    archHeight,
+  );
+  const top = Math.max(split.dividerY1, curveTop);
+
+  if (top >= split.dividerY2 - 1) {
+    return '';
+  }
+
+  return buildSplitProfileSvg(
+    {
+      ...split,
+      y: top,
+      height: split.dividerY2 - top,
+      dividerY1: top,
+    },
+    thickness,
+    profileColor,
+  );
 }
 
 function buildSlopedFrameProfileSvg(

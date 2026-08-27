@@ -464,6 +464,7 @@ export type FrameCutPiece = {
   quantity: number;
   angleStartDeg: number;
   angleEndDeg: number;
+  shapeLabel?: string | undefined;
   calculationTrace: CalculationTraceItem[];
   cutResult?: CalculatedCutResult | undefined;
 };

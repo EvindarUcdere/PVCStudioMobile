@@ -2,9 +2,12 @@ import { DesignProject } from '../designs/entities/DesignProject';
 import { OpeningType } from '../designs/enums/OpeningType';
 import { calculateDesignLayout } from '../designs/layout/calculateDesignLayout';
 import { PanelBounds, SplitBounds } from '../designs/layout/layoutTypes';
+import { calculateArcLength, calculateCircularArchYAtX } from '../designs/utils/archGeometry';
 import {
+  getArchHeight,
   getSlopedHighSide,
   getSlopedShoulderRatio,
+  isArchTopFrame,
   isSlopedTopFrame,
 } from '../designs/utils/frameShape';
 import { isGlasslessProductionDesign } from '../designs/utils/designProductType';
@@ -83,7 +86,7 @@ export function calculateFullDesignProduction(
 
   const plans = [
     outerFramePlan(design, profileSystem),
-    ...layoutResult.splitBounds.map((split) => mullionPlan(split, layoutResult.scale, profileSystem)),
+    ...layoutResult.splitBounds.map((split) => mullionPlan(split, layoutResult.scale, profileSystem, design)),
     ...layoutResult.panelBounds.flatMap((panel) => sashPlans(panel, profileSystem)),
   ];
   const frameCuts = plans.flatMap((plan) =>
@@ -243,8 +246,13 @@ function outerFramePlan(design: DesignProject, profileSystem: ProductionProfileS
   };
 }
 
-function mullionPlan(split: SplitBounds, scale: number, profileSystem: ProductionProfileSystem): ProfileCutPlan {
-  const realLength = split.direction === 'vertical' ? split.height / scale : split.width / scale;
+function mullionPlan(
+  split: SplitBounds,
+  scale: number,
+  profileSystem: ProductionProfileSystem,
+  design: DesignProject,
+): ProfileCutPlan {
+  const realLength = getMullionRealLength(split, scale, design);
   return {
     component: 'MULLION',
     sourceNodeId: split.nodeId,
@@ -255,6 +263,31 @@ function mullionPlan(split: SplitBounds, scale: number, profileSystem: Productio
     widthMm: realLength,
     heightMm: realLength,
   };
+}
+
+function getMullionRealLength(split: SplitBounds, scale: number, design: DesignProject): number {
+  const defaultLength = split.direction === 'vertical' ? split.height / scale : split.width / scale;
+  const frame = design.rootNode.type === 'frame' ? design.rootNode : null;
+
+  if (!frame || !isArchTopFrame(frame) || split.direction !== 'vertical') {
+    return defaultLength;
+  }
+
+  const safeArchHeight = getSafeProductionArchHeight(
+    design.width,
+    design.height,
+    getArchHeight(frame, design.height),
+  );
+  const realX = split.dividerX1 / scale;
+  const realTop = split.dividerY1 / scale;
+  const realBottom = split.dividerY2 / scale;
+
+  if (realTop > safeArchHeight + 1) {
+    return defaultLength;
+  }
+
+  const curveTop = getProductionArchTopYAtX(realX, design.width, safeArchHeight);
+  return Math.max(1, realBottom - Math.max(realTop, curveTop));
 }
 
 function sashPlans(panel: PanelBounds, profileSystem: ProductionProfileSystem): ProfileCutPlan[] {
@@ -292,7 +325,15 @@ function createOuterFrameCutPieces(
   profileSystem: ProductionProfileSystem,
 ): FrameCutPiece[] {
   const frame = design.rootNode.type === 'frame' ? design.rootNode : null;
-  if (!frame || !isSlopedTopFrame(frame)) {
+  if (!frame) {
+    return createCutPieces(plan, profileSystem);
+  }
+
+  if (isArchTopFrame(frame)) {
+    return createArchOuterFrameCutPieces(design, frame, plan, profileSystem);
+  }
+
+  if (!isSlopedTopFrame(frame)) {
     return createCutPieces(plan, profileSystem);
   }
 
@@ -325,11 +366,50 @@ function createOuterFrameCutPieces(
   ];
 }
 
+function createArchOuterFrameCutPieces(
+  design: DesignProject,
+  frame: NonNullable<DesignProject['rootNode']> & { type: 'frame' },
+  plan: ProfileCutPlan,
+  profileSystem: ProductionProfileSystem,
+): FrameCutPiece[] {
+  const safeArchHeight = getSafeProductionArchHeight(
+    design.width,
+    design.height,
+    getArchHeight(frame, design.height),
+  );
+  const sideHeight = Math.max(1, design.height - safeArchHeight);
+  const archLength = Math.round(calculateArcLength(design.width, safeArchHeight).arcLengthMm);
+
+  return [
+    withTraceLabel(createCutPiece(plan, profileSystem, 'HORIZONTAL', design.width, 1), 'Alt kasa profili'),
+    withTraceLabel(
+      withShapeLabel(createCutPiece(plan, profileSystem, 'HORIZONTAL', archLength, 1), 'Kavisli bukum'),
+      `Ust kemer kasa profili (kavisli ${Math.round(safeArchHeight)} mm)`,
+    ),
+    withTraceLabel(createCutPiece(plan, profileSystem, 'VERTICAL', sideHeight, 2), 'Yan dik kasa profili'),
+  ];
+}
+
+function getProductionArchTopYAtX(x: number, width: number, archHeight: number): number {
+  return calculateCircularArchYAtX(x, width, archHeight);
+}
+
+function getSafeProductionArchHeight(width: number, height: number, archHeight: number): number {
+  return Math.min(height * 0.46, width / 2, Math.max(20, archHeight));
+}
+
 function withAngles(piece: FrameCutPiece, angleStartDeg: number, angleEndDeg: number): FrameCutPiece {
   return {
     ...piece,
     angleStartDeg,
     angleEndDeg,
+  };
+}
+
+function withShapeLabel(piece: FrameCutPiece, shapeLabel: string): FrameCutPiece {
+  return {
+    ...piece,
+    shapeLabel,
   };
 }
 

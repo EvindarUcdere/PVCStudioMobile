@@ -92,6 +92,41 @@ describe('pdfViewModels', () => {
     ]);
   });
 
+  it('shows arched frame cuts as curved profile rows instead of 45 degree straight cuts', () => {
+    const archCut = frameCut({
+      orientation: 'HORIZONTAL',
+      cutLengthMm: 1710,
+      shapeLabel: 'Kavisli bukum',
+      calculationTrace: [{ label: 'Parca', operation: 'INPUT', value: 'Ust kemer kasa profili (kavisli 620 mm)', unit: 'TEXT' }],
+    });
+    const sideCut = frameCut({
+      orientation: 'VERTICAL',
+      cutLengthMm: 1280,
+      quantity: 2,
+      calculationTrace: [{ label: 'Parca', operation: 'INPUT', value: 'Yan dik kasa profili', unit: 'TEXT' }],
+    });
+    const data = buildWorkshopPdfData({
+      productionResult: productionResult({ frameCuts: [archCut, sideCut] }),
+    });
+
+    expect(data.profileCutListRows).toEqual([
+      expect.objectContaining({
+        directionLabel: 'Ust kemer kasa profili (kavisli 620 mm)',
+        directionSymbol: '~',
+        horizontalLengthMm: 1710,
+        angleLabel: 'Kavisli bukum',
+      }),
+      expect.objectContaining({
+        directionLabel: 'Sol yan dik kasa profili',
+        verticalLengthMm: 1280,
+      }),
+      expect.objectContaining({
+        directionLabel: 'Sag yan dik kasa profili',
+        verticalLengthMm: 1280,
+      }),
+    ]);
+  });
+
   it('marks blocked production result with do not use warning', () => {
     const data = buildWorkshopPdfData({
       productionResult: {

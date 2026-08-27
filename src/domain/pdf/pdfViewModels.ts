@@ -31,6 +31,7 @@ export type WorkshopCutRow = {
   quantity: number;
   horizontalAngle?: number | null | undefined;
   verticalAngle?: number | null | undefined;
+  shapeLabel?: string | undefined;
   sourceModuleId?: string | undefined;
   sourceModuleLabel?: string | undefined;
   status: 'READY' | 'MISSING';
@@ -282,7 +283,8 @@ function cutListRowsFromFramePiece(piece: FrameCutPiece): WorkshopProfileCutList
   const readyCut = piece.cutResult?.status === 'SUCCESS' ? piece.cutResult : null;
   const cutLengthMm = readyCut?.finalCutLengthMm ?? piece.cutLengthMm;
   const positionNo = 1;
-  const angleLabel = `${formatAngleValue(piece.angleStartDeg)}/${formatAngleValue(piece.angleEndDeg)}`;
+  const angleLabel =
+    piece.shapeLabel ?? `${formatAngleValue(piece.angleStartDeg)}/${formatAngleValue(piece.angleEndDeg)}`;
   const pieceLabel = piece.calculationTrace.find((item) => item.label === 'Parca')?.value;
   const base = {
     stockCode: piece.profileCode || readyCut?.profileId || '-',
@@ -294,11 +296,25 @@ function cutListRowsFromFramePiece(piece: FrameCutPiece): WorkshopProfileCutList
   };
 
   if (typeof pieceLabel === 'string') {
+    if (piece.quantity > 1) {
+      const labels = pieceLabel.includes('Yan dik')
+        ? ['Sol yan dik kasa profili', 'Sag yan dik kasa profili']
+        : Array.from({ length: piece.quantity }, (_, index) => `${pieceLabel} ${index + 1}`);
+
+      return labels.map((label, index) => ({
+        ...base,
+        ...(piece.orientation === 'HORIZONTAL'
+          ? { horizontalLengthMm: cutLengthMm, directionSymbol: '-' }
+          : { verticalLengthMm: cutLengthMm, directionSymbol: index === 0 ? '[' : ']' }),
+        directionLabel: label,
+      }));
+    }
+
     return [
       {
         ...base,
         ...(piece.orientation === 'HORIZONTAL'
-          ? { horizontalLengthMm: cutLengthMm, directionSymbol: '-' }
+          ? { horizontalLengthMm: cutLengthMm, directionSymbol: piece.shapeLabel ? '~' : '-' }
           : { verticalLengthMm: cutLengthMm, directionSymbol: pieceLabel.includes('Sol') ? '[' : ']' }),
         directionLabel: pieceLabel,
       },
@@ -352,7 +368,13 @@ function cutRowsFromFramePiece(piece: FrameCutPiece): WorkshopCutRow[] {
       quantity: piece.quantity,
       horizontalAngle: piece.angleStartDeg,
       verticalAngle: piece.angleEndDeg,
-      sourceModuleLabel: piece.orientation === 'HORIZONTAL' ? 'Yatay kasa' : 'Dikey kasa',
+      shapeLabel: piece.shapeLabel,
+      sourceModuleLabel:
+        typeof piece.calculationTrace.find((item) => item.label === 'Parca')?.value === 'string'
+          ? String(piece.calculationTrace.find((item) => item.label === 'Parca')?.value)
+          : piece.orientation === 'HORIZONTAL'
+            ? 'Yatay kasa'
+            : 'Dikey kasa',
       status: readyCut ? 'READY' : 'MISSING',
       ruleTrace: readyCut ? formatRuleTrace(readyCut) : undefined,
       weldingTrace: readyCut ? formatWeldingTrace(readyCut) : undefined,

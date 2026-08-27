@@ -375,7 +375,7 @@ export function DesignEditorScreen() {
           </View>
           <AppButton
             label="Kaydet"
-            disabled={!isDirty}
+            disabled={isSaving}
             loading={isSaving}
             onPress={() => void saveAndLeaveEditor()}
             style={styles.headerSaveButton}

@@ -141,6 +141,61 @@ describe('calculateFullDesignProduction', () => {
     ).toBe(true);
   });
 
+  it('splits arched outer frames into bottom, side and curved top cuts', () => {
+    const child = split(
+      'horizontal',
+      split('vertical', panel('fixed'), split('vertical', panel('fixed'), panel('fixed'))),
+      split('vertical', panel('fixed'), panel('fixed')),
+    );
+    const arched = {
+      ...design(child),
+      width: 1600,
+      height: 1900,
+      rootNode: {
+        id: 'arched-frame',
+        type: 'frame' as const,
+        shape: { type: 'arch-top' as const, archHeight: 620 },
+        child,
+      },
+    };
+    const result = calculateFullDesignProduction(arched, profileSystem());
+
+    expect(result.productionResult.ok).toBe(true);
+    if (!result.productionResult.ok) {
+      return;
+    }
+
+    const outerFrameCuts = result.productionResult.frameCuts.filter((piece) => piece.component === 'OUTER_FRAME');
+    const archCut = outerFrameCuts.find((piece) =>
+      piece.calculationTrace.some((item) => String(item.value).includes('Ust kemer kasa profili')),
+    );
+    const sideCut = outerFrameCuts.find((piece) =>
+      piece.calculationTrace.some((item) => String(item.value).includes('Yan dik kasa profili')),
+    );
+
+    expect(outerFrameCuts).toHaveLength(3);
+    expect(archCut?.quantity).toBe(1);
+    expect(archCut?.shapeLabel).toBe('Kavisli bukum');
+    expect(archCut?.cutResult?.referenceMeasurementMm).toBeGreaterThan(arched.width);
+    expect(sideCut?.quantity).toBe(2);
+    expect(sideCut?.cutResult?.referenceMeasurementMm).toBe(arched.height - 620);
+    expect(
+      result.productionResult.frameCuts.some(
+        (piece) =>
+          piece.component === 'MULLION' &&
+          (piece.cutResult?.referenceMeasurementMm ?? Number.POSITIVE_INFINITY) < 900,
+      ),
+    ).toBe(true);
+    expect(
+      buildProductionMaterialSummary({
+        frameCuts: result.productionResult.frameCuts,
+        cutResults: result.productionResult.cutResults,
+        glassRows: result.glassCalculation.bomRows,
+        reinforcementRows: result.reinforcementCalculation.bomRows,
+      }).profileRows.some((row) => row.sourceIds.some((sourceId) => sourceId.includes('Ust kemer kasa profili'))),
+    ).toBe(true);
+  });
+
   it('creates accessory targets from real opening types without treating doors as normal sashes', () => {
     const materialSummary = calculateDesignMaterialSummary(design(split('vertical', panel('fixed'), panel('door-left'))));
     const targets = createAccessoryTargetsFromMaterialSummary(materialSummary, accessoryRules());
