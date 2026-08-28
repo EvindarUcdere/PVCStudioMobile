@@ -330,6 +330,11 @@ export function QuotePreviewScreen() {
       return;
     }
 
+    if (count > 0 && paidNow >= displayedTotal) {
+      setError('Taksit varsa pesinat toplam ucretten kucuk olmali.');
+      return;
+    }
+
     paymentInFlightRef.current = true;
     setIsSaving(true);
     try {
@@ -348,7 +353,7 @@ export function QuotePreviewScreen() {
           title: `${customerName || 'Musteri'} pesin odeme`,
           amount: paidNow,
           transactionDate: getLocalDateString(),
-          customerId: design.customerId,
+          customerId: quote.customerId,
           designId: design.id,
           notes: nullableTrim(note) ?? 'Teklif pesin odendi.',
         });

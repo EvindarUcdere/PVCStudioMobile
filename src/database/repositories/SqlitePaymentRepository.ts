@@ -2,6 +2,7 @@ import { EntityNotFoundError, RepositoryError } from '../../domain/designs/error
 import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { createId } from '../../domain/designs/utils/id';
 import { PaymentInstallment, PaymentPlan } from '../../domain/payments/entities/PaymentPlan';
+import { maxMoneyAmount } from '../../utils/inputValidation';
 import { PaymentRepository, SavePaymentPlanInput } from './PaymentRepository';
 import { SqliteDatabaseLike } from './SqliteDesignRepository';
 
@@ -38,10 +39,7 @@ export class SqlitePaymentRepository implements PaymentRepository {
 
   async savePlan(input: SavePaymentPlanInput): Promise<PaymentPlan> {
     if (
-      input.totalAmount <= 0 ||
-      input.paidNowAmount < 0 ||
-      input.installmentCount < 0 ||
-      (input.installmentCount === 0 && input.paidNowAmount < input.totalAmount)
+      hasInvalidPaymentPlanValues(input)
     ) {
       throw new RepositoryError('Payment plan values are invalid.');
     }
@@ -252,8 +250,38 @@ function addMonths(dateString: string, months: number): string {
   const year = parts[0] ?? new Date().getFullYear();
   const month = parts[1] ?? 1;
   const day = parts[2] ?? 1;
-  const date = new Date(year, month - 1 + months, day);
-  return date.toISOString().slice(0, 10);
+  const targetMonthIndex = month - 1 + months;
+  const targetYear = year + Math.floor(targetMonthIndex / 12);
+  const normalizedMonthIndex = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDayOfTargetMonth = new Date(targetYear, normalizedMonthIndex + 1, 0).getDate();
+  const date = new Date(targetYear, normalizedMonthIndex, Math.min(day, lastDayOfTargetMonth));
+  return toDateInputValue(date);
+}
+
+function hasInvalidPaymentPlanValues(input: SavePaymentPlanInput): boolean {
+  if (
+    !Number.isFinite(input.totalAmount) ||
+    !Number.isFinite(input.paidNowAmount) ||
+    !Number.isInteger(input.installmentCount) ||
+    input.totalAmount <= 0 ||
+    input.totalAmount > maxMoneyAmount ||
+    input.paidNowAmount < 0 ||
+    input.paidNowAmount > maxMoneyAmount ||
+    input.paidNowAmount > input.totalAmount ||
+    input.installmentCount < 0 ||
+    (input.installmentCount === 0 && input.paidNowAmount < input.totalAmount)
+  ) {
+    return true;
+  }
+
+  return input.installmentCount > 0 && input.paidNowAmount >= input.totalAmount;
+}
+
+function toDateInputValue(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function normalizeOptionalText(value: string | null | undefined): string | null {

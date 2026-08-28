@@ -16,6 +16,7 @@ import { PaymentInstallment, PaymentPlan } from '../../domain/payments/entities/
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceService';
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
 import { COMPANY_COLLECTIONS } from '../../services/firebase/firestoreSchema';
+import { maxMoneyAmount } from '../../utils/inputValidation';
 import { PaymentRepository, SavePaymentPlanInput } from './PaymentRepository';
 
 type CloudPaymentPlanDocument = {
@@ -66,10 +67,7 @@ export class FirestorePaymentRepository implements PaymentRepository {
     }
 
     if (
-      input.totalAmount <= 0 ||
-      input.paidNowAmount < 0 ||
-      input.installmentCount < 0 ||
-      (input.installmentCount === 0 && input.paidNowAmount < input.totalAmount)
+      hasInvalidPaymentPlanValues(input)
     ) {
       throw new RepositoryError('Payment plan values are invalid.');
     }
@@ -310,8 +308,38 @@ function addMonths(dateString: string, months: number): string {
   const year = parts[0] ?? new Date().getFullYear();
   const month = parts[1] ?? 1;
   const day = parts[2] ?? 1;
-  const date = new Date(year, month - 1 + months, day);
-  return date.toISOString().slice(0, 10);
+  const targetMonthIndex = month - 1 + months;
+  const targetYear = year + Math.floor(targetMonthIndex / 12);
+  const normalizedMonthIndex = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDayOfTargetMonth = new Date(targetYear, normalizedMonthIndex + 1, 0).getDate();
+  const date = new Date(targetYear, normalizedMonthIndex, Math.min(day, lastDayOfTargetMonth));
+  return toDateInputValue(date);
+}
+
+function hasInvalidPaymentPlanValues(input: SavePaymentPlanInput): boolean {
+  if (
+    !Number.isFinite(input.totalAmount) ||
+    !Number.isFinite(input.paidNowAmount) ||
+    !Number.isInteger(input.installmentCount) ||
+    input.totalAmount <= 0 ||
+    input.totalAmount > maxMoneyAmount ||
+    input.paidNowAmount < 0 ||
+    input.paidNowAmount > maxMoneyAmount ||
+    input.paidNowAmount > input.totalAmount ||
+    input.installmentCount < 0 ||
+    (input.installmentCount === 0 && input.paidNowAmount < input.totalAmount)
+  ) {
+    return true;
+  }
+
+  return input.installmentCount > 0 && input.paidNowAmount >= input.totalAmount;
+}
+
+function toDateInputValue(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function parseCloudPaymentPlan(value: unknown): PaymentPlan | null {

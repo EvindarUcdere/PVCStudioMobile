@@ -10,18 +10,19 @@ import { getCloudWorkspacePath } from '../../services/firebase/companyWorkspaceS
 import { getFirebaseServices } from '../../services/firebase/firebaseConfig';
 import { COMPANY_COLLECTIONS, SETTINGS_DOCUMENTS } from '../../services/firebase/firestoreSchema';
 import { logger } from '../../services/logger';
+import { maxMoneyAmount } from '../../utils/inputValidation';
 import { getDatabase } from '../client';
 
 const pricingSettingsKey = 'pricing_settings';
 
 const priceEstimateRatesSchema: z.ZodType<PriceEstimateRates> = z.object({
-  profileMeterPrice: z.number().nonnegative(),
-  glassSquareMeterPrice: z.number().nonnegative(),
-  openingPanelPrice: z.number().nonnegative(),
-  fixedPanelPrice: z.number().nonnegative(),
-  archSurcharge: z.number().nonnegative(),
-  serviceLaborRate: z.number().nonnegative(),
-  customColorMultiplier: z.number().nonnegative(),
+  profileMeterPrice: z.number().nonnegative().max(maxMoneyAmount),
+  glassSquareMeterPrice: z.number().nonnegative().max(maxMoneyAmount),
+  openingPanelPrice: z.number().nonnegative().max(maxMoneyAmount),
+  fixedPanelPrice: z.number().nonnegative().max(maxMoneyAmount),
+  archSurcharge: z.number().nonnegative().max(maxMoneyAmount),
+  serviceLaborRate: z.number().nonnegative().max(maxMoneyAmount),
+  customColorMultiplier: z.number().positive().max(maxMoneyAmount),
   profileSystems: z.array(
     z.object({
       id: z.string().min(1),
@@ -29,14 +30,14 @@ const priceEstimateRatesSchema: z.ZodType<PriceEstimateRates> = z.object({
       profileWidth: z.number().positive(),
       chamberCount: z.number().int().positive().nullable(),
       wallClass: z.enum(['A', 'B', 'C']).nullable(),
-      meterPrice: z.number().nonnegative(),
+      meterPrice: z.number().nonnegative().max(maxMoneyAmount),
     }),
   ),
   glassTypes: z.array(
     z.object({
       id: z.string().min(1),
       name: z.string().min(1),
-      squareMeterPrice: z.number().nonnegative(),
+      squareMeterPrice: z.number().nonnegative().max(maxMoneyAmount),
       formula: z.string().nullable(),
       thickness: z.number().positive().nullable(),
       lowE: z.boolean(),
@@ -48,24 +49,24 @@ const priceEstimateRatesSchema: z.ZodType<PriceEstimateRates> = z.object({
     z.object({
       id: z.string().min(1),
       name: z.string().min(1),
-      multiplier: z.number().nonnegative(),
+      multiplier: z.number().positive().max(maxMoneyAmount),
     }),
   ),
   rollerShutterColors: z.array(
     z.object({
       id: z.string().min(1),
       name: z.string().min(1),
-      priceMultiplier: z.number().nonnegative(),
+      priceMultiplier: z.number().positive().max(maxMoneyAmount),
     }),
   ),
   rollerShutterQualities: z.array(
     z.object({
       id: z.string().min(1),
       name: z.string().min(1),
-      squareMeterPrice: z.number().nonnegative(),
-      boxCoverMeterPrice: z.number().nonnegative(),
-      bottomCoverMeterPrice: z.number().nonnegative(),
-      kitPrice: z.number().nonnegative(),
+      squareMeterPrice: z.number().nonnegative().max(maxMoneyAmount),
+      boxCoverMeterPrice: z.number().nonnegative().max(maxMoneyAmount),
+      bottomCoverMeterPrice: z.number().nonnegative().max(maxMoneyAmount),
+      kitPrice: z.number().nonnegative().max(maxMoneyAmount),
     }),
   ),
   productionProfilePricingPolicy: productionProfilePricingPolicySchema,

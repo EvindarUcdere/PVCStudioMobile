@@ -80,12 +80,15 @@ const defaultForm: FinanceForm = {
 const incomeCategoryOptions: CashTransactionCategory[] = ['job_payment', 'other'];
 
 const expenseCategoryOptions: CashTransactionCategory[] = [
+  'material',
   'pvc_profile',
   'glass',
   'accessory',
   'hardware',
   'labor',
   'transport',
+  'rent',
+  'utilities',
   'other',
 ];
 
@@ -293,7 +296,7 @@ export function FinanceScreen() {
         <AppHeader
           title="Gelir / Gider"
           subtitle="Kasaya giren, kasadan cikan ve net durum"
-          rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+          rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
         />
         {isLoading ? (
           <View style={styles.center}>
@@ -418,6 +421,7 @@ export function FinanceScreen() {
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   <AppButton
                     label="Kaydet"
+                    size="medium"
                     loading={isSaving}
                     disabled={isSaving}
                     onPress={() => void saveTransaction()}
@@ -533,6 +537,7 @@ function PaymentTrackerCard({
               <AppButton
                 label="Ode"
                 variant="secondary"
+                size="small"
                 disabled={disabled}
                 onPress={() => void onMarkPaid(installment)}
                 style={styles.paidButton}
@@ -541,6 +546,7 @@ function PaymentTrackerCard({
                 <AppButton
                   label="+3"
                   variant="ghost"
+                  size="small"
                   disabled={disabled}
                   onPress={() => void onPostpone(installment, 3)}
                   style={styles.postponeButton}
@@ -548,6 +554,7 @@ function PaymentTrackerCard({
                 <AppButton
                   label="+7"
                   variant="ghost"
+                  size="small"
                   disabled={disabled}
                   onPress={() => void onPostpone(installment, 7)}
                   style={styles.postponeButton}
@@ -564,6 +571,7 @@ function PaymentTrackerCard({
           <AppButton
             label="Vadesi gelenleri ode"
             variant="secondary"
+            size="small"
             disabled={disabled || tracker.dueInstallments.length === 0}
             onPress={onPayDue}
             style={styles.bulkButton}
@@ -571,6 +579,7 @@ function PaymentTrackerCard({
           <AppButton
             label="Tum kalani ode"
             variant="ghost"
+            size="small"
             disabled={disabled}
             onPress={onPayAll}
             style={styles.bulkButton}
@@ -698,14 +707,17 @@ function buildPaymentTracker(plan: PaymentPlan, installments: PaymentInstallment
   const pendingInstallments = sortedInstallments.filter((installment) => installment.status === 'pending');
   const dueInstallments = pendingInstallments.filter((installment) => installment.dueDate <= today);
   const paidInstallmentAmount = paidInstallments.reduce((sum, installment) => sum + installment.amount, 0);
-  const pendingAmount = pendingInstallments.reduce((sum, installment) => sum + installment.amount, 0);
+  const pendingAmount = roundMoney(Math.max(0, plan.remainingAmount - paidInstallmentAmount));
 
   return {
     plan,
     installments: sortedInstallments,
     paidAmount: Math.min(plan.totalAmount, plan.paidNowAmount + paidInstallmentAmount),
     pendingAmount,
-    dueAmount: dueInstallments.reduce((sum, installment) => sum + installment.amount, 0),
+    dueAmount: Math.min(
+      pendingAmount,
+      roundMoney(dueInstallments.reduce((sum, installment) => sum + installment.amount, 0)),
+    ),
     paidInstallmentCount: paidInstallments.length,
     pendingInstallments,
     dueInstallments,
@@ -768,6 +780,11 @@ function formatCurrency(value: number): string {
 }
 
 function formatDate(value: string): string {
+  const dateInput = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (dateInput) {
+    return new Date(Number(dateInput[1]), Number(dateInput[2]) - 1, Number(dateInput[3])).toLocaleDateString('tr-TR');
+  }
+
   return new Date(value).toLocaleDateString('tr-TR');
 }
 
@@ -790,6 +807,10 @@ function addDays(dateString: string, days: number): string {
   const date = new Date(year ?? 0, (month ?? 1) - 1, day ?? 1);
   date.setDate(date.getDate() + days);
   return toDateInputValue(date);
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 const styles = StyleSheet.create({

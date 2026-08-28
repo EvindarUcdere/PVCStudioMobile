@@ -38,6 +38,7 @@ import {
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { maxMoneyAmount } from '../../../utils/inputValidation';
 
 type FormValues = {
   openingPanelPrice: string;
@@ -151,7 +152,7 @@ export function PricingSettingsScreen() {
   async function save() {
     const parsed = parseFormValues(settings, values);
     if (!parsed) {
-      setError('Tüm alanlar 0 veya daha büyük sayı olmalı.');
+      setError('Fiyat ve oranlar 0 ile 100.000.000 arasinda olmali; katsayilar 0dan buyuk olmali.');
       return;
     }
 
@@ -571,6 +572,7 @@ function parseFormValues(settings: PriceEstimateRates, values: FormValues): Pric
     archSurcharge === null ||
     serviceLaborRate === null ||
     customColorMultiplier === null ||
+    customColorMultiplier <= 0 ||
     profileMarkupPercent === null
   ) {
     return null;
@@ -644,7 +646,7 @@ function parseColorMultipliers(
 ): ColorPriceOption[] | null {
   const parsed = options.map((option) => {
     const multiplier = parseNumber(values[option.id] ?? '');
-    return multiplier === null ? null : { ...option, multiplier };
+    return multiplier === null || multiplier <= 0 ? null : { ...option, multiplier };
   });
 
   return parsed.every(Boolean) ? (parsed as ColorPriceOption[]) : null;
@@ -656,7 +658,7 @@ function parseRollerShutterColors(
 ): RollerShutterColorOption[] | null {
   const parsed = options.map((option) => {
     const priceMultiplier = parseNumber(values[option.id] ?? '');
-    return priceMultiplier === null ? null : { ...option, priceMultiplier };
+    return priceMultiplier === null || priceMultiplier <= 0 ? null : { ...option, priceMultiplier };
   });
 
   return parsed.every(Boolean) ? (parsed as RollerShutterColorOption[]) : null;
@@ -697,7 +699,7 @@ function parseRollerShutterQualities(
 function parseNumber(value: string): number | null {
   const normalized = value.replace(',', '.').trim();
   const parsed = Number(normalized);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= maxMoneyAmount ? parsed : null;
 }
 
 const styles = StyleSheet.create({
