@@ -75,7 +75,9 @@ export function QuotePreviewScreen() {
   const shareInFlightRef = useRef(false);
   const paymentInFlightRef = useRef(false);
   const paidAmount = calculatePaidAmount(paymentPlan, paymentInstallments);
-  const activeTotal = Math.round(quoteTotal ?? estimate?.total ?? 0);
+  const activeTotal = Math.round(
+    estimate ? getCurrentQuoteTotal(estimate, quoteTotal, jobDesigns, jobEstimates) : quoteTotal ?? 0,
+  );
   const isFullyPaid = Boolean(paymentPlan && paidAmount >= activeTotal && activeTotal > 0);
 
   useFocusEffect(
@@ -456,7 +458,12 @@ export function QuotePreviewScreen() {
       return;
     }
 
-    router.push(routes.designPdfPreview(design.id, type, customerName, customerPhone, note));
+    router.push(
+      routes.designPdfPreview(design.id, type, customerName, customerPhone, note, {
+        quoteId,
+        jobId: design.jobId,
+      }),
+    );
   }
 
   async function saveCurrentQuote(status: Quote['status']): Promise<Quote | null> {

@@ -91,9 +91,13 @@ export async function shareProductionPdf(input: QuotePdfInput): Promise<void> {
 }
 
 export async function shareJobProductionPdf(input: JobProductionPdfInput): Promise<void> {
-  const companyProfile = await getCompanyProfile();
-  const html = buildJobProductionHtml(await withPreparedJobPdfData(input), companyProfile);
+  const html = await buildJobProductionPdfHtml(input);
   await printAndShare(html, 'PVC toplu imalat formu.pdf');
+}
+
+export async function buildJobProductionPdfHtml(input: JobProductionPdfInput): Promise<string> {
+  const companyProfile = await getCompanyProfile();
+  return buildJobProductionHtml(await withPreparedJobPdfData(input), companyProfile);
 }
 
 export async function shareJobProfileCutListPdf(input: JobProductionPdfInput): Promise<void> {

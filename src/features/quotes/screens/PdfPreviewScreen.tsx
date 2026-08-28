@@ -8,25 +8,42 @@ import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { getPricingSettings } from '../../../database/repositories/PricingSettingsRepository';
-import { createDesignRepository } from '../../../database/repositories/createRepositories';
-import { calculateDesignPriceEstimate } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import {
+  createDesignRepository,
+  createJobRepository,
+  createQuoteRepository,
+  createStockRepository,
+} from '../../../database/repositories/createRepositories';
+import { DesignProject } from '../../../domain/designs/entities/DesignProject';
+import {
+  calculateDesignPriceEstimate,
+  DesignPriceEstimate,
+} from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import { Quote, QuoteItem } from '../../../domain/quotes/entities/Quote';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
 import { AccessDeniedScreen } from '../../access/AccessDeniedScreen';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { preparePdfDataForDesign } from '../services/pdfDataPreparationService';
-import { buildCustomerQuotePdfHtml, buildProductionPdfHtml, sharePdfHtml } from '../services/pdfService';
+import {
+  buildCustomerQuotePdfHtml,
+  buildJobProductionPdfHtml,
+  buildProductionPdfHtml,
+  sharePdfHtml,
+} from '../services/pdfService';
 
 type PdfPreviewType = 'quote' | 'production';
 
 export function PdfPreviewScreen() {
   const access = useCurrentUserAccess();
-  const { designId, type, customerName, customerPhone, note } = useLocalSearchParams<{
+  const { designId, type, customerName, customerPhone, note, quoteId, jobId } = useLocalSearchParams<{
     designId: string;
     type?: PdfPreviewType;
     customerName?: string;
     customerPhone?: string;
     note?: string;
+    quoteId?: string;
+    jobId?: string;
   }>();
   const [html, setHtml] = useState('');
   const [title, setTitle] = useState('PDF Onizle');
@@ -60,6 +77,76 @@ export function PdfPreviewScreen() {
 
         if (!design) {
           setError('Tasarim kaydi bulunamadi.');
+          return;
+        }
+
+        const resolvedJobId = jobId ?? design.jobId;
+        if (previewType === 'quote' && resolvedJobId) {
+          const jobDesigns = await designRepository.list({ jobId: resolvedJobId, limit: 500 });
+
+          if (jobDesigns.length > 1) {
+            const estimates = jobDesigns.map((item) => calculateDesignPriceEstimate(item, pricingSettings));
+            const quote = buildPreviewJobQuote({
+              design,
+              designs: jobDesigns,
+              estimates,
+              customerName: customerName ?? '',
+              customerPhone: customerPhone ?? '',
+              note: note ?? '',
+            });
+            const nextHtml = await buildCustomerQuotePdfHtml({ quote });
+
+            if (isActive) {
+              setHtml(nextHtml);
+              setTitle('Teklif PDF Onizle');
+            }
+            return;
+          }
+        }
+
+        if (previewType === 'production' && resolvedJobId) {
+          const jobDesigns = await designRepository.list({ jobId: resolvedJobId, limit: 500 });
+
+          if (jobDesigns.length > 1) {
+            const jobRepository = await createJobRepository();
+            const stockRepository = await createStockRepository();
+            const estimates = jobDesigns.map((item) => calculateDesignPriceEstimate(item, pricingSettings));
+            const [job, stockItems] = await Promise.all([
+              jobRepository.getById(resolvedJobId),
+              stockRepository.list({ includeInactive: false, limit: 500 }),
+            ]);
+            const nextHtml = await buildJobProductionPdfHtml({
+              jobName: job?.name ?? design.name,
+              customerName: customerName ?? '',
+              customerPhone: customerPhone ?? '',
+              quoteTotal: estimates.reduce((sum, item) => sum + item.total, 0),
+              designs: jobDesigns,
+              rates: pricingSettings,
+              stockItems,
+            });
+
+            if (isActive) {
+              setHtml(nextHtml);
+              setTitle('Toplu Imalat PDF Onizle');
+            }
+            return;
+          }
+        }
+
+        if (previewType === 'quote' && quoteId) {
+          const quoteRepository = await createQuoteRepository();
+          const quote = await quoteRepository.getById(quoteId);
+
+          if (!quote) {
+            setError('Teklif kaydi bulunamadi.');
+            return;
+          }
+
+          const nextHtml = await buildCustomerQuotePdfHtml({ quote });
+          if (isActive) {
+            setHtml(nextHtml);
+            setTitle('Teklif PDF Onizle');
+          }
           return;
         }
 
@@ -100,7 +187,7 @@ export function PdfPreviewScreen() {
     return () => {
       isActive = false;
     };
-  }, [canOpenPreview, customerName, customerPhone, designId, note, previewType]);
+  }, [canOpenPreview, customerName, customerPhone, designId, jobId, note, previewType, quoteId]);
 
   async function sharePreviewPdf() {
     if (!html || isSharing) {
@@ -169,6 +256,89 @@ export function PdfPreviewScreen() {
       />
     </AppScreen>
   );
+}
+
+function buildPreviewJobQuote({
+  design,
+  designs,
+  estimates,
+  customerName,
+  customerPhone,
+  note,
+}: {
+  design: DesignProject;
+  designs: DesignProject[];
+  estimates: DesignPriceEstimate[];
+  customerName: string;
+  customerPhone: string;
+  note: string;
+}): Quote {
+  const items = designs.flatMap((item, index) => {
+    const estimate = estimates[index];
+    return estimate ? [createPreviewQuoteItem(item, estimate)] : [];
+  });
+  const firstEstimate = estimates[0];
+  const primaryItem =
+    items[0] ??
+    (firstEstimate
+      ? createPreviewQuoteItem(design, firstEstimate)
+      : {
+          id: `quote-item-${design.id}`,
+          designId: design.id,
+          designName: design.name,
+          width: design.width,
+          height: design.height,
+          quantity: design.quantity,
+          profileSystemName: '-',
+          colorName: '-',
+          glassTypeName: '-',
+          unitTotal: 0,
+          lineTotal: 0,
+        });
+  const now = new Date().toISOString();
+  const total = items.reduce((sum, item) => sum + item.lineTotal, 0);
+
+  return {
+    id: `preview-${design.jobId ?? design.id}`,
+    designId: primaryItem.designId,
+    jobId: design.jobId,
+    customerId: design.customerId,
+    designName: `${items.length} tasarimli teklif`,
+    customerName: customerName.trim() || null,
+    customerPhone: customerPhone.trim() || null,
+    note: note.trim() || null,
+    status: 'draft',
+    items,
+    subtotal: total,
+    discountTotal: 0,
+    width: primaryItem.width,
+    height: primaryItem.height,
+    quantity: items.reduce((sum, item) => sum + item.quantity, 0),
+    profileSystemName: primaryItem.profileSystemName,
+    colorName: primaryItem.colorName,
+    glassTypeName: primaryItem.glassTypeName,
+    unitTotal: primaryItem.unitTotal,
+    total,
+    message: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function createPreviewQuoteItem(design: DesignProject, estimate: DesignPriceEstimate): QuoteItem {
+  return {
+    id: `quote-item-${design.id}`,
+    designId: design.id,
+    designName: design.name,
+    width: design.width,
+    height: design.height,
+    quantity: design.quantity,
+    profileSystemName: estimate.selectedProfileSystem.name,
+    colorName: estimate.selectedColor.name,
+    glassTypeName: estimate.selectedGlassType.name,
+    unitTotal: estimate.unitTotal,
+    lineTotal: estimate.total,
+  };
 }
 
 const styles = StyleSheet.create({

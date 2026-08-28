@@ -43,6 +43,7 @@ export const routes = {
     customerName = '',
     customerPhone = '',
     note = '',
+    options: { quoteId?: string | null; jobId?: string | null } = {},
   ) => {
     const params = new URLSearchParams({ type });
     if (customerName) {
@@ -53,6 +54,12 @@ export const routes = {
     }
     if (note) {
       params.set('note', note);
+    }
+    if (options.quoteId) {
+      params.set('quoteId', options.quoteId);
+    }
+    if (options.jobId) {
+      params.set('jobId', options.jobId);
     }
     return `/designs/${designId}/pdf-preview?${params.toString()}`;
   },
