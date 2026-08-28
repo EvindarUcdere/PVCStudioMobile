@@ -9,7 +9,7 @@ import {
   ProfileSystemPriceOption,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { isGlasslessProductionDesign } from '../../../domain/designs/utils/designProductType';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 type DesignSpecificationPickerProps = {
   design: DesignProject;
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E8EFEC',
     borderBottomWidth: 1,
     flexDirection: 'row',
-    minHeight: 38,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
   tableRowSelected: {

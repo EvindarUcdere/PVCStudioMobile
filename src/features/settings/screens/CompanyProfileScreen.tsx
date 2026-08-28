@@ -41,7 +41,7 @@ import {
   validateAndJoinLicense,
 } from '../../../services/firebase/licenseService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 type CompanyProfileForm = Record<keyof CompanyProfile, string>;
 
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 46,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
   },
   multilineInput: {

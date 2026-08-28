@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { colors, radius } from '../../../theme';
+import { controlSizes, colors, radius } from '../../../theme';
 
 type FavoriteButtonProps = {
   isFavorite: boolean;
@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
     borderRadius: radius.full,
-    height: 44,
+    height: controlSizes.medium,
     justifyContent: 'center',
     width: 44,
   },

@@ -37,7 +37,7 @@ import {
 } from '../../../services/firebase/pricingSettingsCloudService';
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 type FormValues = {
   openingPanelPrice: string;
@@ -794,7 +794,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
     textAlign: 'right',
     width: 86,

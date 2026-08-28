@@ -10,7 +10,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { createActivityLogRepository } from '../../../database/repositories/createRepositories';
 import { ActivityLog, activityLogTypeLabels } from '../../../domain/activity/entities/ActivityLog';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { colors, controlSizes, radius, spacing, typography } from '../../../theme';
 
 export function ActivityLogsScreen() {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.textPrimary,
     marginBottom: spacing.sm,
-    minHeight: 46,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.md,
   },
   list: {

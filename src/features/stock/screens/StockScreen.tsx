@@ -45,7 +45,7 @@ import {
   saveInventoryItem,
 } from '../../../services/firebase/inventoryCloudService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { maxMoneyAmount, maxStockQuantity, sanitizeDecimalInput } from '../../../utils/inputValidation';
 
 type StockForm = {
@@ -1418,7 +1418,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.primary,
     borderRadius: radius.full,
-    height: 44,
+    height: controlSizes.medium,
     justifyContent: 'center',
     width: 44,
   },
@@ -1463,7 +1463,7 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
   },
   formCard: {
     gap: spacing.sm,
@@ -1554,7 +1554,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   noteInput: {
@@ -1603,7 +1603,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   smallButton: {
-    minHeight: 38,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
   seedButton: {
@@ -1711,7 +1711,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.full,
     borderWidth: 1,
-    height: 30,
+    height: controlSizes.small,
     justifyContent: 'center',
     width: 30,
   },

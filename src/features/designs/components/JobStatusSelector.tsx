@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { JobStatus, jobStatusLabels, jobStatuses } from '../../../domain/designs/enums/JobStatus';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 type JobStatusSelectorProps = {
   value: JobStatus;
@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.full,
     borderWidth: 1,
-    minHeight: 40,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },

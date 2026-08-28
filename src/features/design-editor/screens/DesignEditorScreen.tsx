@@ -54,7 +54,7 @@ import {
 import { consumeDesignStock } from '../../../domain/inventory/consumeDesignStock';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { colors, controlSizes, radius, spacing, typography } from '../../../theme';
 import {
   maxDesignMeasurementMm,
   maxDesignQuantity,
@@ -70,12 +70,6 @@ import { DesignStockNeedsCard } from '../components/DesignStockNeedsCard';
 import { DesignSpecificationPicker } from '../components/DesignSpecificationPicker';
 import { SelectedPanelSheet } from '../components/SelectedPanelSheet';
 import { useDesignEditor } from '../hooks/useDesignEditor';
-
-const controlHeights = {
-  small: 38,
-  medium: 42,
-  large: 48,
-} as const;
 
 export function DesignEditorScreen() {
   const access = useCurrentUserAccess();
@@ -1346,9 +1340,9 @@ const styles = StyleSheet.create({
     borderColor: '#D5E5DF',
     borderRadius: radius.sm,
     borderWidth: 1,
-    height: controlHeights.medium,
+    height: controlSizes.medium,
     justifyContent: 'center',
-    width: controlHeights.medium,
+    width: controlSizes.medium,
   },
   compactHeaderText: {
     flex: 1,
@@ -1365,7 +1359,7 @@ const styles = StyleSheet.create({
   },
   headerSaveButton: {
     borderRadius: radius.sm,
-    minHeight: controlHeights.medium,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
@@ -1467,7 +1461,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   optionButton: {
-    minHeight: controlHeights.small,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
     width: '31.5%',
   },
@@ -1484,7 +1478,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: controlHeights.medium,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   jobNameInput: {
@@ -1494,7 +1488,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: controlHeights.large,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
   },
   addSizeSuffix: {
@@ -1516,12 +1510,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.xs,
     justifyContent: 'center',
-    minHeight: controlHeights.medium,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
   },
   editorActionCompact: {
-    minHeight: controlHeights.small,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.xs,
   },
@@ -1604,7 +1598,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: controlHeights.medium,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
     width: 70,
   },
@@ -1620,12 +1614,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: controlHeights.medium,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   inlineButton: {
     flex: 1,
-    minHeight: controlHeights.medium,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
@@ -1680,8 +1674,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
-    height: controlHeights.medium,
-    width: controlHeights.medium,
+    height: controlSizes.medium,
+    width: controlSizes.medium,
   },
   customColorInput: {
     ...typography.body,
@@ -1691,7 +1685,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: controlHeights.medium,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   customColorButton: {

@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Customer } from '../../../domain/customers/entities/Customer';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 type CustomerSelectorProps = {
   customers: Customer[];
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     gap: 2,
-    minHeight: 48,
+    minHeight: controlSizes.large,
     minWidth: 118,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,

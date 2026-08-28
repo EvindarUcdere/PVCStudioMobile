@@ -23,7 +23,7 @@ import {
 } from '../../../services/firebase/fullSyncService';
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { shareCustomerQuotePdf } from '../services/pdfService';
 
 const statusLabels: Record<QuoteStatus, string> = {
@@ -463,6 +463,6 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     flex: 1,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
   },
 });

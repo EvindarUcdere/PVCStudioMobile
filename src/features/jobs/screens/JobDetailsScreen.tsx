@@ -47,7 +47,7 @@ import {
   listProductionOrdersForJob,
 } from '../../../services/firebase/productionOrderCloudService';
 import { logger } from '../../../services/logger';
-import { colors, spacing, typography } from '../../../theme';
+import { controlSizes, colors, spacing, typography } from '../../../theme';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { preparePdfDataForDesign, PreparedPdfData } from '../../quotes/services/pdfDataPreparationService';
 import {
@@ -1169,7 +1169,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   smallButton: {
-    minHeight: 38,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
   stockActionRow: {

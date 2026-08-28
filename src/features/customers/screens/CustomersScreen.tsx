@@ -22,7 +22,7 @@ import { createCustomerRepository } from '../../../database/repositories/createR
 import { Customer } from '../../../domain/customers/entities/Customer';
 import { backupCustomerToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { normalizeTurkishPhone, sanitizePhoneInput } from '../../../utils/phone';
 
 type CustomerForm = {
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 46,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },

@@ -75,7 +75,7 @@ import {
 import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { ensureFirebaseUser } from '../../../services/firebase/firebaseAuthService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import {
   AdjustmentOperation,
   canVerifyProfileSystem,
@@ -5058,7 +5058,7 @@ const styles = StyleSheet.create({
   },
   listAddButton: {
     alignItems: 'center',
-    height: 38,
+    height: controlSizes.small,
     justifyContent: 'center',
     width: 38,
   },
@@ -5076,14 +5076,14 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   profileSearchInput: {
     ...typography.body,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: 44,
+    minHeight: controlSizes.medium,
   },
   filterButton: {
     alignItems: 'center',
@@ -5091,7 +5091,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
-    height: 44,
+    height: controlSizes.medium,
     justifyContent: 'center',
     width: 44,
   },
@@ -5210,7 +5210,7 @@ const styles = StyleSheet.create({
   },
   headerIconButton: {
     alignItems: 'center',
-    height: 38,
+    height: controlSizes.small,
     justifyContent: 'center',
     width: 38,
   },
@@ -5234,7 +5234,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: 4,
-    minHeight: 38,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.xs,
   },
   headerSaveText: {
@@ -5385,14 +5385,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     flexDirection: 'row',
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   miniInput: {
     ...typography.body,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
     padding: 0,
   },
   miniSuffix: {
@@ -5414,7 +5414,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   selectLikeText: {
@@ -5586,7 +5586,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
-    minHeight: 38,
+    minHeight: controlSizes.small,
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
   },
@@ -5623,7 +5623,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: 40,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
@@ -5734,7 +5734,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   multilineInput: {
@@ -5805,7 +5805,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     flex: 1,
-    minHeight: 40,
+    minHeight: controlSizes.small,
     justifyContent: 'center',
     paddingHorizontal: spacing.xs,
   },
@@ -5887,7 +5887,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
-    minHeight: 38,
+    minHeight: controlSizes.small,
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
@@ -5916,7 +5916,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.md,
   },
   quickOptionSelected: {
@@ -6029,7 +6029,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: 34,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
   ruleActionText: {
@@ -6049,7 +6049,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.xs,
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.md,
   },
   addRuleButtonText: {

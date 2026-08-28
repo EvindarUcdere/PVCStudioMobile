@@ -17,7 +17,7 @@ import { JobStatus, jobStatusLabels, jobStatuses } from '../../../domain/designs
 import { DesignTemplate } from '../../../domain/templates/entities/DesignTemplate';
 import { backupDesignToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { TemplatePreview } from '../../templates/components/TemplatePreview';
 import { getJobStatusColor } from '../components/JobStatusSelector';
 
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.textPrimary,
     marginBottom: spacing.sm,
-    minHeight: 46,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.md,
   },
   filterChip: {
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     flex: 1,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
   },
   title: {
     ...typography.body,

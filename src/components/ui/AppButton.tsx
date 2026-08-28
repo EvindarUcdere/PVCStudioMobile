@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
 import { useRef } from 'react';
 
-import { colors, radius, spacing, typography } from '../../theme';
+import { colors, controlSizes, ControlSize, radius, spacing, typography } from '../../theme';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 
@@ -9,6 +9,7 @@ type AppButtonProps = {
   label: string;
   onPress?: () => void;
   variant?: ButtonVariant;
+  size?: ControlSize;
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
@@ -18,6 +19,7 @@ export function AppButton({
   label,
   onPress,
   variant = 'primary',
+  size = 'large',
   disabled = false,
   loading = false,
   style,
@@ -46,6 +48,7 @@ export function AppButton({
       style={({ pressed }) => [
         styles.base,
         styles[variant],
+        styles[size],
         pressed && !isDisabled ? styles.pressed : null,
         isDisabled ? styles.disabled : null,
         style,
@@ -66,8 +69,20 @@ const styles = StyleSheet.create({
   base: {
     alignItems: 'center',
     borderRadius: radius.md,
-    minHeight: 48,
     justifyContent: 'center',
+  },
+  small: {
+    minHeight: controlSizes.small,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  medium: {
+    minHeight: controlSizes.medium,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  large: {
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },

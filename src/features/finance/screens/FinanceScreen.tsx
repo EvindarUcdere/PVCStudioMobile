@@ -35,7 +35,7 @@ import {
 import { PaymentInstallment, PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
 import { backupCashTransactionToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import {
   isValidDateInput,
   maxMoneyAmount,
@@ -860,7 +860,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 44,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
   flexInput: {
@@ -877,7 +877,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     flex: 1,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
     justifyContent: 'center',
   },
   segmentSelected: {
@@ -1013,7 +1013,7 @@ const styles = StyleSheet.create({
   },
   bulkButton: {
     flex: 1,
-    minHeight: 38,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.xs,
   },
   dueRow: {
@@ -1033,7 +1033,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   paidButton: {
-    minHeight: 34,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
   postponeActions: {
@@ -1041,7 +1041,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   postponeButton: {
-    minHeight: 30,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.xs,
   },

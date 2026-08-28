@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, Pressable } from 'react-native';
 
 import { templateCategoryLabels } from '../../../domain/templates/enums/TemplateCategory';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { TemplateFilter } from '../hooks/useTemplates';
 
 const filters: { id: TemplateFilter; label: string }[] = [
@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: 40,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.md,
   },
   selectedTab: {

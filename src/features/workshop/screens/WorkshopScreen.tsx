@@ -29,7 +29,7 @@ import { JobProject } from '../../../domain/jobs/entities/JobProject';
 import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebase/fullSyncService';
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { WorkshopProductionRecipeCard } from '../../design-editor/components/WorkshopProductionRecipeCard';
 import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
 import { shareJobProductionPdf, shareProductionPdf } from '../../quotes/services/pdfService';
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.textPrimary,
     marginBottom: spacing.sm,
-    minHeight: 46,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.md,
   },
   summaryGrid: {
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
     width: '48%',
   },
   newDesignButton: {
-    minHeight: 42,
+    minHeight: controlSizes.medium,
   },
   summaryLabel: {
     ...typography.caption,
@@ -772,7 +772,7 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     flex: 1,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
   },
   error: {
     ...typography.caption,

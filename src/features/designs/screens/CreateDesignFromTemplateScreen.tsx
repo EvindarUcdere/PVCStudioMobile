@@ -43,7 +43,7 @@ import { backupDesignToCloud } from '../../../services/firebase/fullSyncService'
 import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { listProductionProfileSystemsFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { sanitizeIntegerInput } from '../../../utils/inputValidation';
 import { CustomerSelector } from '../../customers/components/CustomerSelector';
 import { createTemplateService } from '../../templates/services/templateService';
@@ -609,7 +609,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 48,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.md,
   },
   inputError: {
@@ -664,7 +664,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: 34,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
   profileTableHeadText: {

@@ -20,7 +20,7 @@ import { createJobProject } from '../../../domain/jobs/factories/createJobProjec
 import { recordActivity } from '../../../services/activityLogService';
 import { backupJobToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 export function JobsScreen() {
   const params = useLocalSearchParams<{ create?: string }>();
@@ -564,7 +564,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     flex: 1,
-    minHeight: 56,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   newJobButton: {
-    minHeight: 56,
+    minHeight: controlSizes.large,
     minWidth: 96,
     paddingHorizontal: spacing.md,
   },
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.md,
   },
   statusChip: {
@@ -663,7 +663,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: 34,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
     paddingVertical: 6,
   },
@@ -719,7 +719,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: 42,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.md,
   },
   selectedCustomerPressed: {
@@ -748,7 +748,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: 48,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
@@ -778,7 +778,7 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
   },
   createSubmitButton: {
-    minHeight: 42,
+    minHeight: controlSizes.medium,
     paddingVertical: spacing.sm,
   },
   resultText: {
@@ -805,7 +805,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: 34,
+    minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
   jobTableHeadText: {
@@ -826,7 +826,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: 52,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },

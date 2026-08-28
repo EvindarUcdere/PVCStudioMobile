@@ -34,7 +34,7 @@ import {
 } from '../../../services/firebase/fullSyncService';
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import {
   normalizePhone,
   normalizeTurkishPhone,
@@ -974,7 +974,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 46,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
   },
   noteInput: {
@@ -995,7 +995,7 @@ const styles = StyleSheet.create({
     ...typography.heading,
     color: colors.surface,
     fontSize: 24,
-    lineHeight: 30,
+    lineHeight: 38,
   },
   infoRow: {
     flexDirection: 'row',

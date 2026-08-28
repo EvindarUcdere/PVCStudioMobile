@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DesignTemplate } from '../../../domain/templates/entities/DesignTemplate';
 import { templateCategoryLabels } from '../../../domain/templates/enums/TemplateCategory';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { FavoriteButton } from './FavoriteButton';
 import { TemplatePreview } from './TemplatePreview';
 
@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textPrimary,
     fontWeight: '700',
-    minHeight: 48,
+    minHeight: controlSizes.large,
   },
   badge: {
     ...typography.caption,

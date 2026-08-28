@@ -13,7 +13,7 @@ import { UserPermission, UserRole, userRoleOptions } from '../../../domain/acces
 import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
 import { validateLicenseRolePassword } from '../../../services/firebase/licenseService';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { colors, controlSizes, radius, spacing, typography } from '../../../theme';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
 type SettingsShortcut = {
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 46,
+    minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
   },
   roleOptions: {

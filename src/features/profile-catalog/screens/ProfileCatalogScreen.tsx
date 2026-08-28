@@ -18,7 +18,7 @@ import {
   ProfileCatalogPermissionError,
 } from '../../../services/firebase/profileCatalogCloudService';
 import { listProductionProfileSystemsFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 const profileTypeLabels: Record<ProfileCatalogProfileType, string> = {
   FRAME: 'Kasa',
@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: 44,
+    minHeight: controlSizes.medium,
   },
   filterRow: {
     flexDirection: 'row',

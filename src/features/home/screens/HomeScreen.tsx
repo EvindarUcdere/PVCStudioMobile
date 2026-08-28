@@ -17,7 +17,7 @@ import {
 } from '../../../database/repositories/createRepositories';
 import { RepositoryError } from '../../../domain/designs/errors';
 import { logger } from '../../../services/logger';
-import { colors, spacing, typography } from '../../../theme';
+import { controlSizes, colors, spacing, typography } from '../../../theme';
 
 type HomeStats = {
   openJobs: number;
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#E7F1EE',
     borderRadius: 15,
-    height: 30,
+    height: controlSizes.small,
     justifyContent: 'center',
     width: 30,
   },
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
   },
   primaryAction: {
     alignSelf: 'stretch',
-    minHeight: 42,
+    minHeight: controlSizes.medium,
     paddingVertical: spacing.sm,
   },
   summaryCard: {

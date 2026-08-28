@@ -8,7 +8,7 @@ import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { routes } from '../../../constants/routes';
 import { StockItemType, stockItemTypeLabels } from '../../../domain/inventory/entities/StockItem';
-import { colors, radius, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 type ProductCategory = {
   type: StockItemType;
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.full,
     borderWidth: 1,
-    height: 42,
+    height: controlSizes.medium,
     justifyContent: 'center',
     width: 42,
   },
