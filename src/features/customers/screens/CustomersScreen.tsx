@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -136,7 +136,7 @@ export function CustomersScreen() {
                 onChangeText={(value) => void runSearch(value)}
               />
               <AppCard style={styles.formCard}>
-                <Text style={styles.sectionTitle}>Yeni musteri</Text>
+                <SectionHeader icon="person-add-outline" title="Yeni musteri" />
                 <TextInput
                   accessibilityLabel="Musteri adi"
                   placeholder="Ad soyad / firma"
@@ -175,20 +175,13 @@ export function CustomersScreen() {
                 {error ? <Text style={styles.error}>{error}</Text> : null}
                 <AppButton
                   label="Musteriyi Kaydet"
+                  size="medium"
                   loading={isSaving}
                   disabled={isSaving}
                   onPress={() => void saveCustomer()}
                 />
               </AppCard>
-              {customers.length > 0 ? (
-                <View style={styles.tableHeader}>
-                  <Text style={[styles.tableHeaderText, styles.customerColumn]}>Musteri</Text>
-                  <Text style={[styles.tableHeaderText, styles.idColumn]}>No</Text>
-                  <Text style={[styles.tableHeaderText, styles.phoneColumn]}>Telefon</Text>
-                  <Text style={[styles.tableHeaderText, styles.addressColumn]}>Adres</Text>
-                  <Text style={[styles.tableHeaderText, styles.dateColumn]}>Tarih</Text>
-                </View>
-              ) : null}
+              {customers.length > 0 ? <SectionHeader icon="people-outline" title="Musteri listesi" /> : null}
             </View>
           }
           renderItem={({ item }) => (
@@ -217,37 +210,46 @@ export function CustomersScreen() {
 
 function CustomerCard({ customer, onPress }: { customer: Customer; onPress: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.tableRow, pressed ? styles.pressedRow : null]}
-    >
-      <View style={[styles.tableCell, styles.customerColumn]}>
-        <Text style={styles.customerName} numberOfLines={2}>
-          {customer.fullName}
-        </Text>
-        {customer.notes ? (
-          <Text style={styles.tableSubText} numberOfLines={1}>
-            {customer.notes}
+    <AppCard onPress={onPress} style={styles.customerCard}>
+      <View style={styles.customerHeader}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{customer.fullName.trim().slice(0, 1).toLocaleUpperCase('tr-TR')}</Text>
+        </View>
+        <View style={styles.customerBody}>
+          <Text style={styles.customerName} numberOfLines={1}>
+            {customer.fullName}
           </Text>
-        ) : null}
+          <Text style={styles.caption}>{formatCustomerCode(customer.id)}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
       </View>
-      <View style={[styles.tableCell, styles.idColumn]}>
-        <Text style={styles.tableText}>{formatCustomerCode(customer.id)}</Text>
+      <View style={styles.metaGrid}>
+        <MetaPill icon="call-outline" value={customer.phone ?? '-'} />
+        <MetaPill icon="calendar-outline" value={new Date(customer.updatedAt).toLocaleDateString('tr-TR')} />
       </View>
-      <View style={[styles.tableCell, styles.phoneColumn]}>
-        <Text style={styles.tableText}>{customer.phone ?? '-'}</Text>
+      {customer.address ? <Text style={styles.addressText} numberOfLines={2}>{customer.address}</Text> : null}
+      {customer.notes ? <Text style={styles.tableSubText} numberOfLines={1}>{customer.notes}</Text> : null}
+    </AppCard>
+  );
+}
+
+function SectionHeader({ icon, title }: { icon: keyof typeof Ionicons.glyphMap; title: string }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionIcon}>
+        <Ionicons name={icon} size={18} color={colors.primary} />
       </View>
-      <View style={[styles.tableCell, styles.addressColumn]}>
-        <Text style={styles.tableText} numberOfLines={2}>
-          {customer.address || '-'}
-        </Text>
-      </View>
-      <View style={[styles.tableCell, styles.dateColumn]}>
-        <Text style={styles.tableText}>{new Date(customer.updatedAt).toLocaleDateString('tr-TR')}</Text>
-        <Text style={styles.openLink}>Detay</Text>
-      </View>
-    </Pressable>
+      <Text style={styles.sectionTitle}>{title}</Text>
+    </View>
+  );
+}
+
+function MetaPill({ icon, value }: { icon: keyof typeof Ionicons.glyphMap; value: string }) {
+  return (
+    <View style={styles.metaPill}>
+      <Ionicons name={icon} size={14} color={colors.primary} />
+      <Text numberOfLines={1} style={styles.metaPillText}>{value}</Text>
+    </View>
   );
 }
 
@@ -264,7 +266,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   list: {
-    gap: 0,
+    gap: spacing.sm,
     paddingBottom: spacing.xxl,
   },
   emptyList: {
@@ -289,11 +291,11 @@ const styles = StyleSheet.create({
     ...typography.body,
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: controlSizes.large,
-    paddingHorizontal: spacing.md,
+    minHeight: controlSizes.medium,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
   },
   noteInput: {
@@ -308,58 +310,50 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.error,
   },
-  tableHeader: {
+  sectionHeader: {
     alignItems: 'center',
-    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  sectionIcon: {
+    alignItems: 'center',
+    backgroundColor: '#E7F1EE',
     borderRadius: radius.sm,
-    flexDirection: 'row',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  tableHeaderText: {
-    ...typography.caption,
-    color: colors.surface,
-    fontWeight: '800',
-  },
-  tableRow: {
-    alignItems: 'stretch',
-    backgroundColor: colors.surface,
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    borderLeftColor: colors.border,
-    borderLeftWidth: 1,
-    borderRightColor: colors.border,
-    borderRightWidth: 1,
-    flexDirection: 'row',
-    minHeight: 64,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  pressedRow: {
-    opacity: 0.84,
-  },
-  tableCell: {
+    height: controlSizes.small,
     justifyContent: 'center',
-    paddingRight: spacing.xs,
+    width: controlSizes.small,
   },
-  customerColumn: {
-    flex: 1.35,
+  customerCard: {
+    gap: spacing.sm,
   },
-  idColumn: {
-    flex: 0.72,
+  customerHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
-  phoneColumn: {
+  avatar: {
+    alignItems: 'center',
+    backgroundColor: '#E7F1EE',
+    borderRadius: radius.full,
+    height: controlSizes.medium,
+    justifyContent: 'center',
+    width: controlSizes.medium,
+  },
+  avatarText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '900',
+  },
+  customerBody: {
     flex: 1,
+    minWidth: 0,
   },
-  addressColumn: {
-    flex: 1.15,
-  },
-  dateColumn: {
-    alignItems: 'flex-end',
-    flex: 0.75,
+  metaGrid: {
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
   customerName: {
-    ...typography.caption,
+    ...typography.body,
     color: colors.textPrimary,
     fontWeight: '800',
   },
@@ -367,15 +361,27 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
   },
-  openLink: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: '700',
+  metaPill: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: controlSizes.small,
+    paddingHorizontal: spacing.sm,
   },
-  tableText: {
+  metaPillText: {
     ...typography.caption,
     color: colors.textPrimary,
     fontWeight: '700',
+    minWidth: 0,
+  },
+  addressText: {
+    ...typography.caption,
+    color: colors.textPrimary,
   },
   tableSubText: {
     ...typography.caption,

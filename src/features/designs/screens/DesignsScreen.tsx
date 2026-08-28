@@ -203,8 +203,8 @@ function DesignCard({
         </Pressable>
       </View>
       <View style={styles.cardActions}>
-        <AppButton label="Aç" variant="secondary" onPress={onPress} style={styles.actionButton} />
-        <AppButton label="Sil" variant="ghost" onPress={onDelete} style={styles.actionButton} />
+        <AppButton label="Aç" variant="secondary" size="medium" onPress={onPress} style={styles.actionButton} />
+        <AppButton label="Sil" variant="ghost" size="medium" onPress={onDelete} style={styles.actionButton} />
       </View>
     </View>
   );
@@ -244,18 +244,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
   },
   searchInput: {
     ...typography.body,
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
     marginBottom: spacing.sm,
-    minHeight: controlSizes.large,
-    paddingHorizontal: spacing.md,
+    minHeight: controlSizes.medium,
+    paddingHorizontal: spacing.sm,
   },
   filterChip: {
     backgroundColor: colors.surface,
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     borderWidth: 1,
-    gap: spacing.md,
+    gap: spacing.sm,
     padding: spacing.sm,
   },
   pressed: {

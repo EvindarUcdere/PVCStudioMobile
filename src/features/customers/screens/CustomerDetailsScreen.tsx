@@ -1,4 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -17,7 +18,7 @@ import { DesignProject } from '../../../domain/designs/entities/DesignProject';
 import { jobStatusLabels } from '../../../domain/designs/enums/JobStatus';
 import { backupCustomerToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
-import { colors, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 export function CustomerDetailsScreen() {
   const { customerId } = useLocalSearchParams<{ customerId: string }>();
@@ -109,7 +110,7 @@ export function CustomerDetailsScreen() {
       <AppHeader
         title={customer.fullName}
         subtitle="Musteri detaylari"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       <FlatList
         data={groupedDesigns}
@@ -118,6 +119,7 @@ export function CustomerDetailsScreen() {
         ListHeaderComponent={
           <View style={styles.headerContent}>
             <AppCard style={styles.infoCard}>
+              <SectionHeader icon="person-outline" title="Musteri karti" />
               <Info label="Musteri No" value={formatCustomerCode(customer.id)} />
               <Info label="Telefon" value={customer.phone ?? 'Yok'} />
               <Info label="Adres" value={customer.address ?? 'Yok'} />
@@ -128,55 +130,45 @@ export function CustomerDetailsScreen() {
             <View style={styles.actions}>
               <AppButton
                 label="Yeni Tasarim"
+                size="medium"
                 onPress={() => router.push(routes.newDesignForCustomer(customer.id))}
                 style={styles.actionButton}
               />
               <AppButton
                 label="Sil"
                 variant="secondary"
+                size="medium"
                 onPress={() => void deleteCustomer()}
                 style={styles.actionButton}
               />
             </View>
-            <Text style={styles.sectionTitle}>Bagli tasarimlar</Text>
+            <SectionHeader icon="albums-outline" title="Bagli tasarimlar" />
           </View>
         }
         renderItem={({ item }) => (
-          <View style={styles.jobGroup}>
-            <Text style={styles.jobGroupTitle}>{item.title}</Text>
-            <View style={styles.tableHeader}>
-              <Text style={[styles.tableHeaderText, styles.designColumn]}>Tasarim</Text>
-              <Text style={[styles.tableHeaderText, styles.measureColumn]}>Olcu</Text>
-              <Text style={[styles.tableHeaderText, styles.qtyColumn]}>Adet</Text>
-              <Text style={[styles.tableHeaderText, styles.statusColumn]}>Durum</Text>
+          <AppCard style={styles.jobGroup}>
+            <View style={styles.jobGroupHeader}>
+              <Text style={styles.jobGroupTitle}>{item.title}</Text>
+              <Text style={styles.caption}>{item.designs.length} tasarim</Text>
             </View>
             {item.designs.map((design) => (
               <Pressable
                 key={design.id}
                 onPress={() => router.push(routes.designDetails(design.id))}
-                style={({ pressed }) => [styles.tableRow, pressed ? styles.pressedRow : null]}
+                style={({ pressed }) => [styles.designRow, pressed ? styles.pressedRow : null]}
               >
-                <View style={[styles.tableCell, styles.designColumn]}>
+                <View style={styles.designRowBody}>
                   <Text style={styles.designTitle} numberOfLines={2}>
                     {design.name}
                   </Text>
-                  <Text style={styles.tableSubText}>{new Date(design.updatedAt).toLocaleDateString('tr-TR')}</Text>
-                </View>
-                <View style={[styles.tableCell, styles.measureColumn]}>
-                  <Text style={styles.tableText}>{`${design.width} x ${design.height}`}</Text>
-                  <Text style={styles.tableSubText}>mm</Text>
-                </View>
-                <View style={[styles.tableCell, styles.qtyColumn]}>
-                  <Text style={styles.tableText}>{design.quantity}</Text>
-                </View>
-                <View style={[styles.tableCell, styles.statusColumn]}>
-                  <Text style={styles.tableText} numberOfLines={2}>
-                    {jobStatusLabels[design.jobStatus]}
+                  <Text style={styles.tableSubText}>
+                    {design.width} x {design.height} mm - {design.quantity} adet
                   </Text>
                 </View>
+                <Text style={styles.statusPill}>{jobStatusLabels[design.jobStatus]}</Text>
               </Pressable>
             ))}
-          </View>
+          </AppCard>
         )}
         ListEmptyComponent={
           <EmptyState
@@ -227,6 +219,17 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
+function SectionHeader({ icon, title }: { icon: keyof typeof Ionicons.glyphMap; title: string }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionIcon}>
+        <Ionicons name={icon} size={18} color={colors.primary} />
+      </View>
+      <Text style={styles.sectionTitle}>{title}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   list: {
     gap: spacing.md,
@@ -239,9 +242,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   infoRow: {
+    alignItems: 'center',
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.md,
     justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
   },
   infoLabel: {
     ...typography.caption,
@@ -268,72 +275,65 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
   },
+  sectionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  sectionIcon: {
+    alignItems: 'center',
+    backgroundColor: '#E7F1EE',
+    borderRadius: radius.sm,
+    height: controlSizes.small,
+    justifyContent: 'center',
+    width: controlSizes.small,
+  },
   jobGroup: {
-    gap: 0,
+    gap: spacing.sm,
+  },
+  jobGroupHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
   },
   jobGroupTitle: {
     ...typography.body,
     color: colors.textPrimary,
-    fontWeight: '700',
-    marginBottom: spacing.xs,
-  },
-  tableHeader: {
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    borderRadius: 6,
-    flexDirection: 'row',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  tableHeaderText: {
-    ...typography.caption,
-    color: colors.surface,
     fontWeight: '800',
   },
-  tableRow: {
-    alignItems: 'stretch',
-    backgroundColor: colors.surface,
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    borderLeftColor: colors.border,
-    borderLeftWidth: 1,
-    borderRightColor: colors.border,
-    borderRightWidth: 1,
+  designRow: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
     flexDirection: 'row',
-    minHeight: 62,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    gap: spacing.sm,
+    minHeight: controlSizes.large,
+    padding: spacing.sm,
   },
   pressedRow: {
     opacity: 0.84,
   },
-  tableCell: {
-    justifyContent: 'center',
-    paddingRight: spacing.xs,
-  },
-  designColumn: {
-    flex: 1.55,
-  },
-  measureColumn: {
+  designRowBody: {
     flex: 1,
-  },
-  qtyColumn: {
-    alignItems: 'center',
-    flex: 0.5,
-  },
-  statusColumn: {
-    alignItems: 'flex-end',
-    flex: 1,
+    minWidth: 0,
   },
   designTitle: {
     ...typography.caption,
     color: colors.textPrimary,
     fontWeight: '800',
   },
-  tableText: {
+  statusPill: {
     ...typography.caption,
-    color: colors.textPrimary,
-    fontWeight: '700',
+    backgroundColor: '#E7F1EE',
+    borderRadius: radius.full,
+    color: colors.primary,
+    fontWeight: '900',
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
   },
   tableSubText: {
     ...typography.caption,
