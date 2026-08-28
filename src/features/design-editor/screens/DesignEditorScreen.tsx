@@ -69,7 +69,6 @@ import { DesignPriceEstimateCard } from '../components/DesignPriceEstimateCard';
 import { DesignStockNeedsCard } from '../components/DesignStockNeedsCard';
 import { DesignSpecificationPicker } from '../components/DesignSpecificationPicker';
 import { SelectedPanelSheet } from '../components/SelectedPanelSheet';
-import { WorkshopProductionRecipeCard } from '../components/WorkshopProductionRecipeCard';
 import { useDesignEditor } from '../hooks/useDesignEditor';
 
 export function DesignEditorScreen() {
@@ -430,7 +429,6 @@ export function DesignEditorScreen() {
                 </Text>
               </View>
             </View>
-            <WorkshopProductionRecipeCard design={design} />
             <View style={styles.tools}>
               <ToolSection step="1" icon="briefcase-outline" title="Is, musteri ve adet">
                 <CustomerSelector

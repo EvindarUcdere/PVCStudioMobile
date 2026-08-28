@@ -30,6 +30,7 @@ import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebas
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
 import { colors, radius, spacing, typography } from '../../../theme';
+import { WorkshopProductionRecipeCard } from '../../design-editor/components/WorkshopProductionRecipeCard';
 import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
 import { shareJobProductionPdf, shareProductionPdf } from '../../quotes/services/pdfService';
 
@@ -471,6 +472,7 @@ function WorkshopDesignCard({
         label="Stok"
         value={missingNeeds.length > 0 ? `${missingNeeds.length} eksik kalem` : 'Yeterli gorunuyor'}
       />
+      <WorkshopProductionRecipeCard design={design} />
       {needs.slice(0, 4).map((need) => (
         <View key={need.id} style={styles.needRow}>
           <Text style={styles.needLabel}>{need.label}</Text>

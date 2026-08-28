@@ -298,6 +298,11 @@ export async function backupJobToCloud(job: JobProject): Promise<boolean> {
     });
     return true;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      logger.info('Job project cloud backup skipped without permission', { jobId: job.id });
+      return false;
+    }
+
     logger.error('Job project cloud backup failed', error);
     return false;
   }
@@ -427,6 +432,11 @@ export async function backupDesignToCloud(design: DesignProject): Promise<boolea
     });
     return true;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      logger.info('Design cloud backup skipped without permission', { designId: design.id });
+      return false;
+    }
+
     logger.error('Design cloud backup failed', error);
     return false;
   }
