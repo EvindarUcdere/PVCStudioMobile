@@ -1,4 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -559,11 +560,11 @@ export function QuotePreviewScreen() {
       <AppHeader
         title="Teklif"
         subtitle={isJobQuote ? `${jobDesigns.length} tasarımlı iş teklifi` : design.name}
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
 
       <AppCard style={styles.formCard}>
-        <Text style={styles.sectionTitle}>Musteri bilgisi</Text>
+        <SectionHeader icon="person-outline" title="Musteri bilgisi" />
         <TextInput
           accessibilityLabel="Musteri adi"
           onChangeText={setCustomerName}
@@ -595,18 +596,26 @@ export function QuotePreviewScreen() {
 
       <AppCard style={styles.summaryCard}>
         <View style={styles.totalBox}>
-          <Text style={styles.totalLabel}>{isJobQuote ? 'İş teklif toplamı' : 'Tahmini toplam'}</Text>
-          <Text style={styles.totalValue}>{formatCurrency(displayedTotal)}</Text>
+          <View style={styles.totalTextGroup}>
+            <Text style={styles.totalLabel}>{isJobQuote ? 'İş teklif toplamı' : 'Tahmini toplam'}</Text>
+            <Text style={styles.totalValue}>{formatCurrency(displayedTotal)}</Text>
+          </View>
+          <View style={styles.totalBadge}>
+            <Text style={styles.totalBadgeText}>{displayedQuoteItems.length} satir</Text>
+          </View>
+        </View>
+        <View style={styles.metricGrid}>
+          <Metric label="Tasarim" value={String(displayedQuoteItems.length)} />
+          <Metric label="Adet" value={String(displayedQuoteItems.reduce((sum, item) => sum + item.quantity, 0))} />
+          <Metric label="Birim" value={formatCurrency(estimate.unitTotal)} />
         </View>
         {isJobQuote ? (
           <>
-            <Info label="Tasarım satırı" value={String(displayedQuoteItems.length)} />
-            <Info label="Toplam adet" value={String(displayedQuoteItems.reduce((sum, item) => sum + item.quantity, 0))} />
             {displayedQuoteItems.slice(0, 6).map((item, index) => (
-              <Info
+              <QuoteItemRow
                 key={item.id}
-                label={`${index + 1}. ${item.designName}`}
-                value={formatCurrency(item.lineTotal)}
+                index={index + 1}
+                item={item}
               />
             ))}
           </>
@@ -633,18 +642,19 @@ export function QuotePreviewScreen() {
       </AppCard>
 
       <AppCard style={styles.actionsCard}>
-        <Text style={styles.sectionTitle}>PDF ön izleme</Text>
-        <Text style={styles.helperText}>Göndermeden veya imalata almadan önce teklif ve imalat PDF dosyasını kontrol edin.</Text>
+        <SectionHeader icon="document-text-outline" title="PDF ön izleme" />
         <View style={styles.actionRow}>
           <AppButton
             label="Teklif PDF"
             variant="secondary"
+            size="medium"
             onPress={() => openPdfPreview('quote')}
             style={styles.actionButton}
           />
           <AppButton
             label="Imalat PDF"
             variant="secondary"
+            size="medium"
             onPress={() => openPdfPreview('production')}
             style={styles.actionButton}
           />
@@ -652,7 +662,7 @@ export function QuotePreviewScreen() {
       </AppCard>
 
       <AppCard style={styles.breakdownCard}>
-        <Text style={styles.sectionTitle}>Fiyat dokumu</Text>
+        <SectionHeader icon="calculator-outline" title="Fiyat dokumu" />
         <Info label="Profil tutari" value={formatCurrency(estimate.profileSubtotal)} />
         {!glasslessProduction ? <Info label="Cam tutari" value={formatCurrency(estimate.glassSubtotal)} /> : null}
         <Info label="Aksam/kayit" value={formatCurrency(estimate.hardwareSubtotal)} />
@@ -663,7 +673,7 @@ export function QuotePreviewScreen() {
       </AppCard>
 
       <AppCard style={styles.breakdownCard}>
-        <Text style={styles.sectionTitle}>Odeme plani</Text>
+        <SectionHeader icon="card-outline" title="Odeme plani" />
         <Info label="Toplam ucret" value={formatCurrency(displayedTotal)} />
         {paymentPlan ? <Info label="Odenen" value={formatCurrency(paidAmount)} /> : null}
         {paymentPlan ? <Info label="Kalan" value={formatCurrency(Math.max(0, activeTotal - paidAmount))} /> : null}
@@ -674,7 +684,7 @@ export function QuotePreviewScreen() {
             onChangeText={(value) => setPaidNowAmount(sanitizeDecimalInput(value))}
             placeholder="Simdi alinacak"
             placeholderTextColor={colors.textSecondary}
-            style={[styles.input, styles.actionButton]}
+            style={[styles.input, styles.actionButton, styles.compactInput]}
             editable={!isFullyPaid}
             value={paidNowAmount}
           />
@@ -684,7 +694,7 @@ export function QuotePreviewScreen() {
             onChangeText={(value) => setInstallmentCount(sanitizeIntegerInput(value))}
             placeholder="Taksit (0 pesin)"
             placeholderTextColor={colors.textSecondary}
-            style={[styles.input, styles.actionButton]}
+            style={[styles.input, styles.actionButton, styles.compactInput]}
             editable={!isFullyPaid}
             value={installmentCount}
           />
@@ -697,12 +707,13 @@ export function QuotePreviewScreen() {
           onChangeText={(value) => setFirstDueDate(sanitizeDateInput(value))}
           placeholder="YYYY-AA-GG"
           placeholderTextColor={colors.textSecondary}
-          style={styles.input}
+          style={[styles.input, styles.compactInput]}
           editable={!isFullyPaid}
           value={firstDueDate}
         />
         <AppButton
           label={isFullyPaid ? 'Odeme tamamlandi' : 'Odemeyi Kaydet'}
+          size="medium"
           loading={isSaving}
           disabled={isSaving || isFullyPaid}
           onPress={() => void savePaymentPlan()}
@@ -728,6 +739,7 @@ export function QuotePreviewScreen() {
             <AppButton
               label="Taksit Tarihlerini Kaydet"
               variant="secondary"
+              size="medium"
               loading={isSaving}
               disabled={isSaving}
               onPress={() => void saveInstallmentDates()}
@@ -739,27 +751,35 @@ export function QuotePreviewScreen() {
       {saveMessage ? <Text style={styles.success}>{saveMessage}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <AppCard style={styles.actionsCard}>
-        <Text style={styles.sectionTitle}>Teklif islemleri</Text>
-        <Text style={styles.helperText}>
-          Teklifi Kaydet, bu fiyat ve musteri bilgileriyle teklif kaydi olusturur. Tasarim cizimi
-          icin editor ekranindaki Kaydet kullanilir.
-        </Text>
-        <AppButton label="Teklifi Kaydet" loading={isSaving} disabled={isSaving} onPress={() => void saveDraftQuote()} />
-        <AppButton
-          label="Teklifi Paylas"
-          variant="secondary"
-          loading={isSharing}
-          disabled={isSharing}
-          onPress={() => void shareQuote()}
-        />
+        <SectionHeader icon="send-outline" title="Teklif islemleri" />
+        <View style={styles.actionRow}>
+          <AppButton
+            label="Teklifi Kaydet"
+            size="medium"
+            loading={isSaving}
+            disabled={isSaving}
+            onPress={() => void saveDraftQuote()}
+            style={styles.actionButton}
+          />
+          <AppButton
+            label="Teklifi Paylas"
+            variant="secondary"
+            size="medium"
+            loading={isSharing}
+            disabled={isSharing}
+            onPress={() => void shareQuote()}
+            style={styles.actionButton}
+          />
+        </View>
       </AppCard>
 
       <AppCard style={styles.actionsCard}>
-        <Text style={styles.sectionTitle}>Musteriye gonder</Text>
+        <SectionHeader icon="chatbubble-ellipses-outline" title="Musteriye gonder" />
         <View style={styles.actionRow}>
           <AppButton
             label="WhatsApp"
             variant="secondary"
+            size="small"
             disabled={isSharing}
             onPress={() => void sendWhatsAppQuote()}
             style={styles.actionButton}
@@ -767,6 +787,7 @@ export function QuotePreviewScreen() {
           <AppButton
             label="SMS"
             variant="secondary"
+            size="small"
             disabled={isSharing}
             onPress={() => void sendSmsQuote()}
             style={styles.actionButton}
@@ -775,8 +796,13 @@ export function QuotePreviewScreen() {
       </AppCard>
 
       <AppCard style={styles.actionsCard}>
-        <Text style={styles.sectionTitle}>Tasarım</Text>
-        <AppButton label="Tasarimi Duzenle" variant="secondary" onPress={() => router.push(routes.designEditor(design.id))} />
+        <SectionHeader icon="create-outline" title="Tasarım" />
+        <AppButton
+          label="Tasarimi Duzenle"
+          variant="secondary"
+          size="medium"
+          onPress={() => router.push(routes.designEditor(design.id))}
+        />
       </AppCard>
     </AppScreen>
   );
@@ -835,6 +861,45 @@ function Info({ label, value }: { label: string; value: string }) {
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
       <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
+function SectionHeader({ icon, title }: { icon: keyof typeof Ionicons.glyphMap; title: string }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionIcon}>
+        <Ionicons name={icon} size={18} color={colors.primary} />
+      </View>
+      <Text style={styles.sectionTitle}>{title}</Text>
+    </View>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metricBox}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.metricValue}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function QuoteItemRow({ index, item }: { index: number; item: QuoteItem }) {
+  return (
+    <View style={styles.quoteItemRow}>
+      <View style={styles.quoteItemIndex}>
+        <Text style={styles.quoteItemIndexText}>{index}</Text>
+      </View>
+      <View style={styles.quoteItemBody}>
+        <Text numberOfLines={1} style={styles.quoteItemTitle}>{item.designName}</Text>
+        <Text style={styles.quoteItemMeta}>
+          {item.width} x {item.height} mm - {item.quantity} adet
+        </Text>
+      </View>
+      <Text style={styles.quoteItemTotal}>{formatCurrency(item.lineTotal)}</Text>
     </View>
   );
 }
@@ -1021,7 +1086,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   summaryCard: {
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   breakdownCard: {
     gap: spacing.sm,
@@ -1051,6 +1116,22 @@ const styles = StyleSheet.create({
   actionButton: {
     flex: 1,
   },
+  inputGrid: {
+    gap: spacing.sm,
+  },
+  sectionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  sectionIcon: {
+    alignItems: 'center',
+    backgroundColor: '#E7F1EE',
+    borderRadius: radius.sm,
+    height: controlSizes.small,
+    justifyContent: 'center',
+    width: controlSizes.small,
+  },
   sectionTitle: {
     ...typography.heading,
     color: colors.textPrimary,
@@ -1064,18 +1145,29 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: controlSizes.large,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
   },
+  compactInput: {
+    minHeight: controlSizes.medium,
+  },
   noteInput: {
-    minHeight: 86,
+    minHeight: 76,
     paddingTop: spacing.sm,
   },
   totalBox: {
+    alignItems: 'center',
     backgroundColor: colors.primary,
     borderRadius: radius.sm,
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
     marginBottom: spacing.xs,
     padding: spacing.md,
+  },
+  totalTextGroup: {
+    flex: 1,
+    minWidth: 0,
   },
   totalLabel: {
     ...typography.caption,
@@ -1087,10 +1179,94 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 38,
   },
+  totalBadge: {
+    backgroundColor: '#E7F1EE',
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+  },
+  totalBadgeText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '900',
+    lineHeight: 14,
+  },
+  metricGrid: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  metricBox: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  metricLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '800',
+    lineHeight: 14,
+  },
+  metricValue: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '900',
+    lineHeight: 22,
+  },
+  quoteItemRow: {
+    alignItems: 'center',
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  quoteItemIndex: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: radius.full,
+    height: controlSizes.small,
+    justifyContent: 'center',
+    width: controlSizes.small,
+  },
+  quoteItemIndexText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '900',
+  },
+  quoteItemBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  quoteItemTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  quoteItemMeta: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  quoteItemTotal: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '900',
+    textAlign: 'right',
+  },
   infoRow: {
+    alignItems: 'center',
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.md,
     justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
   },
   infoLabel: {
     ...typography.body,
