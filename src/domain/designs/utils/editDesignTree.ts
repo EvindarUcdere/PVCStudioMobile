@@ -236,39 +236,60 @@ export function addPanelToDesignEdge(
     return project;
   }
 
-  const newPanel = createPanelNode({
-    glass: infillType === 'pvc_panel' ? pvcPanelGlass : null,
-  });
-
   if (side === 'left' || side === 'right') {
-    const addedWidth = normalizeAddedSizeWithinBounds(sizeMm, dimensions.width, project.width);
-    const existingWidth = project.width - addedWidth;
-    const child = createSplitNode({
-      direction: 'vertical',
-      ratio: side === 'left' ? addedWidth / project.width : existingWidth / project.width,
-      first: side === 'left' ? newPanel : project.rootNode.child,
-      second: side === 'left' ? project.rootNode.child : newPanel,
+    const addedWidth = normalizeAddedSizeWithinBounds(sizeMm, dimensions.width / 2, dimensions.width);
+    const existingWidth = dimensions.width - addedWidth;
+    const rootNode = updatePanel(project.rootNode, referencePanelId, (panel) => {
+      const newPanel = createAddedPanel(panel, infillType);
+
+      return createSplitNode({
+        direction: 'vertical',
+        ratio: side === 'left' ? addedWidth / dimensions.width : existingWidth / dimensions.width,
+        sizesMm: side === 'left' ? [addedWidth, existingWidth] : [existingWidth, addedWidth],
+        first: side === 'left' ? newPanel : panel,
+        second: side === 'left' ? panel : newPanel,
+      });
     });
 
     return {
       ...project,
-      rootNode: { ...project.rootNode, child },
+      rootNode,
     };
   }
 
-  const addedHeight = normalizeAddedSizeWithinBounds(sizeMm, dimensions.height, project.height);
-  const existingHeight = project.height - addedHeight;
-  const child = createSplitNode({
-    direction: 'horizontal',
-    ratio: side === 'top' ? addedHeight / project.height : existingHeight / project.height,
-    first: side === 'top' ? newPanel : project.rootNode.child,
-    second: side === 'top' ? project.rootNode.child : newPanel,
+  const addedHeight = normalizeAddedSizeWithinBounds(sizeMm, dimensions.height / 2, dimensions.height);
+  const existingHeight = dimensions.height - addedHeight;
+  const rootNode = updatePanel(project.rootNode, referencePanelId, (panel) => {
+    const newPanel = createAddedPanel(panel, infillType);
+
+    return createSplitNode({
+      direction: 'horizontal',
+      ratio: side === 'top' ? addedHeight / dimensions.height : existingHeight / dimensions.height,
+      sizesMm: side === 'top' ? [addedHeight, existingHeight] : [existingHeight, addedHeight],
+      first: side === 'top' ? newPanel : panel,
+      second: side === 'top' ? panel : newPanel,
+    });
   });
 
   return {
     ...project,
-    rootNode: { ...project.rootNode, child },
+    rootNode,
   };
+}
+
+function createAddedPanel(sourcePanel: PanelNode, infillType: AddPanelInfillType): PanelNode {
+  const panel = createPanelNode({
+    glass: infillType === 'pvc_panel' ? pvcPanelGlass : null,
+  });
+
+  if (isDoorAssemblyOpening(sourcePanel.openingType) || infillType === 'pvc_panel') {
+    return {
+      ...panel,
+      openingType: sourcePanel.openingType,
+    };
+  }
+
+  return panel;
 }
 
 export function resizePanelInDesign(
@@ -409,10 +430,14 @@ function resizePanelInNode({
       return { node, changed: false };
     }
 
+    const nextFirstSize = Math.round(totalSize * nextRatio);
+    const nextSecondSize = Math.round(totalSize - nextFirstSize);
+
     return {
       node: {
         ...node,
         ratio: nextRatio,
+        sizesMm: [nextFirstSize, nextSecondSize],
       },
       changed: true,
     };

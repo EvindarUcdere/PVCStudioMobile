@@ -387,6 +387,55 @@ describe('design tree editing', () => {
     expect(panels.find((panel) => panel.id === bottomPvc.id)?.openingType).toBe('door-left');
   });
 
+  it('adds bottom PVC infill only inside the selected leaf of a double door', () => {
+    const leftDoor = { ...createPanelNode(), id: 'left-door', openingType: 'door-left' as const };
+    const rightDoor = { ...createPanelNode(), id: 'right-door', openingType: 'door-right' as const };
+    const project = {
+      ...createEmptyDesignProject({ name: 'Cift Kapi', width: 1600, height: 2100 }),
+      rootNode: {
+        id: 'double-door-frame',
+        type: 'frame' as const,
+        child: createSplitNode({
+          direction: 'vertical',
+          ratio: 0.5,
+          first: leftDoor,
+          second: rightDoor,
+        }),
+      },
+    };
+
+    const nextProject = addPanelToDesignEdge(project, rightDoor.id, 'bottom', 600, 'pvc_panel');
+    const panels = collectPanels(nextProject.rootNode);
+    const leftDoorDimensions = getPanelRealDimensions({
+      rootNode: nextProject.rootNode,
+      panelId: leftDoor.id,
+      designWidth: project.width,
+      designHeight: project.height,
+    });
+    const pvcPanel = panels.find((panel) => panel.glass?.glassTypeId === 'pvc-panel');
+    const rightTopDimensions = getPanelRealDimensions({
+      rootNode: nextProject.rootNode,
+      panelId: rightDoor.id,
+      designWidth: project.width,
+      designHeight: project.height,
+    });
+    const rightBottomDimensions = pvcPanel
+      ? getPanelRealDimensions({
+          rootNode: nextProject.rootNode,
+          panelId: pvcPanel.id,
+          designWidth: project.width,
+          designHeight: project.height,
+        })
+      : null;
+
+    expect(countPanels(nextProject.rootNode)).toBe(3);
+    expect(leftDoorDimensions).toMatchObject({ width: 800, height: 2100 });
+    expect(rightTopDimensions).toMatchObject({ width: 800, height: 1500 });
+    expect(rightBottomDimensions).toMatchObject({ width: 800, height: 600 });
+    expect(pvcPanel?.openingType).toBe('door-right');
+    expect(validateDesignTree(nextProject.rootNode).isValid).toBe(true);
+  });
+
   it('keeps selected insect screen when opening type changes', () => {
     const project = createEmptyDesignProject({ name: 'Insect screen' });
     const panel = collectPanels(project.rootNode)[0];
