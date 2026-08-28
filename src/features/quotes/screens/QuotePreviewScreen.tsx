@@ -53,6 +53,8 @@ export function QuotePreviewScreen() {
   const { designId } = useLocalSearchParams<{ designId: string }>();
   const [design, setDesign] = useState<DesignProject | null>(null);
   const [estimate, setEstimate] = useState<DesignPriceEstimate | null>(null);
+  const [jobDesigns, setJobDesigns] = useState<DesignProject[]>([]);
+  const [jobEstimates, setJobEstimates] = useState<DesignPriceEstimate[]>([]);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
@@ -98,8 +100,19 @@ export function QuotePreviewScreen() {
           }
 
           const loadedEstimate = loadedDesign ? calculateDesignPriceEstimate(loadedDesign, pricingSettings) : null;
+          const loadedJobDesigns =
+            loadedDesign?.jobId
+              ? await repository.list({ jobId: loadedDesign.jobId, limit: 500 })
+              : loadedDesign
+                ? [loadedDesign]
+                : [];
+          const loadedJobEstimates = loadedJobDesigns.map((item) => calculateDesignPriceEstimate(item, pricingSettings));
+          const currentQuoteItems = buildQuoteItems(loadedJobDesigns, loadedJobEstimates);
+          const currentQuoteTotal = sumQuoteItems(currentQuoteItems);
           setDesign(loadedDesign);
           setEstimate(loadedEstimate);
+          setJobDesigns(loadedJobDesigns);
+          setJobEstimates(loadedJobEstimates);
 
           const quoteCustomerId = loadedDesign?.customerId ?? (await getDesignJobCustomerId(loadedDesign));
           if (quoteCustomerId) {
@@ -116,12 +129,12 @@ export function QuotePreviewScreen() {
           );
           const existingQuote = existingQuotes[0];
           if (existingQuote) {
-            const existingQuoteMatchesDesign = loadedDesign && loadedEstimate
-              ? quoteMatchesCurrentDesign(existingQuote, loadedDesign, loadedEstimate)
+            const existingQuoteMatchesDesign = currentQuoteItems.length > 0
+              ? quoteMatchesCurrentItems(existingQuote, currentQuoteItems)
               : false;
             setQuoteId(existingQuote.id);
-            setQuoteItems(existingQuoteMatchesDesign ? existingQuote.items : []);
-            setQuoteTotal(existingQuoteMatchesDesign ? existingQuote.total : null);
+            setQuoteItems(existingQuoteMatchesDesign ? existingQuote.items : currentQuoteItems);
+            setQuoteTotal(existingQuoteMatchesDesign ? existingQuote.total : currentQuoteTotal);
             const plan = await paymentRepository.getPlanByQuoteId(existingQuote.id);
             setPaymentPlan(plan);
             if (plan) {
@@ -129,14 +142,14 @@ export function QuotePreviewScreen() {
               setInstallmentCount(String(plan.installmentCount));
               setFirstDueDate(plan.firstDueDate);
               setPaymentInstallments(await paymentRepository.listInstallmentsByPlan(plan.id));
-            } else if (loadedEstimate) {
-              setPaidNowAmount(String(Math.round(existingQuoteMatchesDesign ? existingQuote.total : loadedEstimate.total)));
+            } else if (currentQuoteTotal > 0) {
+              setPaidNowAmount(String(Math.round(existingQuoteMatchesDesign ? existingQuote.total : currentQuoteTotal)));
               setInstallmentCount('0');
             }
-          } else if (loadedEstimate) {
-            setQuoteItems([]);
-            setQuoteTotal(null);
-            setPaidNowAmount(String(Math.round(loadedEstimate.total)));
+          } else if (currentQuoteTotal > 0) {
+            setQuoteItems(currentQuoteItems);
+            setQuoteTotal(currentQuoteTotal);
+            setPaidNowAmount(String(Math.round(currentQuoteTotal)));
             setInstallmentCount('0');
           }
         } catch (loadError) {
@@ -169,9 +182,9 @@ export function QuotePreviewScreen() {
     try {
       await saveCurrentQuote('sent');
       await Share.share({
-        message: buildQuoteMessage({
-          design,
-          estimate,
+        message: buildQuoteMessageFromItems({
+          items: getCurrentQuoteItems(design, estimate, jobDesigns, jobEstimates),
+          total: getCurrentQuoteTotal(estimate, quoteTotal, jobDesigns, jobEstimates),
           customerName,
           customerPhone,
           note,
@@ -198,9 +211,9 @@ export function QuotePreviewScreen() {
     }
 
     const body = encodeURIComponent(
-      buildQuoteMessage({
-        design,
-        estimate,
+      buildQuoteMessageFromItems({
+        items: getCurrentQuoteItems(design, estimate, jobDesigns, jobEstimates),
+        total: getCurrentQuoteTotal(estimate, quoteTotal, jobDesigns, jobEstimates),
         customerName,
         customerPhone,
         note,
@@ -234,9 +247,9 @@ export function QuotePreviewScreen() {
     }
 
     const text = encodeURIComponent(
-      buildQuoteMessage({
-        design,
-        estimate,
+      buildQuoteMessageFromItems({
+        items: getCurrentQuoteItems(design, estimate, jobDesigns, jobEstimates),
+        total: getCurrentQuoteTotal(estimate, quoteTotal, jobDesigns, jobEstimates),
         customerName,
         customerPhone,
         note,
@@ -289,7 +302,7 @@ export function QuotePreviewScreen() {
 
     const paidNow = parsePositiveAmount(paidNowAmount) ?? 0;
     const count = Number(installmentCount.trim());
-    const displayedTotal = Math.round(quoteTotal ?? estimate.total);
+    const displayedTotal = Math.round(getCurrentQuoteTotal(estimate, quoteTotal, jobDesigns, jobEstimates));
 
     if (isFullyPaid) {
       setSaveMessage('Bu teklif icin odeme zaten tamamlanmis.');
@@ -368,7 +381,7 @@ export function QuotePreviewScreen() {
         quoteId: quote.id,
         designId: design.id,
         customerName: nullableTrim(customerName),
-        totalAmount: quoteTotal ?? estimate.total,
+        totalAmount: displayedTotal,
         paidNowAmount: paidNow,
         installmentCount: count,
         firstDueDate,
@@ -459,49 +472,37 @@ export function QuotePreviewScreen() {
 
     const repository = await createQuoteRepository();
     const id = quoteId ?? createId();
-    const glasslessProduction = isGlasslessProductionDesign(design);
-    const message = buildQuoteMessage({
-      design,
-      estimate,
+    const items = getCurrentQuoteItems(design, estimate, jobDesigns, jobEstimates);
+    const total = getCurrentQuoteTotal(estimate, quoteTotal, jobDesigns, jobEstimates);
+    const primaryItem = items[0] ?? createQuoteItem(design, estimate);
+    const message = buildQuoteMessageFromItems({
+      items,
+      total,
       customerName,
       customerPhone: normalizedCustomerPhone ?? '',
       note,
     });
     const saved = await repository.save({
       id,
-      designId: design.id,
+      designId: primaryItem.designId,
       jobId: design.jobId,
       customerId: design.customerId ?? (await getDesignJobCustomerId(design)),
-      designName: design.name,
+      designName: items.length > 1 ? `${items.length} tasarımlı teklif` : primaryItem.designName,
       customerName: nullableTrim(customerName),
       customerPhone: normalizedCustomerPhone,
       note: nullableTrim(note),
       status,
-      items: [
-        {
-          id: `quote-item-${design.id}`,
-          designId: design.id,
-          designName: design.name,
-          width: design.width,
-          height: design.height,
-          quantity: design.quantity,
-          profileSystemName: estimate.selectedProfileSystem.name,
-          colorName: estimate.selectedColor.name,
-          glassTypeName: glasslessProduction ? '-' : estimate.selectedGlassType.name,
-          unitTotal: estimate.unitTotal,
-          lineTotal: estimate.total,
-        },
-      ],
-      subtotal: estimate.total,
+      items,
+      subtotal: total,
       discountTotal: 0,
-      width: design.width,
-      height: design.height,
-      quantity: design.quantity,
-      profileSystemName: estimate.selectedProfileSystem.name,
-      colorName: estimate.selectedColor.name,
-      glassTypeName: glasslessProduction ? '-' : estimate.selectedGlassType.name,
-      unitTotal: estimate.unitTotal,
-      total: estimate.total,
+      width: primaryItem.width,
+      height: primaryItem.height,
+      quantity: items.reduce((sum, item) => sum + item.quantity, 0),
+      profileSystemName: primaryItem.profileSystemName,
+      colorName: primaryItem.colorName,
+      glassTypeName: primaryItem.glassTypeName,
+      unitTotal: primaryItem.unitTotal,
+      total,
       message,
     });
 
@@ -542,12 +543,15 @@ export function QuotePreviewScreen() {
   }
 
   const glasslessProduction = isGlasslessProductionDesign(design);
+  const isJobQuote = jobDesigns.length > 1;
+  const displayedQuoteItems = quoteItems.length > 0 ? quoteItems : getCurrentQuoteItems(design, estimate, jobDesigns, jobEstimates);
+  const displayedTotal = quoteTotal ?? (sumQuoteItems(displayedQuoteItems) || estimate.total);
 
   return (
     <AppScreen>
       <AppHeader
         title="Teklif"
-        subtitle={design.name}
+        subtitle={isJobQuote ? `${jobDesigns.length} tasarımlı iş teklifi` : design.name}
         rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
       />
 
@@ -584,15 +588,30 @@ export function QuotePreviewScreen() {
 
       <AppCard style={styles.summaryCard}>
         <View style={styles.totalBox}>
-          <Text style={styles.totalLabel}>{quoteItems.length > 1 ? 'Teklif toplamı' : 'Tahmini toplam'}</Text>
-          <Text style={styles.totalValue}>{formatCurrency(quoteTotal ?? estimate.total)}</Text>
+          <Text style={styles.totalLabel}>{isJobQuote ? 'İş teklif toplamı' : 'Tahmini toplam'}</Text>
+          <Text style={styles.totalValue}>{formatCurrency(displayedTotal)}</Text>
         </View>
-        <Info label="Tasarim" value={design.name} />
-        <Info label="Olcu" value={`${design.width} x ${design.height} mm`} />
-        <Info label="Adet" value={String(design.quantity)} />
-        {quoteItems.length > 1 ? <Info label="Teklif satiri" value={String(quoteItems.length)} /> : null}
-        {quoteItems.length > 1 ? (
-          <Info label="Teklif toplam adedi" value={String(quoteItems.reduce((sum, item) => sum + item.quantity, 0))} />
+        {isJobQuote ? (
+          <>
+            <Info label="Tasarım satırı" value={String(displayedQuoteItems.length)} />
+            <Info label="Toplam adet" value={String(displayedQuoteItems.reduce((sum, item) => sum + item.quantity, 0))} />
+            {displayedQuoteItems.slice(0, 6).map((item, index) => (
+              <Info
+                key={item.id}
+                label={`${index + 1}. ${item.designName}`}
+                value={formatCurrency(item.lineTotal)}
+              />
+            ))}
+          </>
+        ) : (
+          <>
+            <Info label="Tasarim" value={design.name} />
+            <Info label="Olcu" value={`${design.width} x ${design.height} mm`} />
+            <Info label="Adet" value={String(design.quantity)} />
+          </>
+        )}
+        {displayedQuoteItems.length > 6 ? (
+          <Info label="Diğer satırlar" value={String(displayedQuoteItems.length - 6)} />
         ) : null}
         <Info label="Profil kalitesi" value={estimate.selectedProfileSystem.name} />
         <Info label="Renk" value={estimate.selectedColor.name} />
@@ -638,7 +657,7 @@ export function QuotePreviewScreen() {
 
       <AppCard style={styles.breakdownCard}>
         <Text style={styles.sectionTitle}>Odeme plani</Text>
-        <Info label="Toplam ucret" value={formatCurrency(quoteTotal ?? estimate.total)} />
+        <Info label="Toplam ucret" value={formatCurrency(displayedTotal)} />
         {paymentPlan ? <Info label="Odenen" value={formatCurrency(paidAmount)} /> : null}
         {paymentPlan ? <Info label="Kalan" value={formatCurrency(Math.max(0, activeTotal - paidAmount))} /> : null}
         <View style={styles.actionRow}>
@@ -830,10 +849,9 @@ function calculatePaidAmount(
   );
 }
 
-function quoteMatchesCurrentDesign(
+function quoteMatchesCurrentItems(
   quote: Quote,
-  design: DesignProject,
-  estimate: DesignPriceEstimate,
+  currentItems: QuoteItem[],
 ): boolean {
   const items = quote.items.length > 0 ? quote.items : [{
     id: `legacy-${quote.designId}`,
@@ -848,50 +866,115 @@ function quoteMatchesCurrentDesign(
     unitTotal: quote.unitTotal,
     lineTotal: quote.total,
   }];
-  const currentItem = items.find((item) => item.designId === design.id);
 
-  if (!currentItem) {
+  if (items.length !== currentItems.length) {
     return false;
   }
 
-  return (
-    currentItem.width === design.width &&
-    currentItem.height === design.height &&
-    currentItem.quantity === design.quantity &&
-    Math.round(currentItem.lineTotal) === Math.round(estimate.total)
-  );
+  return currentItems.every((currentItem) => {
+    const quoteItem = items.find((item) => item.designId === currentItem.designId);
+
+    return (
+      quoteItem?.width === currentItem.width &&
+      quoteItem.height === currentItem.height &&
+      quoteItem.quantity === currentItem.quantity &&
+      Math.round(quoteItem.lineTotal) === Math.round(currentItem.lineTotal)
+    );
+  });
 }
 
-function buildQuoteMessage({
-  design,
-  estimate,
+function getCurrentQuoteItems(
+  design: DesignProject,
+  estimate: DesignPriceEstimate,
+  jobDesigns: DesignProject[],
+  jobEstimates: DesignPriceEstimate[],
+): QuoteItem[] {
+  const items = buildQuoteItems(jobDesigns, jobEstimates);
+  return items.length > 0 ? items : [createQuoteItem(design, estimate)];
+}
+
+function getCurrentQuoteTotal(
+  estimate: DesignPriceEstimate,
+  quoteTotal: number | null,
+  jobDesigns: DesignProject[],
+  jobEstimates: DesignPriceEstimate[],
+): number {
+  if (typeof quoteTotal === 'number') {
+    return quoteTotal;
+  }
+
+  const total = sumQuoteItems(buildQuoteItems(jobDesigns, jobEstimates));
+  return total > 0 ? total : estimate.total;
+}
+
+function buildQuoteItems(designs: DesignProject[], estimates: DesignPriceEstimate[]): QuoteItem[] {
+  return designs.flatMap((item, index) => {
+    const estimate = estimates[index];
+    return estimate ? [createQuoteItem(item, estimate)] : [];
+  });
+}
+
+function createQuoteItem(design: DesignProject, estimate: DesignPriceEstimate): QuoteItem {
+  const glasslessProduction = isGlasslessProductionDesign(design);
+  return {
+    id: `quote-item-${design.id}`,
+    designId: design.id,
+    designName: design.name,
+    width: design.width,
+    height: design.height,
+    quantity: design.quantity,
+    profileSystemName: estimate.selectedProfileSystem.name,
+    colorName: estimate.selectedColor.name,
+    glassTypeName: glasslessProduction ? '-' : estimate.selectedGlassType.name,
+    unitTotal: estimate.unitTotal,
+    lineTotal: estimate.total,
+  };
+}
+
+function sumQuoteItems(items: QuoteItem[]): number {
+  return items.reduce((sum, item) => sum + item.lineTotal, 0);
+}
+
+function buildQuoteMessageFromItems({
+  items,
+  total,
   customerName,
   customerPhone,
   note,
 }: {
-  design: DesignProject;
-  estimate: DesignPriceEstimate;
+  items: QuoteItem[];
+  total: number;
   customerName: string;
   customerPhone: string;
   note: string;
 }): string {
-  const glasslessProduction = isGlasslessProductionDesign(design);
-  const lines = [
+  const primaryItem = items[0];
+  const lines: (string | null)[] = [
     'PVC Teklif',
     customerName.trim() ? `Musteri: ${customerName.trim()}` : null,
     customerPhone.trim() ? `Telefon: ${customerPhone.trim()}` : null,
-    `Tasarim: ${design.name}`,
-    `Olcu: ${design.width} x ${design.height} mm`,
-    `Adet: ${design.quantity}`,
-    `Profil: ${estimate.selectedProfileSystem.name}`,
-    `Renk: ${estimate.selectedColor.name}`,
-    glasslessProduction ? null : `Cam: ${estimate.selectedGlassType.name}`,
-    `Malzeme karsiligi: ${formatCurrency(estimate.materialSubtotal)}`,
-    `Hizmet payi (%${estimate.rates.serviceLaborRate}): ${formatCurrency(estimate.serviceLaborSubtotal)}`,
-    `Birim fiyat: ${formatCurrency(estimate.unitTotal)}`,
-    `Toplam: ${formatCurrency(estimate.total)}`,
-    note.trim() ? `Not: ${note.trim()}` : null,
   ];
+
+  if (items.length > 1) {
+    lines.push(`Tasarim sayisi: ${items.length}`);
+    lines.push(`Toplam adet: ${items.reduce((sum, item) => sum + item.quantity, 0)}`);
+    items.forEach((item, index) => {
+      lines.push(
+        `${index + 1}. ${item.designName}: ${item.width} x ${item.height} mm, ${item.quantity} adet, ${formatCurrency(item.lineTotal)}`,
+      );
+    });
+  } else if (primaryItem) {
+    lines.push(`Tasarim: ${primaryItem.designName}`);
+    lines.push(`Olcu: ${primaryItem.width} x ${primaryItem.height} mm`);
+    lines.push(`Adet: ${primaryItem.quantity}`);
+  }
+
+  lines.push(primaryItem ? `Profil: ${primaryItem.profileSystemName}` : null);
+  lines.push(primaryItem ? `Renk: ${primaryItem.colorName}` : null);
+  lines.push(primaryItem && primaryItem.glassTypeName !== '-' ? `Cam: ${primaryItem.glassTypeName}` : null);
+  lines.push(primaryItem ? `Birim fiyat: ${formatCurrency(primaryItem.unitTotal)}` : null);
+  lines.push(`Toplam: ${formatCurrency(total)}`);
+  lines.push(note.trim() ? `Not: ${note.trim()}` : null);
 
   return lines.filter(Boolean).join('\n');
 }

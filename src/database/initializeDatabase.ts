@@ -22,6 +22,7 @@ import { productionProfileDisplayNameMigration } from './migrations/018_producti
 import { productionProfileVerifiedSourcesMigration } from './migrations/019_production_profile_verified_sources';
 import { stockItemMetadataMigration } from './migrations/020_stock_item_metadata';
 import { productionCuttingRulesMigration } from './migrations/021_production_cutting_rules';
+import { quoteJobItemsMigration } from './migrations/022_quote_job_items';
 import { DatabaseMigration, MigrationDatabase } from './migrations/types';
 import { seedReferenceData } from './seeds/seedReferenceData';
 import { seedProfileMeasurementSettings } from './seeds/seedProfileMeasurementSettings';
@@ -50,6 +51,7 @@ const migrations: DatabaseMigration[] = [
   productionProfileVerifiedSourcesMigration,
   stockItemMetadataMigration,
   productionCuttingRulesMigration,
+  quoteJobItemsMigration,
 ];
 
 type MetadataRow = {
@@ -140,6 +142,9 @@ function createMigrationDatabase(database: SQLiteDatabase): MigrationDatabase {
     },
     getFirstAsync<T>(sql: string, params = []) {
       return database.getFirstAsync<T>(sql, params as SQLiteBindParams);
+    },
+    getAllAsync<T>(sql: string, params = []) {
+      return database.getAllAsync<T>(sql, params as SQLiteBindParams);
     },
   };
 }

@@ -1,5 +1,5 @@
 import { EntityNotFoundError, RepositoryError } from '../../domain/designs/errors';
-import { Quote, QuoteStatus } from '../../domain/quotes/entities/Quote';
+import { Quote, QuoteItem, QuoteStatus } from '../../domain/quotes/entities/Quote';
 import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { SaveQuoteInput, QuoteRepository } from './QuoteRepository';
 import { SqliteDatabaseLike } from './SqliteDesignRepository';
@@ -21,6 +21,11 @@ type QuoteRow = {
   unit_total: number;
   total: number;
   message: string;
+  job_id?: string | null;
+  customer_id?: string | null;
+  items_json?: string | null;
+  subtotal?: number | null;
+  discount_total?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -30,39 +35,53 @@ export class SqliteQuoteRepository implements QuoteRepository {
 
   async save(input: SaveQuoteInput): Promise<Quote> {
     try {
-      const existing = (await this.getById(input.id)) ?? (await this.getLatestByDesignId(input.designId));
+      const existing =
+        (await this.getById(input.id)) ??
+        (input.jobId ? await this.getLatestByJobId(input.jobId) : null) ??
+        (await this.getLatestByDesignId(input.designId));
       const id = existing?.id ?? input.id;
       const now = createIsoTimestamp();
       const createdAt = existing?.createdAt ?? now;
       const status = resolveStatus(existing?.status, input.status);
+      const inputItems = input.items ?? [createSingleDesignQuoteItem(input)];
+      const items = mergeQuoteItems(existing?.items ?? [], inputItems);
+      const subtotal = input.subtotal ?? sumQuoteItems(items);
+      const discountTotal = input.discountTotal ?? existing?.discountTotal ?? 0;
+      const primaryItem = items[0] ?? createSingleDesignQuoteItem(input);
+      const total = Math.max(0, subtotal - discountTotal);
 
       await this.database.runAsync(
         `
           INSERT OR REPLACE INTO quotes
           (id, design_id, design_name, customer_name, customer_phone, note, status, width, height,
            quantity, profile_system_name, color_name, glass_type_name, unit_total, total, message,
-           created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+           created_at, updated_at, job_id, customer_id, items_json, subtotal, discount_total)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         `,
         [
           id,
-          input.designId,
-          input.designName,
+          primaryItem.designId,
+          items.length > 1 ? `${items.length} tasarımlı teklif` : primaryItem.designName,
           input.customerName,
           input.customerPhone,
           input.note,
           status,
-          input.width,
-          input.height,
-          input.quantity,
-          input.profileSystemName,
-          input.colorName,
-          input.glassTypeName,
-          input.unitTotal,
-          input.total,
-          input.message,
+          primaryItem.width,
+          primaryItem.height,
+          items.reduce((sum, item) => sum + item.quantity, 0),
+          primaryItem.profileSystemName,
+          primaryItem.colorName,
+          primaryItem.glassTypeName,
+          primaryItem.unitTotal,
+          total,
+          buildQuoteMessage(input, items, total),
           createdAt,
           now,
+          input.jobId ?? existing?.jobId ?? null,
+          input.customerId ?? existing?.customerId ?? null,
+          JSON.stringify(items),
+          subtotal,
+          discountTotal,
         ],
       );
 
@@ -99,6 +118,15 @@ export class SqliteQuoteRepository implements QuoteRepository {
     return row ? toDomain(row) : null;
   }
 
+  private async getLatestByJobId(jobId: string): Promise<Quote | null> {
+    const row = await this.database.getFirstAsync<QuoteRow>(
+      'SELECT * FROM quotes WHERE job_id = ? ORDER BY updated_at DESC LIMIT 1;',
+      [jobId],
+    );
+
+    return row ? toDomain(row) : null;
+  }
+
   async list(options: { designId?: string; jobId?: string; limit?: number; offset?: number } = {}): Promise<Quote[]> {
     const where: string[] = [];
     const params: unknown[] = [];
@@ -106,6 +134,11 @@ export class SqliteQuoteRepository implements QuoteRepository {
     if (options.designId) {
       where.push('design_id = ?');
       params.push(options.designId);
+    }
+
+    if (options.jobId) {
+      where.push('job_id = ?');
+      params.push(options.jobId);
     }
 
     params.push(options.limit ?? 100, options.offset ?? 0);
@@ -159,33 +192,60 @@ function resolveStatus(currentStatus: QuoteStatus | undefined, nextStatus: Quote
 }
 
 function toDomain(row: QuoteRow): Quote {
+  const fallbackItem = createLegacyQuoteItem(row);
+  const items = parseQuoteItems(row.items_json) ?? [fallbackItem];
+  const primaryItem = items[0] ?? fallbackItem;
+  const subtotal = row.subtotal ?? sumQuoteItems(items);
+  const discountTotal = row.discount_total ?? 0;
+
   return {
     id: row.id,
-    designId: row.design_id,
-    jobId: null,
-    customerId: null,
+    designId: primaryItem.designId,
+    jobId: row.job_id ?? null,
+    customerId: row.customer_id ?? null,
     designName: row.design_name,
     customerName: row.customer_name,
     customerPhone: row.customer_phone,
     note: row.note,
     status: row.status,
-    items: [
-      {
-        id: `quote-item-${row.design_id}`,
-        designId: row.design_id,
-        designName: row.design_name,
-        width: row.width,
-        height: row.height,
-        quantity: row.quantity,
-        profileSystemName: row.profile_system_name,
-        colorName: row.color_name,
-        glassTypeName: row.glass_type_name,
-        unitTotal: row.unit_total,
-        lineTotal: row.total,
-      },
-    ],
-    subtotal: row.total,
-    discountTotal: 0,
+    items,
+    subtotal,
+    discountTotal,
+    width: primaryItem.width,
+    height: primaryItem.height,
+    quantity: items.reduce((sum, item) => sum + item.quantity, 0),
+    profileSystemName: primaryItem.profileSystemName,
+    colorName: primaryItem.colorName,
+    glassTypeName: primaryItem.glassTypeName,
+    unitTotal: primaryItem.unitTotal,
+    total: row.total,
+    message: row.message,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function createSingleDesignQuoteItem(input: SaveQuoteInput): QuoteItem {
+  return {
+    id: `quote-item-${input.designId}`,
+    designId: input.designId,
+    designName: input.designName,
+    width: input.width,
+    height: input.height,
+    quantity: input.quantity,
+    profileSystemName: input.profileSystemName,
+    colorName: input.colorName,
+    glassTypeName: input.glassTypeName,
+    unitTotal: input.unitTotal,
+    lineTotal: input.total,
+  };
+}
+
+function createLegacyQuoteItem(row: QuoteRow): QuoteItem {
+  return {
+    id: `quote-item-${row.design_id}`,
+    designId: row.design_id,
+    designName: row.design_name,
     width: row.width,
     height: row.height,
     quantity: row.quantity,
@@ -193,9 +253,57 @@ function toDomain(row: QuoteRow): Quote {
     colorName: row.color_name,
     glassTypeName: row.glass_type_name,
     unitTotal: row.unit_total,
-    total: row.total,
-    message: row.message,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    lineTotal: row.total,
   };
+}
+
+function parseQuoteItems(value: string | null | undefined): QuoteItem[] | null {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(value) as QuoteItem[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function mergeQuoteItems(existingItems: QuoteItem[], inputItems: QuoteItem[]): QuoteItem[] {
+  const byDesignId = new Map(existingItems.map((item) => [item.designId, item]));
+
+  inputItems.forEach((item) => {
+    byDesignId.set(item.designId, item);
+  });
+
+  return Array.from(byDesignId.values());
+}
+
+function sumQuoteItems(items: QuoteItem[]): number {
+  return items.reduce((sum, item) => sum + item.lineTotal, 0);
+}
+
+function buildQuoteMessage(input: SaveQuoteInput, items: QuoteItem[], total: number): string {
+  if (items.length <= 1) {
+    return input.message;
+  }
+
+  const lines = [
+    'PVC Teklif',
+    input.customerName ? `Musteri: ${input.customerName}` : null,
+    input.customerPhone ? `Telefon: ${input.customerPhone}` : null,
+    `Tasarim sayisi: ${items.length}`,
+    `Toplam adet: ${items.reduce((sum, item) => sum + item.quantity, 0)}`,
+    ...items.map(
+      (item, index) =>
+        `${index + 1}. ${item.designName}: ${item.width} x ${item.height} mm, ${item.quantity} adet, ${Math.round(
+          item.lineTotal,
+        ).toLocaleString('tr-TR')} TL`,
+    ),
+    `Toplam: ${Math.round(total).toLocaleString('tr-TR')} TL`,
+    input.note ? `Not: ${input.note}` : null,
+  ];
+
+  return lines.filter(Boolean).join('\n');
 }
