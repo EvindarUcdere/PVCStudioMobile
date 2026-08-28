@@ -71,6 +71,12 @@ import { DesignSpecificationPicker } from '../components/DesignSpecificationPick
 import { SelectedPanelSheet } from '../components/SelectedPanelSheet';
 import { useDesignEditor } from '../hooks/useDesignEditor';
 
+const controlHeights = {
+  small: 38,
+  medium: 42,
+  large: 48,
+} as const;
+
 export function DesignEditorScreen() {
   const access = useCurrentUserAccess();
   const { designId } = useLocalSearchParams<{ designId: string }>();
@@ -349,8 +355,20 @@ export function DesignEditorScreen() {
       return;
     }
 
+    const smartDirection = getMeasuredSplitDirection(sizes, selectedDimensions, splitDirection);
+    if (!smartDirection) {
+      const width = selectedDimensions ? Math.round(selectedDimensions.width) : 0;
+      const height = selectedDimensions ? Math.round(selectedDimensions.height) : 0;
+      Alert.alert(
+        'Olcu uymuyor',
+        `Girilen parcalar toplami secili alanin genisligi (${width} mm) veya yuksekligi (${height} mm) ile ayni olmali.`,
+      );
+      return;
+    }
+
     exitEditorInputMode();
-    splitSelectedPanelByMeasurements(splitDirection, sizes);
+    setSplitDirection(smartDirection);
+    splitSelectedPanelByMeasurements(smartDirection, sizes);
   }
 
   return (
@@ -446,49 +464,8 @@ export function DesignEditorScreen() {
               </View>
             </View>
             <View style={styles.tools}>
-              {!shutterOnly ? (
-                <ToolSection step="1" icon="open-outline" title="Acilim ve dolgu">
-                  <View style={styles.optionGrid}>
-                    {visibleOpeningOptions.map((option) => (
-                      <EditorActionButton
-                        key={option.value}
-                        label={option.label}
-                        icon={getOpeningIcon(option.value)}
-                        active={selectedOpeningType === option.value}
-                        disabled={!selectedNodeId}
-                        compact
-                        onPress={() => updateSelectedOpening(option.value)}
-                        style={styles.optionButton}
-                      />
-                    ))}
-                  </View>
-                  <View style={styles.segmentPanel}>
-                    <Text style={styles.segmentLabel}>Secili alan dolgusu</Text>
-                    <View style={styles.row}>
-                      <EditorActionButton
-                        label="Cam"
-                        icon="tablet-portrait-outline"
-                        active={Boolean(selectedNodeId) && !selectedIsPvcPanel}
-                        disabled={!selectedNodeId}
-                        compact
-                        onPress={() => updateSelectedPanelInfill('glass')}
-                        style={styles.flexButton}
-                      />
-                      <EditorActionButton
-                        label="PVC dolgu"
-                        icon="albums-outline"
-                        active={selectedIsPvcPanel}
-                        disabled={!selectedNodeId}
-                        compact
-                        onPress={() => updateSelectedPanelInfill('pvc_panel')}
-                        style={styles.flexButton}
-                      />
-                    </View>
-                  </View>
-                </ToolSection>
-              ) : null}
               <ToolSection
-                step={shutterOnly ? '1' : '2'}
+                step="1"
                 icon="briefcase-outline"
                 title="Is, musteri ve adet"
                 collapsedSummary={`${design.jobName ?? 'Is adi yok'} - ${design.quantity} adet`}
@@ -558,6 +535,47 @@ export function DesignEditorScreen() {
                   onPress={() => void openQuote()}
                 />
               </ToolSection>
+              {!shutterOnly ? (
+                <ToolSection step="2" icon="open-outline" title="Acilim ve dolgu">
+                  <View style={styles.optionGrid}>
+                    {visibleOpeningOptions.map((option) => (
+                      <EditorActionButton
+                        key={option.value}
+                        label={option.label}
+                        icon={getOpeningIcon(option.value)}
+                        active={selectedOpeningType === option.value}
+                        disabled={!selectedNodeId}
+                        compact
+                        onPress={() => updateSelectedOpening(option.value)}
+                        style={styles.optionButton}
+                      />
+                    ))}
+                  </View>
+                  <View style={styles.segmentPanel}>
+                    <Text style={styles.segmentLabel}>Secili alan dolgusu</Text>
+                    <View style={styles.row}>
+                      <EditorActionButton
+                        label="Cam"
+                        icon="tablet-portrait-outline"
+                        active={Boolean(selectedNodeId) && !selectedIsPvcPanel}
+                        disabled={!selectedNodeId}
+                        compact
+                        onPress={() => updateSelectedPanelInfill('glass')}
+                        style={styles.flexButton}
+                      />
+                      <EditorActionButton
+                        label="PVC dolgu"
+                        icon="albums-outline"
+                        active={selectedIsPvcPanel}
+                        disabled={!selectedNodeId}
+                        compact
+                        onPress={() => updateSelectedPanelInfill('pvc_panel')}
+                        style={styles.flexButton}
+                      />
+                    </View>
+                  </View>
+                </ToolSection>
+              ) : null}
               {!shutterOnly ? (
                 <>
               <ToolSection step="3" icon="git-branch-outline" title="Bol ve kaldir">
@@ -1220,6 +1238,38 @@ function parseSplitSizes(value: string): number[] {
     .filter((entry) => Number.isFinite(entry) && entry > 0 && entry <= maxDesignMeasurementMm);
 }
 
+function getMeasuredSplitDirection(
+  sizes: number[],
+  selectedDimensions: { width: number; height: number } | null,
+  preferredDirection: SplitDirection,
+): SplitDirection | null {
+  if (!selectedDimensions) {
+    return null;
+  }
+
+  const total = sizes.reduce((sum, size) => sum + Math.round(size), 0);
+  const selectedWidth = Math.round(selectedDimensions.width);
+  const selectedHeight = Math.round(selectedDimensions.height);
+
+  if (preferredDirection === 'vertical' && total === selectedWidth) {
+    return 'vertical';
+  }
+
+  if (preferredDirection === 'horizontal' && total === selectedHeight) {
+    return 'horizontal';
+  }
+
+  if (total === selectedWidth) {
+    return 'vertical';
+  }
+
+  if (total === selectedHeight) {
+    return 'horizontal';
+  }
+
+  return null;
+}
+
 function buildEqualMeasuredSplitSizes(totalSizeMm: number, pieceCount: number): number[] {
   if (
     !Number.isInteger(totalSizeMm) ||
@@ -1296,9 +1346,9 @@ const styles = StyleSheet.create({
     borderColor: '#D5E5DF',
     borderRadius: radius.sm,
     borderWidth: 1,
-    height: 40,
+    height: controlHeights.medium,
     justifyContent: 'center',
-    width: 40,
+    width: controlHeights.medium,
   },
   compactHeaderText: {
     flex: 1,
@@ -1315,7 +1365,7 @@ const styles = StyleSheet.create({
   },
   headerSaveButton: {
     borderRadius: radius.sm,
-    minHeight: 40,
+    minHeight: controlHeights.medium,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
@@ -1417,7 +1467,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   optionButton: {
-    minHeight: 42,
+    minHeight: controlHeights.small,
     paddingHorizontal: spacing.sm,
     width: '31.5%',
   },
@@ -1434,7 +1484,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: 42,
+    minHeight: controlHeights.medium,
     paddingHorizontal: spacing.sm,
   },
   jobNameInput: {
@@ -1444,7 +1494,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 42,
+    minHeight: controlHeights.large,
     paddingHorizontal: spacing.sm,
   },
   addSizeSuffix: {
@@ -1466,12 +1516,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.xs,
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: controlHeights.medium,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
   },
   editorActionCompact: {
-    minHeight: 38,
+    minHeight: controlHeights.small,
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.xs,
   },
@@ -1554,7 +1604,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 40,
+    minHeight: controlHeights.medium,
     paddingHorizontal: spacing.sm,
     width: 70,
   },
@@ -1570,12 +1620,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
-    minHeight: 40,
+    minHeight: controlHeights.medium,
     paddingHorizontal: spacing.sm,
   },
   inlineButton: {
     flex: 1,
-    minHeight: 40,
+    minHeight: controlHeights.medium,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
@@ -1630,8 +1680,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
-    height: 42,
-    width: 42,
+    height: controlHeights.medium,
+    width: controlHeights.medium,
   },
   customColorInput: {
     ...typography.body,
@@ -1641,7 +1691,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.textPrimary,
     flex: 1,
-    minHeight: 42,
+    minHeight: controlHeights.medium,
     paddingHorizontal: spacing.sm,
   },
   customColorButton: {
