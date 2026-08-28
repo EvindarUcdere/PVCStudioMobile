@@ -2,7 +2,7 @@ import { router, Stack, usePathname } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { LogBox, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '../src/components/ui/AppButton';
 import { AppScreen } from '../src/components/ui/AppScreen';
@@ -16,6 +16,8 @@ import { ensureCompanyWorkspace } from '../src/services/firebase/companyWorkspac
 import { restoreAllCloudDataToLocal } from '../src/services/firebase/fullSyncService';
 import { verifyActiveCompanyLicense } from '../src/services/firebase/licenseGuard';
 import { logger, setLoggerContext } from '../src/services/logger';
+
+LogBox.ignoreLogs(['Unable to activate keep awake', 'expo-keep-awake']);
 
 type RouteErrorBoundaryProps = {
   error: Error;

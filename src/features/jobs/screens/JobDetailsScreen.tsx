@@ -1,4 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 
@@ -47,7 +48,7 @@ import {
   listProductionOrdersForJob,
 } from '../../../services/firebase/productionOrderCloudService';
 import { logger } from '../../../services/logger';
-import { controlSizes, colors, spacing, typography } from '../../../theme';
+import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { preparePdfDataForDesign, PreparedPdfData } from '../../quotes/services/pdfDataPreparationService';
 import {
@@ -652,44 +653,76 @@ export function JobDetailsScreen() {
   return (
     <AppScreen>
       <AppHeader title={job.name} subtitle="Çoklu tasarım işi" rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />} />
-      <AppCard style={styles.summaryCard}>
-        <Info label="Müşteri" value={customer?.fullName ?? 'Müşterisiz'} />
-        <Info label="Durum" value={jobStatusLabels[job.status]} />
-        <Info label="Tasarım sayısı" value={String(designs.length)} />
-        {access.has('VIEW_PRICES') ? <Info label="Toplam teklif" value={formatCurrency(quoteTotal)} /> : null}
-        <AppButton
-          label="İşi Atölyeye Gönder"
-          loading={isSendingWorkshop}
-          disabled={!access.has('MANAGE_JOBS') || isSendingWorkshop || designs.length === 0 || job.status === 'approved' || job.status === 'production'}
-          onPress={() => (access.has('MANAGE_JOBS') ? void sendJobToWorkshop() : undefined)}
-        />
-        <AppButton
-          label="Toplu İmalat PDF"
-          loading={isSharingPdf}
-          disabled={isSharingPdf || designs.length === 0}
-          onPress={() => void shareJobPdf()}
-        />
-        <AppButton
-          label="Pozlar ve Profil Kesim PDF"
-          variant="secondary"
-          loading={isSharingPdf}
-          disabled={isSharingPdf || designs.length === 0}
-          onPress={() => void sharePositionsAndProfileCutListPdf()}
-        />
-        <AppButton
-          label="Profil Kesim PDF"
-          variant="secondary"
-          loading={isSharingPdf}
-          disabled={isSharingPdf || designs.length === 0}
-          onPress={() => void shareJobCutListPdf()}
-        />
+      <AppCard style={styles.overviewCard}>
+        <View style={styles.overviewHeader}>
+          <View style={styles.overviewTitleGroup}>
+            <Text style={styles.eyebrow}>İş özeti</Text>
+            <Text numberOfLines={1} style={styles.overviewTitle}>
+              {customer?.fullName ?? 'Müşterisiz'}
+            </Text>
+          </View>
+          <View style={styles.detailStatusBadge}>
+            <Text style={styles.detailStatusBadgeText}>{jobStatusLabels[job.status]}</Text>
+          </View>
+        </View>
+        <View style={styles.metricGrid}>
+          <Metric label="Tasarım" value={String(designs.length)} />
+          {access.has('VIEW_PRICES') ? <Metric label="Toplam" value={formatCurrency(quoteTotal)} /> : null}
+          <Metric label="Teklif" value={quote ? quoteStatusLabel(quote.status) : 'Yok'} />
+        </View>
+        <View style={styles.actionGrid}>
+          <AppButton
+            label="Atölyeye Gönder"
+            size="medium"
+            loading={isSendingWorkshop}
+            disabled={!access.has('MANAGE_JOBS') || isSendingWorkshop || designs.length === 0 || job.status === 'approved' || job.status === 'production'}
+            onPress={() => (access.has('MANAGE_JOBS') ? void sendJobToWorkshop() : undefined)}
+            style={styles.actionGridButton}
+          />
+          <AppButton
+            label="İmalat PDF"
+            size="medium"
+            loading={isSharingPdf}
+            disabled={isSharingPdf || designs.length === 0}
+            onPress={() => void shareJobPdf()}
+            style={styles.actionGridButton}
+          />
+          <AppButton
+            label="Poz + Kesim PDF"
+            size="medium"
+            variant="secondary"
+            loading={isSharingPdf}
+            disabled={isSharingPdf || designs.length === 0}
+            onPress={() => void sharePositionsAndProfileCutListPdf()}
+            style={styles.actionGridButton}
+          />
+          <AppButton
+            label="Profil Kesim PDF"
+            size="medium"
+            variant="secondary"
+            loading={isSharingPdf}
+            disabled={isSharingPdf || designs.length === 0}
+            onPress={() => void shareJobCutListPdf()}
+            style={styles.actionGridButton}
+          />
+        </View>
       </AppCard>
 
       <AppCard style={styles.summaryCard}>
-        <Text style={styles.sectionTitle}>Uretim emri</Text>
-        {productionOrders.length === 0 ? (
-          <Text style={styles.caption}>Bu is icin henuz uretim emri olusturulmamis.</Text>
-        ) : (
+        <View style={styles.compactSectionHeader}>
+          <View style={styles.sectionIcon}>
+            <Ionicons name="construct-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.sectionHeaderText}>
+            <Text style={styles.sectionTitle}>Üretim emri</Text>
+            <Text style={styles.caption}>
+              {productionOrders.length === 0
+                ? 'Bu iş için henüz emir yok.'
+                : `${productionOrders.length} emir hazır`}
+            </Text>
+          </View>
+        </View>
+        {productionOrders.length === 0 ? null : (
           productionOrders.slice(0, 6).map((order) => {
             const needsRevision = needsNewJobProductionRevision({
               designs,
@@ -704,31 +737,26 @@ export function JobDetailsScreen() {
                     Uretim R{order.revisionNumber} - {order.positions.length} poz
                   </Text>
                   <Text style={styles.caption}>
-                    {order.status} - Snapshot {order.jobSnapshotFingerprint}
-                  </Text>
-                  <Text style={styles.caption}>
                     PVC {totals.profiles} / Cam {totals.glazing} / Sac {totals.reinforcement} / Aksesuar {totals.accessories}
                   </Text>
-                  {order.positions.slice(0, 3).map((position) => (
-                    <Text key={position.id} style={styles.caption}>
-                      Poz {position.positionNo}: {position.designSnapshot.name} - {position.quantity} adet
-                    </Text>
-                  ))}
                   {needsRevision ? <Text style={styles.warningText}>Tasarim degismis; yeni revizyon gerekli.</Text> : null}
                 </View>
                 <AppButton
-                  label="Imalat PDF"
+                  label="PDF"
+                  size="small"
                   variant="secondary"
                   loading={isSharingPdf}
                   disabled={isSharingPdf}
                   onPress={() => void shareProductionOrderPdf(order)}
+                  style={styles.rowButton}
                 />
               </View>
             );
           })
         )}
         <AppButton
-          label="Uretim Emri Olustur"
+          label="Üretim Emri Oluştur"
+          size="medium"
           loading={isCreatingProductionOrder}
           disabled={isCreatingProductionOrder || designs.length === 0}
           onPress={() => void createProductionOrders()}
@@ -736,12 +764,21 @@ export function JobDetailsScreen() {
       </AppCard>
 
       <AppCard style={styles.summaryCard}>
-        <Text style={styles.sectionTitle}>Gercek stok / uretime verme</Text>
+        <View style={styles.compactSectionHeader}>
+          <View style={styles.sectionIcon}>
+            <Ionicons name="cube-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.sectionHeaderText}>
+            <Text style={styles.sectionTitle}>Gerçek stok</Text>
+            <Text style={styles.caption}>Kontrol, ayırma ve üretime çıkış</Text>
+          </View>
+        </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {productionStockMessage ? <Text style={styles.caption}>{productionStockMessage}</Text> : null}
         <View style={styles.stockActionRow}>
           <AppButton
-            label="Stok Kontrol Et"
+            label="Stok Kontrol"
+            size="medium"
             variant="secondary"
             loading={isCheckingProductionStock}
             disabled={!access.has('MANAGE_PRODUCTION') || isCheckingProductionStock || designs.length === 0}
@@ -749,7 +786,8 @@ export function JobDetailsScreen() {
             style={styles.stockActionButton}
           />
           <AppButton
-            label="Uretime Ayir"
+            label="Ayır"
+            size="medium"
             loading={isReservingStock}
             disabled={!access.has('MANAGE_PRODUCTION') || isReservingStock || !canReserveCurrentProductionStock}
             onPress={() => (access.has('MANAGE_PRODUCTION') ? confirmReserveProductionStock() : undefined)}
@@ -758,7 +796,8 @@ export function JobDetailsScreen() {
         </View>
         <View style={styles.stockActionRow}>
           <AppButton
-            label="Malzemeyi Uretime Cikar"
+            label="Çıkış Yap"
+            size="medium"
             variant="secondary"
             loading={isConsumingStock}
             disabled={!access.has('MANAGE_PRODUCTION') || isConsumingStock || trackedProductionRows.length === 0}
@@ -766,7 +805,8 @@ export function JobDetailsScreen() {
             style={styles.stockActionButton}
           />
           <AppButton
-            label="Rezervasyonu Kaldir"
+            label="Rezervasyonu Kaldır"
+            size="medium"
             variant="secondary"
             loading={isReleasingStock}
             disabled={!access.has('MANAGE_PRODUCTION') || isReleasingStock || trackedProductionRows.length === 0}
@@ -810,7 +850,15 @@ export function JobDetailsScreen() {
       </AppCard>
 
       <AppCard style={styles.summaryCard}>
-        <Text style={styles.sectionTitle}>Teklif ve ödeme</Text>
+        <View style={styles.compactSectionHeader}>
+          <View style={styles.sectionIcon}>
+            <Ionicons name="receipt-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.sectionHeaderText}>
+            <Text style={styles.sectionTitle}>Teklif ve ödeme</Text>
+            <Text style={styles.caption}>Tutar, tahsilat ve vade özeti</Text>
+          </View>
+        </View>
         <Info label="Teklif durumu" value={quote ? quoteStatusLabel(quote.status) : 'Teklif yok'} />
         <Info label="Tasarım satırı" value={quote ? String(quote.items.length) : String(designs.length)} />
         {access.has('VIEW_PRICES') ? <Info label="Toplam tutar" value={formatCurrency(quoteTotal)} /> : null}
@@ -822,6 +870,7 @@ export function JobDetailsScreen() {
         /> : null}
         {access.has('VIEW_QUOTES') ? <AppButton
           label={quote ? 'Teklif / Ödeme Aç' : 'Teklif Oluştur'}
+          size="medium"
           disabled={designs.length === 0}
           onPress={() => {
             if (designs[0]) {
@@ -832,7 +881,15 @@ export function JobDetailsScreen() {
       </AppCard>
 
       <AppCard style={styles.summaryCard}>
-        <Text style={styles.sectionTitle}>Toplu malzeme ihtiyacı</Text>
+        <View style={styles.compactSectionHeader}>
+          <View style={styles.sectionIcon}>
+            <Ionicons name="layers-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.sectionHeaderText}>
+            <Text style={styles.sectionTitle}>Toplu malzeme</Text>
+            <Text style={styles.caption}>İşin birleşik ihtiyaç hesabı</Text>
+          </View>
+        </View>
         {materialTotals.length === 0 ? (
           <Text style={styles.caption}>Bu işe bağlı tasarım yok.</Text>
         ) : (
@@ -852,6 +909,7 @@ export function JobDetailsScreen() {
         <Text style={styles.sectionTitle}>Bağlı tasarımlar</Text>
         <AppButton
           label="Yeni Tasarım"
+          size="small"
           variant="secondary"
           disabled={!access.has('MANAGE_DESIGNS')}
           onPress={() => (access.has('MANAGE_DESIGNS') ? router.push(routes.newDesignForJob(job.id, job.customerId)) : undefined)}
@@ -951,6 +1009,17 @@ function getWorkshopReadyStatus(status: JobStatus): JobStatus {
   }
 
   return 'approved';
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metricBox}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.metricValue}>
+        {value}
+      </Text>
+    </View>
+  );
 }
 
 function Info({ label, value }: { label: string; value: string }) {
@@ -1151,9 +1220,102 @@ function roundQuantity(value: number): number {
 }
 
 const styles = StyleSheet.create({
+  overviewCard: {
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  overviewHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+  },
+  overviewTitleGroup: {
+    flex: 1,
+    minWidth: 0,
+  },
+  eyebrow: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  overviewTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontSize: 18,
+    fontWeight: '800',
+    lineHeight: 24,
+  },
+  detailStatusBadge: {
+    backgroundColor: '#E7F1EE',
+    borderColor: '#B8D6CD',
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+  },
+  detailStatusBadgeText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '900',
+  },
+  metricGrid: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  metricBox: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  metricLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '800',
+    lineHeight: 14,
+  },
+  metricValue: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '900',
+    lineHeight: 22,
+  },
+  actionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  actionGridButton: {
+    flexBasis: '48%',
+    flexGrow: 1,
+  },
   summaryCard: {
     gap: spacing.sm,
     marginBottom: spacing.md,
+  },
+  compactSectionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  sectionIcon: {
+    alignItems: 'center',
+    backgroundColor: '#E7F1EE',
+    borderRadius: radius.sm,
+    height: controlSizes.small,
+    justifyContent: 'center',
+    width: controlSizes.small,
+  },
+  sectionHeaderText: {
+    flex: 1,
+    minWidth: 0,
   },
   sectionHeader: {
     alignItems: 'center',
@@ -1172,6 +1334,9 @@ const styles = StyleSheet.create({
     minHeight: controlSizes.small,
     paddingHorizontal: spacing.sm,
   },
+  rowButton: {
+    minWidth: 68,
+  },
   stockActionRow: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -1180,9 +1345,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   infoRow: {
+    alignItems: 'center',
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.md,
     justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
   },
   infoValue: {
     ...typography.caption,
@@ -1191,8 +1360,9 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   materialRow: {
+    alignItems: 'center',
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: radius.sm,
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,

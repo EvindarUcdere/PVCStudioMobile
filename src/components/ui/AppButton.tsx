@@ -26,6 +26,7 @@ export function AppButton({
 }: AppButtonProps) {
   const isDisabled = disabled || loading;
   const pressLockedRef = useRef(false);
+  const labelSizeStyle = size === 'small' ? styles.smallLabel : size === 'medium' ? styles.mediumLabel : styles.largeLabel;
 
   function handlePress() {
     if (!onPress || isDisabled || pressLockedRef.current) {
@@ -57,7 +58,7 @@ export function AppButton({
       {loading ? (
         <ActivityIndicator color={variant === 'primary' ? colors.surface : colors.primary} />
       ) : (
-        <Text style={[styles.label, variant === 'primary' ? styles.primaryLabel : styles.altLabel]}>
+        <Text style={[styles.label, labelSizeStyle, variant === 'primary' ? styles.primaryLabel : styles.altLabel]}>
           {label}
         </Text>
       )}
@@ -104,8 +105,21 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   label: {
-    ...typography.button,
     textAlign: 'center',
+  },
+  smallLabel: {
+    ...typography.caption,
+    fontWeight: '800',
+    lineHeight: 16,
+  },
+  mediumLabel: {
+    ...typography.caption,
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 18,
+  },
+  largeLabel: {
+    ...typography.button,
   },
   primaryLabel: {
     color: colors.surface,
