@@ -25,6 +25,8 @@ import {
   splitPanel,
   splitPanelByMeasurements,
   toggleRollerShutter,
+  PanelInfillType,
+  updatePanelInfill,
   updatePanelInsectScreen,
   updatePanelOpening,
   updateDefaultGlassSelection,
@@ -348,6 +350,27 @@ export function useDesignEditor(designId: string | undefined) {
         design: withAutoDesignName({
           ...current.design,
           rootNode: updatePanelInsectScreen(current.design.rootNode, current.selection.nodeId, insectScreen),
+        }),
+        history: [...current.history, current.design],
+        future: [],
+        isDirty: true,
+        error: null,
+        saveMessage: null,
+      };
+    });
+  }, []);
+
+  const updateSelectedPanelInfill = useCallback((infillType: PanelInfillType) => {
+    setState((current) => {
+      if (!current.design || !current.selection) {
+        return current;
+      }
+
+      return {
+        ...current,
+        design: withAutoDesignName({
+          ...current.design,
+          rootNode: updatePanelInfill(current.design.rootNode, current.selection.nodeId, infillType),
         }),
         history: [...current.history, current.design],
         future: [],
@@ -738,6 +761,7 @@ export function useDesignEditor(designId: string | undefined) {
     removeSelectedPanel,
     updateSelectedOpening,
     updateSelectedInsectScreen,
+    updateSelectedPanelInfill,
     toggleDesignRollerShutter,
     addPanelAtEdge,
     resizeSelectedPanel,

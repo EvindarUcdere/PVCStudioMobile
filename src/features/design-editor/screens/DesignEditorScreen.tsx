@@ -91,6 +91,7 @@ export function DesignEditorScreen() {
     removeSelectedPanel,
     updateSelectedOpening,
     updateSelectedInsectScreen,
+    updateSelectedPanelInfill,
     toggleDesignRollerShutter,
     addPanelAtEdge,
     mergeSelectedPanel,
@@ -118,6 +119,7 @@ export function DesignEditorScreen() {
   const [splitDirection, setSplitDirection] = useState<SplitDirection>('vertical');
   const [splitPieceCount, setSplitPieceCount] = useState('2');
   const [splitSizesText, setSplitSizesText] = useState('');
+  const [jobSectionExpanded, setJobSectionExpanded] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const sidePanelRef = useRef<ScrollView>(null);
@@ -373,6 +375,20 @@ export function DesignEditorScreen() {
               {isDirty ? 'Degisiklikler kaydedilmedi' : 'Tasarim editoru'}
             </Text>
           </View>
+          <Pressable
+            accessibilityLabel="Geri al"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canUndo }}
+            disabled={!canUndo}
+            onPress={undoLastChange}
+            style={({ pressed }) => [
+              styles.headerIconButton,
+              pressed && canUndo ? styles.editorActionPressed : null,
+              !canUndo ? styles.editorActionDisabled : null,
+            ]}
+          >
+            <Ionicons name="arrow-undo-outline" size={21} color={colors.primary} />
+          </Pressable>
           <AppButton
             label="Kaydet"
             disabled={isSaving}
@@ -430,7 +446,55 @@ export function DesignEditorScreen() {
               </View>
             </View>
             <View style={styles.tools}>
-              <ToolSection step="1" icon="briefcase-outline" title="Is, musteri ve adet">
+              {!shutterOnly ? (
+                <ToolSection step="1" icon="open-outline" title="Acilim ve dolgu">
+                  <View style={styles.optionGrid}>
+                    {visibleOpeningOptions.map((option) => (
+                      <EditorActionButton
+                        key={option.value}
+                        label={option.label}
+                        icon={getOpeningIcon(option.value)}
+                        active={selectedOpeningType === option.value}
+                        disabled={!selectedNodeId}
+                        compact
+                        onPress={() => updateSelectedOpening(option.value)}
+                        style={styles.optionButton}
+                      />
+                    ))}
+                  </View>
+                  <View style={styles.segmentPanel}>
+                    <Text style={styles.segmentLabel}>Secili alan dolgusu</Text>
+                    <View style={styles.row}>
+                      <EditorActionButton
+                        label="Cam"
+                        icon="tablet-portrait-outline"
+                        active={Boolean(selectedNodeId) && !selectedIsPvcPanel}
+                        disabled={!selectedNodeId}
+                        compact
+                        onPress={() => updateSelectedPanelInfill('glass')}
+                        style={styles.flexButton}
+                      />
+                      <EditorActionButton
+                        label="PVC dolgu"
+                        icon="albums-outline"
+                        active={selectedIsPvcPanel}
+                        disabled={!selectedNodeId}
+                        compact
+                        onPress={() => updateSelectedPanelInfill('pvc_panel')}
+                        style={styles.flexButton}
+                      />
+                    </View>
+                  </View>
+                </ToolSection>
+              ) : null}
+              <ToolSection
+                step={shutterOnly ? '1' : '2'}
+                icon="briefcase-outline"
+                title="Is, musteri ve adet"
+                collapsedSummary={`${design.jobName ?? 'Is adi yok'} - ${design.quantity} adet`}
+                expanded={jobSectionExpanded}
+                onToggle={() => setJobSectionExpanded((value) => !value)}
+              >
                 <CustomerSelector
                   customers={customers}
                   selectedCustomerId={design.customerId}
@@ -481,22 +545,13 @@ export function DesignEditorScreen() {
                     onPress={toggleDesignRollerShutter}
                   />
                 ) : null}
-                <View style={styles.row}>
-                  <EditorActionButton
-                    label="Geri al"
-                    icon="arrow-undo-outline"
-                    disabled={!canUndo}
-                    onPress={undoLastChange}
-                    style={styles.flexButton}
-                  />
-                  <EditorActionButton
-                    label="Ileri al"
-                    icon="arrow-redo-outline"
-                    disabled={!canRedo}
-                    onPress={redoLastChange}
-                    style={styles.flexButton}
-                  />
-                </View>
+                <EditorActionButton
+                  label="Ileri al"
+                  icon="arrow-redo-outline"
+                  disabled={!canRedo}
+                  compact
+                  onPress={redoLastChange}
+                />
                 <AppButton
                   label="Teklif / Odeme Olustur"
                   disabled={isSaving}
@@ -505,13 +560,14 @@ export function DesignEditorScreen() {
               </ToolSection>
               {!shutterOnly ? (
                 <>
-              <ToolSection step="2" icon="git-branch-outline" title="Bol ve kaldir">
+              <ToolSection step="3" icon="git-branch-outline" title="Bol ve kaldir">
                 <View style={styles.row}>
                   <EditorActionButton
                     label="Dikey"
                     icon="resize-outline"
                     active={splitDirection === 'vertical'}
                     disabled={!selectedNodeId}
+                    compact
                     onPress={() => setSplitDirection('vertical')}
                     style={styles.flexButton}
                   />
@@ -520,60 +576,72 @@ export function DesignEditorScreen() {
                     icon="swap-vertical-outline"
                     active={splitDirection === 'horizontal'}
                     disabled={!selectedNodeId}
+                    compact
                     onPress={() => setSplitDirection('horizontal')}
                     style={styles.flexButton}
                   />
                 </View>
-                <Text style={styles.caption}>
-                  Secili alan:{' '}
-                  {selectedDimensions
-                    ? `${Math.round(selectedDimensions.width)} x ${Math.round(selectedDimensions.height)} mm`
-                    : 'Yok'}
-                </Text>
-                <View style={styles.addSizeRow}>
-                  <TextInput
-                    accessibilityLabel="Esit bol parca sayisi"
-                    keyboardType="numeric"
-                    onFocus={() => enterEditorInputMode(40)}
-                    onBlur={leaveEditorInputMode}
-                    onChangeText={(value) => setSplitPieceCount(sanitizeIntegerInput(value))}
-                    placeholder="2"
-                    placeholderTextColor={colors.textSecondary}
-                    style={styles.addSizeInput}
-                    value={splitPieceCount}
-                  />
-                  <Text style={styles.addSizeSuffix}>parca</Text>
+                <View style={styles.selectedAreaPill}>
+                  <Ionicons name="scan-outline" size={14} color={colors.textSecondary} />
+                  <Text style={styles.selectedAreaText}>
+                    {selectedDimensions
+                      ? `${Math.round(selectedDimensions.width)} x ${Math.round(selectedDimensions.height)} mm`
+                      : 'Panel secilmedi'}
+                  </Text>
                 </View>
-                <AppButton
-                  label="Esit Bol"
-                  variant="secondary"
-                  disabled={!canApplySplit}
-                  onPress={applyEqualMeasuredSplit}
-                />
-                <TextInput
-                  accessibilityLabel="Bolme olculeri"
-                  keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
-                  onFocus={() => enterEditorInputMode(80)}
-                  onBlur={leaveEditorInputMode}
-                  onChangeText={setSplitSizesText}
-                  placeholder={splitDirection === 'horizontal' ? '1585,635' : '733,734,733'}
-                  placeholderTextColor={colors.textSecondary}
-                  style={styles.jobNameInput}
-                  value={splitSizesText}
-                />
-                <AppButton
-                  label="Olcu Girerek Bol"
-                  disabled={!selectedNodeId || splitSizesText.trim().length === 0}
-                  onPress={applyCustomMeasuredSplit}
-                />
-                <AppButton
-                  label="Secili alani kaldir"
-                  variant="ghost"
-                  disabled={!selectedNodeId}
-                  onPress={removeSelectedPanel}
-                />
+                <View style={styles.splitPanel}>
+                  <View style={styles.splitInlineRow}>
+                    <TextInput
+                      accessibilityLabel="Esit bol parca sayisi"
+                      keyboardType="numeric"
+                      onFocus={() => enterEditorInputMode(40)}
+                      onBlur={leaveEditorInputMode}
+                      onChangeText={(value) => setSplitPieceCount(sanitizeIntegerInput(value))}
+                      placeholder="2"
+                      placeholderTextColor={colors.textSecondary}
+                      style={styles.splitCountInput}
+                      value={splitPieceCount}
+                    />
+                    <Text style={styles.splitSuffix}>parca</Text>
+                    <AppButton
+                      label="Esit Bol"
+                      variant="secondary"
+                      disabled={!canApplySplit}
+                      onPress={applyEqualMeasuredSplit}
+                      style={styles.inlineButton}
+                    />
+                  </View>
+                  <TextInput
+                    accessibilityLabel="Bolme olculeri"
+                    keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
+                    onFocus={() => enterEditorInputMode(80)}
+                    onBlur={leaveEditorInputMode}
+                    onChangeText={setSplitSizesText}
+                    placeholder={splitDirection === 'horizontal' ? '1585,635' : '733,734,733'}
+                    placeholderTextColor={colors.textSecondary}
+                    style={styles.compactInput}
+                    value={splitSizesText}
+                  />
+                  <View style={styles.row}>
+                    <AppButton
+                      label="Olcuyle Bol"
+                      disabled={!selectedNodeId || splitSizesText.trim().length === 0}
+                      onPress={applyCustomMeasuredSplit}
+                      style={styles.flexButton}
+                    />
+                    <EditorActionButton
+                      label="Kaldir"
+                      icon="trash-outline"
+                      variant="danger"
+                      disabled={!selectedNodeId}
+                      compact
+                      onPress={removeSelectedPanel}
+                      style={styles.flexButton}
+                    />
+                  </View>
+                </View>
               </ToolSection>
-              <ToolSection step="3" icon="contract-outline" title="Birlestir">
+              <ToolSection step="4" icon="contract-outline" title="Birlestir">
                 <View style={styles.row}>
                   <EditorActionButton
                     label="Solla"
@@ -607,7 +675,7 @@ export function DesignEditorScreen() {
                   />
                 </View>
               </ToolSection>
-              <ToolSection step="4" icon="add-circle-outline" title="Alan ekle">
+              <ToolSection step="5" icon="add-circle-outline" title="Alan ekle">
                 <View style={styles.addSizeRow}>
                   <TextInput
                     accessibilityLabel="Eklenecek alan olcusu"
@@ -675,7 +743,7 @@ export function DesignEditorScreen() {
                 </View>
               </ToolSection>
               {canAdjustArch ? (
-                <ToolSection step="5" icon="ellipse-outline" title="Kavis">
+                <ToolSection step="6" icon="ellipse-outline" title="Kavis">
                   <View style={styles.row}>
                     <AppButton
                       label="Kavis -150"
@@ -692,21 +760,6 @@ export function DesignEditorScreen() {
                   </View>
                 </ToolSection>
               ) : null}
-              <ToolSection step={canAdjustArch ? '6' : '5'} icon="open-outline" title="Acilim tipi">
-                <View style={styles.optionGrid}>
-                  {visibleOpeningOptions.map((option) => (
-                    <EditorActionButton
-                      key={option.value}
-                      label={option.label}
-                      icon={getOpeningIcon(option.value)}
-                      active={selectedOpeningType === option.value}
-                      disabled={!selectedNodeId}
-                      onPress={() => updateSelectedOpening(option.value)}
-                      style={styles.optionButton}
-                    />
-                  ))}
-                </View>
-              </ToolSection>
               <ToolSection step={canAdjustArch ? '7' : '6'} icon="grid-outline" title="Sineklik">
                 <Text style={styles.caption}>
                   {selectedIsPvcPanel
@@ -804,23 +857,51 @@ function ToolSection({
   title,
   children,
   onLayout,
+  collapsedSummary,
+  expanded = true,
+  onToggle,
 }: {
   step: string;
   icon: ComponentProps<typeof Ionicons>['name'];
   title: string;
   children: ReactNode;
   onLayout?: ComponentProps<typeof View>['onLayout'];
+  collapsedSummary?: string;
+  expanded?: boolean;
+  onToggle?: () => void;
 }) {
+  const header = (
+    <View style={styles.toolHeader}>
+      <View style={styles.stepBadge}>
+        <Text style={styles.stepBadgeText}>{step}</Text>
+      </View>
+      <Ionicons name={icon} size={15} color={colors.primary} />
+      <Text style={styles.toolTitle}>{title}</Text>
+      {onToggle ? (
+        <Ionicons
+          name={expanded ? 'chevron-up-outline' : 'chevron-down-outline'}
+          size={18}
+          color={colors.primary}
+        />
+      ) : null}
+    </View>
+  );
+
   return (
     <View onLayout={onLayout} style={styles.toolSection}>
-      <View style={styles.toolHeader}>
-        <View style={styles.stepBadge}>
-          <Text style={styles.stepBadgeText}>{step}</Text>
-        </View>
-        <Ionicons name={icon} size={15} color={colors.primary} />
-        <Text style={styles.toolTitle}>{title}</Text>
-      </View>
-      {children}
+      {onToggle ? (
+        <Pressable accessibilityRole="button" onPress={onToggle}>
+          {header}
+        </Pressable>
+      ) : (
+        header
+      )}
+      {!expanded && collapsedSummary ? (
+        <Text numberOfLines={1} style={styles.collapsedSummary}>
+          {collapsedSummary}
+        </Text>
+      ) : null}
+      {expanded ? children : null}
     </View>
   );
 }
@@ -830,6 +911,8 @@ function EditorActionButton({
   icon,
   active = false,
   disabled = false,
+  compact = false,
+  variant = 'default',
   onPress,
   style,
 }: {
@@ -837,9 +920,13 @@ function EditorActionButton({
   icon: ComponentProps<typeof Ionicons>['name'];
   active?: boolean;
   disabled?: boolean;
+  compact?: boolean;
+  variant?: 'default' | 'danger';
   onPress?: () => void;
   style?: ViewStyle;
 }) {
+  const color = active ? colors.surface : variant === 'danger' ? colors.error : colors.primary;
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -848,16 +935,23 @@ function EditorActionButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.editorAction,
+        compact ? styles.editorActionCompact : null,
+        variant === 'danger' ? styles.editorActionDanger : null,
         active ? styles.editorActionActive : null,
         pressed && !disabled ? styles.editorActionPressed : null,
         disabled ? styles.editorActionDisabled : null,
         style,
       ]}
     >
-      <Ionicons name={icon} size={17} color={active ? colors.surface : colors.primary} />
+      <Ionicons name={icon} size={compact ? 15 : 17} color={color} />
       <Text
         numberOfLines={1}
-        style={[styles.editorActionLabel, active ? styles.editorActionLabelActive : null]}
+        style={[
+          styles.editorActionLabel,
+          compact ? styles.editorActionLabelCompact : null,
+          variant === 'danger' ? styles.editorActionLabelDanger : null,
+          active ? styles.editorActionLabelActive : null,
+        ]}
       >
         {label}
       </Text>
@@ -1291,6 +1385,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.xs,
   },
+  collapsedSummary: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    paddingLeft: 30,
+  },
   stepBadge: {
     alignItems: 'center',
     backgroundColor: '#E9F6F0',
@@ -1371,6 +1470,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
   },
+  editorActionCompact: {
+    minHeight: 38,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+  },
+  editorActionDanger: {
+    borderColor: '#F0D6D3',
+  },
   editorActionActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
@@ -1388,8 +1495,89 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     textAlign: 'center',
   },
+  editorActionLabelCompact: {
+    fontSize: 12,
+  },
+  editorActionLabelDanger: {
+    color: colors.error,
+  },
   editorActionLabelActive: {
     color: colors.surface,
+  },
+  segmentPanel: {
+    backgroundColor: '#FBFDFC',
+    borderColor: '#DCEAE4',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
+  segmentLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
+  },
+  selectedAreaPill: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#FBFDFC',
+    borderColor: '#DCEAE4',
+    borderRadius: radius.full,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  selectedAreaText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
+  },
+  splitPanel: {
+    backgroundColor: '#FBFDFC',
+    borderColor: '#DCEAE4',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  splitInlineRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  splitCountInput: {
+    ...typography.body,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    color: colors.textPrimary,
+    minHeight: 40,
+    paddingHorizontal: spacing.sm,
+    width: 70,
+  },
+  splitSuffix: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    width: 44,
+  },
+  compactInput: {
+    ...typography.body,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    color: colors.textPrimary,
+    minHeight: 40,
+    paddingHorizontal: spacing.sm,
+  },
+  inlineButton: {
+    flex: 1,
+    minHeight: 40,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   colorPanel: {
     gap: spacing.sm,

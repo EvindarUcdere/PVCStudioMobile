@@ -19,6 +19,7 @@ import { getPanelRealDimensions } from './getPanelDimensions';
 
 export type AddPanelSide = 'left' | 'right' | 'top' | 'bottom';
 export type AddPanelInfillType = 'glass' | 'pvc_panel';
+export type PanelInfillType = 'glass' | 'pvc_panel';
 export type MergePanelSide = 'left' | 'right' | 'top' | 'bottom';
 export type ResizePanelDimension = 'width' | 'height';
 
@@ -65,6 +66,18 @@ export function updatePanelInsectScreen(
   insectScreen: InsectScreenType | null,
 ): DesignNode {
   return updatePanel(rootNode, panelId, (panel) => ({ ...panel, insectScreen }));
+}
+
+export function updatePanelInfill(
+  rootNode: DesignNode,
+  panelId: string,
+  infillType: PanelInfillType,
+): DesignNode {
+  return updatePanel(rootNode, panelId, (panel) => ({
+    ...panel,
+    glass: infillType === 'pvc_panel' ? pvcPanelGlass : null,
+    insectScreen: infillType === 'pvc_panel' ? null : panel.insectScreen,
+  }));
 }
 
 export function toggleRollerShutter(project: DesignProject): DesignProject {

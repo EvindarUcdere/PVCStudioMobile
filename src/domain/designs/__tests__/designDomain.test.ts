@@ -16,6 +16,7 @@ import {
   resizePanelInDesign,
   splitPanel,
   splitPanelByMeasurements,
+  updatePanelInfill,
   updatePanelInsectScreen,
   updatePanelOpening,
   updateProfileColor,
@@ -450,6 +451,36 @@ describe('design tree editing', () => {
 
     expect(updatedPanel?.openingType).toBe('fixed');
     expect(updatedPanel?.insectScreen).toBe('sliding-horizontal');
+  });
+
+  it('changes only the selected panel infill between glass and PVC panel', () => {
+    const first = createPanelNode();
+    const second = createPanelNode();
+    const rootNode = {
+      id: 'infill-frame',
+      type: 'frame' as const,
+      child: createSplitNode({
+        direction: 'vertical',
+        first,
+        second,
+      }),
+    };
+
+    const withScreen = updatePanelInsectScreen(rootNode, second.id, 'fixed');
+    const withPvc = updatePanelInfill(withScreen, second.id, 'pvc_panel');
+    const panelsWithPvc = collectPanels(withPvc);
+    const selectedPvc = panelsWithPvc.find((panel) => panel.id === second.id);
+    const untouched = panelsWithPvc.find((panel) => panel.id === first.id);
+
+    expect(selectedPvc?.glass?.glassTypeId).toBe('pvc-panel');
+    expect(selectedPvc?.insectScreen).toBeNull();
+    expect(untouched?.glass).toBeNull();
+
+    const withGlass = updatePanelInfill(withPvc, second.id, 'glass');
+    const selectedGlass = collectPanels(withGlass).find((panel) => panel.id === second.id);
+
+    expect(selectedGlass?.glass).toBeNull();
+    expect(validateDesignTree(withGlass).isValid).toBe(true);
   });
 
   it('removes a selected panel by promoting its sibling', () => {
