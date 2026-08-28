@@ -87,6 +87,7 @@ export function JobDetailsScreen() {
   const [productionStockRows, setProductionStockRows] = useState<StockAvailabilityResult[]>([]);
   const [productionRemnants, setProductionRemnants] = useState<InventoryRemnant[]>([]);
   const [productionStockMessage, setProductionStockMessage] = useState<string | null>(null);
+  const [productionSafetyIssues, setProductionSafetyIssues] = useState<string[]>([]);
   const [productionSafetyBlocked, setProductionSafetyBlocked] = useState(false);
   const [productionOrders, setProductionOrders] = useState<ProductionOrder[]>([]);
   const [isCreatingProductionOrder, setIsCreatingProductionOrder] = useState(false);
@@ -198,6 +199,13 @@ export function JobDetailsScreen() {
     [productionStockRows],
   );
   const currentProductionOrderId = productionOrders[0]?.id ?? null;
+  const productionOrderSafety = useMemo(() => summarizeJobProductionSafety(productionOrders), [productionOrders]);
+  const stockSafetyLabel =
+    productionStockRows.length === 0 && !productionStockMessage
+      ? 'Kontrol bekliyor'
+      : productionSafetyBlocked
+        ? 'BLOCKED'
+        : 'SAFE';
 
   async function shareJobPdf() {
     if (!job || !rates || designs.length === 0 || isSharingPdf) {
@@ -417,6 +425,7 @@ export function JobDetailsScreen() {
     setIsCheckingProductionStock(true);
     setError(null);
     setProductionStockMessage(null);
+    setProductionSafetyIssues([]);
     try {
       const companyId = await getActiveCompanyId();
       const prepared = await Promise.all(designs.map((design) => preparePdfDataForDesign(design)));
@@ -425,10 +434,14 @@ export function JobDetailsScreen() {
       );
       const remnants = companyId && job ? buildProductionRemnants(companyId, job.id, prepared) : [];
       const blocked = prepared.some((item) => item?.workshopPdfData.productionSafety?.canCreateProductionPdf === false);
+      const issues = prepared.flatMap((item) =>
+        item?.workshopPdfData.productionSafety?.issues.map((issue) => issue.message) ?? [],
+      );
 
       setProductionStockRows(rows);
       setProductionRemnants(remnants);
       setProductionSafetyBlocked(blocked);
+      setProductionSafetyIssues(uniqueStrings(issues).slice(0, 4));
       setProductionStockMessage(
         blocked
           ? 'Uretim guvenligi bloklu. Stok ayirma yapilmadi.'
@@ -721,7 +734,11 @@ export function JobDetailsScreen() {
                 : `${productionOrders.length} emir hazır`}
             </Text>
           </View>
+          <SafetyBadge label={productionOrderSafety.label} blocked={productionOrderSafety.blocked} />
         </View>
+        {productionOrderSafety.issues.slice(0, 3).map((issue) => (
+          <Text key={issue} style={styles.warningText}>{issue}</Text>
+        ))}
         {productionOrders.length === 0 ? null : (
           productionOrders.slice(0, 6).map((order) => {
             const needsRevision = needsNewJobProductionRevision({
@@ -772,9 +789,13 @@ export function JobDetailsScreen() {
             <Text style={styles.sectionTitle}>Gerçek stok</Text>
             <Text style={styles.caption}>Kontrol, ayırma ve üretime çıkış</Text>
           </View>
+          <SafetyBadge label={stockSafetyLabel} blocked={productionSafetyBlocked} />
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {productionStockMessage ? <Text style={styles.caption}>{productionStockMessage}</Text> : null}
+        {productionSafetyIssues.map((issue) => (
+          <Text key={issue} style={styles.warningText}>{issue}</Text>
+        ))}
         <View style={styles.stockActionRow}>
           <AppButton
             label="Stok Kontrol"
@@ -860,6 +881,7 @@ export function JobDetailsScreen() {
           </View>
         </View>
         <Info label="Teklif durumu" value={quote ? quoteStatusLabel(quote.status) : 'Teklif yok'} />
+        <Info label="Ödeme planı" value={paymentPlan ? `${paymentPlan.installmentCount} taksit` : 'Yok'} />
         <Info label="Tasarım satırı" value={quote ? String(quote.items.length) : String(designs.length)} />
         {access.has('VIEW_PRICES') ? <Info label="Toplam tutar" value={formatCurrency(quoteTotal)} /> : null}
         {access.has('VIEW_PRICES') ? <Info label="Odenen" value={formatCurrency(paidAmount)} /> : null}
@@ -869,7 +891,7 @@ export function JobDetailsScreen() {
           value={nextDueInstallment ? `${nextDueInstallment.dueDate} - ${formatCurrency(nextDueInstallment.amount)}` : 'Yok'}
         /> : null}
         {access.has('VIEW_QUOTES') ? <AppButton
-          label={quote ? 'Teklif / Ödeme Aç' : 'Teklif Oluştur'}
+          label={!quote ? 'Teklif Oluştur' : paymentPlan ? 'Ödeme Planını Aç' : 'Ödeme Planı Ekle'}
           size="medium"
           disabled={designs.length === 0}
           onPress={() => {
@@ -1017,6 +1039,16 @@ function Metric({ label, value }: { label: string; value: string }) {
       <Text style={styles.metricLabel}>{label}</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit style={styles.metricValue}>
         {value}
+      </Text>
+    </View>
+  );
+}
+
+function SafetyBadge({ label, blocked }: { label: string; blocked: boolean }) {
+  return (
+    <View style={[styles.safetyBadge, blocked ? styles.safetyBadgeBlocked : styles.safetyBadgeSafe]}>
+      <Text style={[styles.safetyBadgeText, blocked ? styles.safetyBadgeTextBlocked : styles.safetyBadgeTextSafe]}>
+        {label}
       </Text>
     </View>
   );
@@ -1219,6 +1251,33 @@ function roundQuantity(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function summarizeJobProductionSafety(orders: ProductionOrder[]): { label: string; blocked: boolean; issues: string[] } {
+  if (orders.length === 0) {
+    return { label: 'Emir yok', blocked: false, issues: [] };
+  }
+
+  const issues = uniqueStrings(
+    orders.flatMap((order) =>
+      order.positions.flatMap((position) =>
+        position.productionOutputs.productionSafety.issues.map((issue) => `POZ ${position.positionNo}: ${issue.message}`),
+      ),
+    ),
+  );
+  const blocked = orders.some((order) =>
+    order.positions.some((position) => !position.productionOutputs.productionSafety.canCreateProductionPdf),
+  );
+
+  return {
+    label: blocked ? 'BLOCKED' : 'SAFE',
+    blocked,
+    issues,
+  };
+}
+
+function uniqueStrings(values: string[]): string[] {
+  return [...new Set(values.filter(Boolean))];
+}
+
 const styles = StyleSheet.create({
   overviewCard: {
     gap: spacing.md,
@@ -1316,6 +1375,32 @@ const styles = StyleSheet.create({
   sectionHeaderText: {
     flex: 1,
     minWidth: 0,
+  },
+  safetyBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+  },
+  safetyBadgeSafe: {
+    backgroundColor: '#E7F1EE',
+    borderColor: '#B8D6CD',
+  },
+  safetyBadgeBlocked: {
+    backgroundColor: '#FFF7E6',
+    borderColor: '#F0C36D',
+  },
+  safetyBadgeText: {
+    ...typography.caption,
+    fontSize: 11,
+    fontWeight: '900',
+    lineHeight: 14,
+  },
+  safetyBadgeTextSafe: {
+    color: colors.primary,
+  },
+  safetyBadgeTextBlocked: {
+    color: colors.warning,
   },
   sectionHeader: {
     alignItems: 'center',

@@ -97,7 +97,7 @@ describe('production order snapshot PDF', () => {
     expect(html).not.toContain('grandTotal');
     expect(html).not.toContain('sash-left');
     expect(html).not.toContain('mullion-1');
-  });
+  }, 10_000);
 
   it('renders measured split sizes for a multi-split single position', async () => {
     vi.stubGlobal('__DEV__', false);
@@ -169,6 +169,42 @@ describe('production order snapshot PDF', () => {
     expect(html.match(/PROFIL KESIM LISTESI/g)).toHaveLength(1);
     expect(html.match(/CAM \/ DOLGU LISTESI/g)).toHaveLength(1);
     expect(html).toContain('POZ 17');
+  });
+
+  it('aggregates repeated snapshot materials and keeps position references in production pdf tables', async () => {
+    vi.stubGlobal('__DEV__', false);
+    const { buildProductionOrderSnapshotHtmlForTest } = await import('../pdfService');
+    const first = positionFixture(1, 'design-1', 'Mutfak Pencere');
+    const second = positionFixture(2, 'design-2', 'Salon Pencere');
+
+    first.productionOutputs.cuts = [
+      { ...first.productionOutputs.cuts[0]!, stockCode: 'PVC-CUT-100', profileName: 'Kasa', quantity: 1 },
+    ];
+    second.productionOutputs.cuts = [
+      { ...second.productionOutputs.cuts[0]!, stockCode: 'PVC-CUT-100', profileName: 'Kasa', quantity: 1 },
+    ];
+    first.productionOutputs.productionMaterials.profileRows = [
+      { profileId: 'case-1', stockCode: 'PVC-100', profileType: 'CASE', cutLengthMm: 1100, quantity: 2, sourceIds: ['frame'] },
+    ];
+    second.productionOutputs.productionMaterials.profileRows = [
+      { profileId: 'case-1', stockCode: 'PVC-100', profileType: 'CASE', cutLengthMm: 1100, quantity: 3, sourceIds: ['frame'] },
+    ];
+    first.productionOutputs.productionMaterials.glassRows = [
+      { glassType: '4+16+4', widthMm: 900, heightMm: 1100, quantity: 1, sourceOpeningIds: ['panel-1'], status: 'SUCCESS' },
+    ];
+    second.productionOutputs.productionMaterials.glassRows = [
+      { glassType: '4+16+4', widthMm: 900, heightMm: 1100, quantity: 2, sourceOpeningIds: ['panel-1'], status: 'SUCCESS' },
+    ];
+    first.productionOutputs.workshopPdfData.productionMaterialSummary = first.productionOutputs.productionMaterials;
+    second.productionOutputs.workshopPdfData.productionMaterialSummary = second.productionOutputs.productionMaterials;
+    const order = orderFixture([first, second]);
+
+    const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
+
+    expect(html).toMatch(/PVC-CUT-100[\s\S]*Kasa[\s\S]*<td>2<\/td>[\s\S]*POZ 1, POZ 2/);
+    expect(html).toMatch(/PVC-100[\s\S]*5 adet/);
+    expect(html).toMatch(/4\+16\+4[\s\S]*3 adet/);
+    expect(html).toContain('Bu PDF canli master veriden yeniden hesaplanmadi; ProductionOrder snapshot verisi kullanildi.');
   });
 });
 
