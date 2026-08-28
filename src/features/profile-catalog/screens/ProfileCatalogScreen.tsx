@@ -176,7 +176,7 @@ export function ProfileCatalogScreen() {
       <AppHeader
         title="Profil Parçaları"
         subtitle="Kasa, kanat, orta kayıt, cam çıtası ve destek sacı"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
 
       <View style={styles.searchCard}>

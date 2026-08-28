@@ -87,7 +87,7 @@ export function AppSettingsScreen() {
       <AppHeader
         title="Uygulama Ayarları"
         subtitle="Firma, senkron ve temel uygulama tercihleri."
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       <View style={styles.statusCard}>
         <Ionicons

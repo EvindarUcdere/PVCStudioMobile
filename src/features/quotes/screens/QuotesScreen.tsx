@@ -149,7 +149,7 @@ export function QuotesScreen() {
       <AppHeader
         title="Teklifler"
         subtitle="Kaydedilen ve gonderilen teklifler"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       <View style={styles.filters}>
         <FilterChip label="Tumu" selected={statusFilter === 'all'} onPress={() => setStatusFilter('all')} />
@@ -284,14 +284,15 @@ function QuoteCard({
       </Text>
       <Text style={styles.date}>Guncellendi: {new Date(quote.updatedAt).toLocaleDateString('tr-TR')}</Text>
       <View style={styles.actions}>
-        <AppButton label="Paylas" onPress={onShare} style={styles.actionButton} />
-        <AppButton label="PDF" variant="secondary" onPress={onSharePdf} style={styles.actionButton} />
+        <AppButton label="Paylas" size="medium" onPress={onShare} style={styles.actionButton} />
+        <AppButton label="PDF" variant="secondary" size="medium" onPress={onSharePdf} style={styles.actionButton} />
       </View>
       <View style={styles.actions}>
-        <AppButton label="Tasarim" variant="secondary" onPress={onOpenDesign} style={styles.actionButton} />
+        <AppButton label="Tasarim" variant="secondary" size="medium" onPress={onOpenDesign} style={styles.actionButton} />
         <AppButton
           label="Musteri Onayladi"
           variant="secondary"
+          size="medium"
           disabled={quote.status === 'accepted'}
           onPress={onAccept}
           style={styles.actionButton}
@@ -300,6 +301,7 @@ function QuoteCard({
       <View style={styles.actions}>
         <AppButton
           label={isFullyPaid ? 'Odendi' : paymentPlan ? 'Odeme Plani' : 'Odeme Al'}
+          size="medium"
           disabled={isFullyPaid}
           onPress={onOpenPayment}
           style={styles.actionButton}
@@ -307,6 +309,7 @@ function QuoteCard({
         <AppButton
           label="Red"
           variant="secondary"
+          size="medium"
           disabled={quote.status === 'rejected'}
           onPress={onReject}
           style={styles.actionButton}

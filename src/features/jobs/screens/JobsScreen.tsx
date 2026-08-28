@@ -178,7 +178,7 @@ export function JobsScreen() {
       <AppHeader
         title="Isler"
         subtitle="Is, musteri veya santiyeye gore tasarim yonetimi"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       {isLoading ? (
         <View style={styles.center}>
@@ -561,10 +561,10 @@ const styles = StyleSheet.create({
   searchBox: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     borderWidth: 1,
     flex: 1,
-    minHeight: controlSizes.large,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   newJobButton: {
-    minHeight: controlSizes.large,
+    minHeight: controlSizes.medium,
     minWidth: 96,
     paddingHorizontal: spacing.md,
   },
@@ -748,7 +748,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: controlSizes.large,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
@@ -826,7 +826,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: spacing.xs,
-    minHeight: controlSizes.large,
+    minHeight: controlSizes.medium,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },

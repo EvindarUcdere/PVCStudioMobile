@@ -94,7 +94,7 @@ export function RecycleBinScreen() {
 
   return (
     <AppScreen>
-      <AppHeader title="Geri Dönüşüm" subtitle="Yanlışlıkla silinen kayıtları geri alın." rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />} />
+      <AppHeader title="Geri Dönüşüm" subtitle="Yanlışlıkla silinen kayıtları geri alın." rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />} />
       {isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}

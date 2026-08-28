@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: controlSizes.large,
+    minHeight: controlSizes.medium,
     padding: spacing.sm,
   },
   pressedRow: {

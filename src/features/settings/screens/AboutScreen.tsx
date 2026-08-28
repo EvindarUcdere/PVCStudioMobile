@@ -16,7 +16,7 @@ export function AboutScreen() {
       <AppHeader
         title="Hakkında"
         subtitle="PVC Studio Mobile"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       <AppCard style={styles.heroCard}>
         <View style={styles.logoCircle}>

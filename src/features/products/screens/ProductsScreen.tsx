@@ -74,7 +74,7 @@ export function ProductsScreen() {
       <AppHeader
         title="Urunler"
         subtitle="Profil, cam, aksesuar ve stok urunleri"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
 
       <AppCard style={styles.summaryCard}>
@@ -87,7 +87,7 @@ export function ProductsScreen() {
             </Text>
           </View>
         </View>
-        <AppButton label="Tum urunleri listele" onPress={() => router.push(routes.stock)} />
+        <AppButton label="Tum urunleri listele" size="medium" onPress={() => router.push(routes.stock)} />
       </AppCard>
 
       <View style={styles.grid}>
@@ -107,11 +107,13 @@ export function ProductsScreen() {
               <AppButton
                 label="Liste"
                 variant="secondary"
+                size="medium"
                 onPress={() => router.push(`/stock?type=${category.type}`)}
                 style={styles.actionButton}
               />
               <AppButton
                 label="+ Ekle"
+                size="medium"
                 onPress={() => router.push(`/stock?type=${category.type}&add=1`)}
                 style={styles.actionButton}
               />

@@ -244,7 +244,7 @@ export function WorkshopScreen() {
       <AppHeader
         title="Atolye"
         subtitle="Onaylanan, uretimdeki ve montajdaki isler"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       <TextInput
         accessibilityLabel="Atolye ara"
@@ -396,12 +396,14 @@ function WorkshopJobCard({
         <AppButton
           label="Is Detayi"
           variant="secondary"
+          size="medium"
           disabled={!group.job}
           onPress={onOpenJob}
           style={styles.actionButton}
         />
         <AppButton
           label="Toplu PDF"
+          size="medium"
           disabled={updatingId === group.id}
           loading={updatingId === group.id}
           onPress={onShareJobPdf}
@@ -483,10 +485,11 @@ function WorkshopDesignCard({
         </View>
       ))}
       <View style={styles.actions}>
-        <AppButton label="Tasarim" variant="secondary" onPress={onOpen} style={styles.actionButton} />
+        <AppButton label="Tasarim" variant="secondary" size="medium" onPress={onOpen} style={styles.actionButton} />
         <AppButton
           label="Imalat PDF"
           variant="secondary"
+          size="medium"
           disabled={isUpdating}
           onPress={onShareProductionPdf}
           style={styles.actionButton}
@@ -495,6 +498,7 @@ function WorkshopDesignCard({
       <View style={styles.actions}>
         <AppButton
           label="Uretime Al"
+          size="medium"
           disabled={isUpdating || design.jobStatus === 'production'}
           loading={isUpdating}
           onPress={onProduction}
@@ -505,6 +509,7 @@ function WorkshopDesignCard({
         <AppButton
           label="Montaja Al"
           variant="secondary"
+          size="medium"
           disabled={isUpdating || design.jobStatus === 'installation'}
           onPress={onInstallation}
           style={styles.actionButton}
@@ -512,6 +517,7 @@ function WorkshopDesignCard({
         <AppButton
           label="Bitti"
           variant="secondary"
+          size="medium"
           disabled={isUpdating}
           onPress={onDone}
           style={styles.actionButton}
@@ -634,12 +640,12 @@ const styles = StyleSheet.create({
     ...typography.body,
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
     marginBottom: spacing.sm,
-    minHeight: controlSizes.large,
-    paddingHorizontal: spacing.md,
+    minHeight: controlSizes.medium,
+    paddingHorizontal: spacing.sm,
   },
   summaryGrid: {
     flexDirection: 'row',

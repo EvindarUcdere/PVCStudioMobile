@@ -665,7 +665,7 @@ export function JobDetailsScreen() {
 
   return (
     <AppScreen>
-      <AppHeader title={job.name} subtitle="Çoklu tasarım işi" rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />} />
+      <AppHeader title={job.name} subtitle="Çoklu tasarım işi" rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />} />
       <AppCard style={styles.overviewCard}>
         <View style={styles.overviewHeader}>
           <View style={styles.overviewTitleGroup}>

@@ -234,7 +234,7 @@ export function PdfPreviewScreen() {
       <AppHeader
         title={title}
         subtitle="Gondermeden once kontrol edin"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       {previewType === 'production' ? (
         <Text style={styles.warning}>

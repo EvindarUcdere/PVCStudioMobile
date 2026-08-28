@@ -43,7 +43,7 @@ export function ActivityLogsScreen() {
       <AppHeader
         title="Hareketler"
         subtitle="Islem gecmisi ve sistem kayitlari"
-        rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
       />
       <TextInput
         accessibilityLabel="Hareket ara"
@@ -127,12 +127,12 @@ const styles = StyleSheet.create({
     ...typography.body,
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.textPrimary,
     marginBottom: spacing.sm,
-    minHeight: controlSizes.large,
-    paddingHorizontal: spacing.md,
+    minHeight: controlSizes.medium,
+    paddingHorizontal: spacing.sm,
   },
   list: {
     gap: spacing.md,

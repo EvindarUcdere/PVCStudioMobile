@@ -89,12 +89,12 @@ const styles = StyleSheet.create({
   option: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     borderWidth: 1,
     gap: 2,
-    minHeight: controlSizes.large,
-    minWidth: 118,
-    paddingHorizontal: spacing.md,
+    minHeight: controlSizes.medium,
+    minWidth: 108,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
   },
   optionSelected: {
