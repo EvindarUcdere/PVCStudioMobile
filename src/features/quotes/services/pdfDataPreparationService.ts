@@ -165,7 +165,8 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
       reinforcementResults: fullProduction.reinforcementCalculation.results,
       accessoryResults: accessoryCalculation.results,
     });
-    const productionSafety = applyDemoFallbackSafety(baseProductionSafety, {
+    const materialSafety = applyProductionMaterialSummarySafety(baseProductionSafety, productionMaterialSummary);
+    const productionSafety = applyDemoFallbackSafety(materialSafety, {
       hasActiveCompany: Boolean(companyId),
       profileSystem: resolvedProfileSystem,
     });
@@ -261,7 +262,7 @@ function selectProfileSystemForPdf(
 ): ProductionProfileSystem | null {
   if (selectedProfileSystemId) {
     const selected = profileSystems.find((profile) => profile.id === selectedProfileSystemId);
-    if (selected && hasUsableCutRules(selected)) {
+    if (selected && selected.status !== 'ARCHIVED') {
       return selected;
     }
   }
@@ -725,6 +726,40 @@ function applyDemoFallbackSafety(
     canCreateProductionPdf: false,
     canCreateDraftPreviewPdf: true,
   };
+}
+
+function applyProductionMaterialSummarySafety(
+  safety: ProductionSafetyResult,
+  productionMaterialSummary: ProductionMaterialSummary | undefined,
+): ProductionSafetyResult {
+  const blockingMessages = [
+    ...(productionMaterialSummary?.blockers ?? []),
+    ...(productionMaterialSummary?.warnings.filter(isBlockingProductionMaterialWarning) ?? []),
+  ].filter((message, index, messages) => messages.indexOf(message) === index);
+
+  if (blockingMessages.length === 0) {
+    return safety;
+  }
+
+  const issues = [
+    ...safety.issues,
+    ...blockingMessages.map((message) => ({
+      code: 'CALCULATION_BLOCKED' as const,
+      message,
+      severity: 'blocked' as const,
+    })),
+  ];
+
+  return {
+    status: 'BLOCKED',
+    issues,
+    canCreateProductionPdf: false,
+    canCreateDraftPreviewPdf: true,
+  };
+}
+
+function isBlockingProductionMaterialWarning(message: string): boolean {
+  return message.includes('Cam citasi');
 }
 
 function createPvcPanelRequirements(

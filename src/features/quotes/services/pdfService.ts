@@ -1270,7 +1270,7 @@ function aggregateProductionOrderProfileCutRows(order: ProductionOrder): Aggrega
           addAggregatedProductionRow(map, {
             stockCode: row.stockCode ?? row.profileId ?? '-',
             description: displayRow.description,
-            quantity: displayRow.quantity,
+            quantity: displayRow.quantity * position.quantity,
             horizontalLabel: displayRow.horizontalLabel,
             verticalLabel: displayRow.verticalLabel,
             lengthLabel: '',
@@ -1288,7 +1288,7 @@ function aggregateProductionOrderProfileCutRows(order: ProductionOrder): Aggrega
       addAggregatedProductionRow(map, {
         stockCode: row.stockCode || '-',
         description: row.description || '-',
-        quantity: row.quantity,
+        quantity: row.quantity * position.quantity,
         horizontalLabel: formatPlainMm(row.horizontalLengthMm),
         verticalLabel: formatPlainMm(row.verticalLengthMm),
         lengthLabel: '',

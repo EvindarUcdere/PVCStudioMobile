@@ -76,6 +76,37 @@ describe('calculateFullDesignProduction', () => {
     }
   });
 
+  it('does not require sash or mullion codes for a fixed single-panel design', () => {
+    const system = profileSystem({ sashProfileCode: '', mullionProfileCode: '' });
+    const result = calculateFullDesignProduction(design(panel('fixed')), system);
+
+    expect(result.productionResult.ok).toBe(true);
+  });
+
+  it('blocks opening designs when sash profile code is missing', () => {
+    const system = profileSystem({ sashProfileCode: '' });
+    const result = calculateFullDesignProduction(design(panel('open-left')), system);
+
+    expect(result.productionResult.ok).toBe(false);
+    if (!result.productionResult.ok) {
+      expect(result.productionResult.issues).toContainEqual(
+        expect.objectContaining({ code: 'SASH_PROFILE_NOT_FOUND', field: 'sashProfileCode' }),
+      );
+    }
+  });
+
+  it('blocks split designs when mullion profile code is missing', () => {
+    const system = profileSystem({ mullionProfileCode: '' });
+    const result = calculateFullDesignProduction(design(split('vertical', panel('fixed'), panel('fixed'))), system);
+
+    expect(result.productionResult.ok).toBe(false);
+    if (!result.productionResult.ok) {
+      expect(result.productionResult.issues).toContainEqual(
+        expect.objectContaining({ code: 'MULLION_PROFILE_NOT_FOUND', field: 'mullionProfileCode' }),
+      );
+    }
+  });
+
   it('keeps profile production but skips glazing for glassless production designs', () => {
     const glassless = {
       ...design(split('vertical', panel('fixed'), panel('open-right'))),
@@ -317,7 +348,9 @@ function panel(openingType: DesignProject['rootNode'] extends never ? never : 'f
   };
 }
 
-function profileSystem(options: { withoutSashRule?: boolean } = {}): ProductionProfileSystem {
+function profileSystem(
+  options: { withoutSashRule?: boolean } & Partial<Pick<ProductionProfileSystem, 'sashProfileCode' | 'mullionProfileCode'>> = {},
+): ProductionProfileSystem {
   return {
     id: 'system-1',
     companyId: 'company-1',
@@ -331,8 +364,8 @@ function profileSystem(options: { withoutSashRule?: boolean } = {}): ProductionP
     sourceReferences: [],
     profileCatalog: [],
     frameProfileCode: 'CASE',
-    sashProfileCode: 'SASH',
-    mullionProfileCode: 'MULLION',
+    sashProfileCode: options.sashProfileCode ?? 'SASH',
+    mullionProfileCode: options.mullionProfileCode ?? 'MULLION',
     glazingBeadProfileCode: 'BEAD',
     weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
     productionOverrides: {

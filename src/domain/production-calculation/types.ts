@@ -346,6 +346,8 @@ export type ProductionCalculationErrorCode =
   | 'PROFILE_SYSTEM_NOT_VERIFIED'
   | 'PROFILE_SYSTEM_VERSION_MISMATCH'
   | 'FRAME_PROFILE_NOT_FOUND'
+  | 'SASH_PROFILE_NOT_FOUND'
+  | 'MULLION_PROFILE_NOT_FOUND'
   | 'TECHNICAL_VALUE_MISSING'
   | 'TECHNICAL_VALUE_NOT_VERIFIED'
   | 'MISSING_CUT_RULE'
@@ -360,7 +362,7 @@ export type ProductionCalculationErrorCode =
 export type ProductionCalculationIssue = {
   code: ProductionCalculationErrorCode;
   message: string;
-  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode';
+  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode' | 'sashProfileCode' | 'mullionProfileCode';
 };
 
 export type CalculationTraceItem = {
@@ -368,7 +370,7 @@ export type CalculationTraceItem = {
   operation: 'INPUT' | 'ADD' | 'SUBTRACT' | 'CHECK' | 'RESULT';
   value: number | string;
   unit?: TechnicalValueUnit | 'TEXT';
-  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode';
+  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode' | 'sashProfileCode' | 'mullionProfileCode';
 };
 
 export type FixedGlassPiece = {

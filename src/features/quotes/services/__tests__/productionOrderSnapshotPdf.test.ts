@@ -231,6 +231,30 @@ describe('production order snapshot PDF', () => {
     expect(html).not.toMatch(/PVC-ODD[\s\S]*<td>1<\/td>[\s\S]*PVC-ODD[\s\S]*<td>1<\/td>/);
   });
 
+  it('multiplies production order cut rows by the frozen position quantity', async () => {
+    vi.stubGlobal('__DEV__', false);
+    const { buildProductionOrderProfileCutListHtmlForTest } = await import('../pdfService');
+    const position = positionFixture(1, 'design-quantity-3', 'Uc Adet Pencere', { quantity: 3 });
+    position.productionOutputs.cuts = [
+      {
+        profileId: 'case-1',
+        stockCode: 'PVC-QTY',
+        profileName: 'Kasa',
+        profileType: 'CASE',
+        cutLengthMm: 1100,
+        quantity: 2,
+        verticalAngle: 45,
+        status: 'READY',
+      },
+    ];
+    const order = orderFixture([position]);
+
+    const html = buildProductionOrderProfileCutListHtmlForTest(order, defaultCompanyProfile);
+
+    expect(html).toMatch(/PVC-QTY[\s\S]*Kasa - Sag dikey[\s\S]*<td>3<\/td>/);
+    expect(html).toMatch(/PVC-QTY[\s\S]*Kasa - Sol dikey[\s\S]*<td>3<\/td>/);
+  });
+
   it('renders profile-cut-only PDFs from the production order snapshot', async () => {
     vi.stubGlobal('__DEV__', false);
     const { buildProductionOrderProfileCutListHtmlForTest } = await import('../pdfService');
@@ -274,6 +298,7 @@ function positionFixture(
     width?: number;
     height?: number;
     rootNode?: ProductionOrderPosition['designSnapshot']['rootNode'];
+    quantity?: number;
     safetyStatus?: 'SAFE' | 'BLOCKED';
     calculationStatus?: 'COMPLETE' | 'LEGACY';
   } = {},
@@ -303,7 +328,7 @@ function positionFixture(
     id: `position-${positionNo}`,
     positionNo,
     designId,
-    quantity: 1,
+    quantity: options.quantity ?? 1,
     sourceDesignVersion: 1,
     sourceDesignUpdatedAt: '2026-08-18T09:00:00.000Z',
     designSnapshot: {
@@ -311,7 +336,7 @@ function positionFixture(
       name,
       width: design.width,
       height: design.height,
-      quantity: design.quantity,
+      quantity: options.quantity ?? design.quantity,
       unit: 'mm',
       jobId: 'job-1',
       jobName: null,

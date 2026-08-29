@@ -90,6 +90,15 @@ export function calculateFullDesignProduction(
     ...layoutResult.splitBounds.map((split) => mullionPlan(split, layoutResult.scale, profileSystem, design)),
     ...layoutResult.panelBounds.flatMap((panel) => sashPlans(panel, profileSystem)),
   ];
+  const profileCodeIssues = validateProfileCodesForPlans(plans);
+  if (profileCodeIssues.length > 0) {
+    return {
+      productionResult: { ...baseFailure, issues: profileCodeIssues },
+      glassCalculation: emptyGlassCalculation(profileCodeIssues),
+      reinforcementCalculation: emptyReinforcementCalculation(profileCodeIssues),
+    };
+  }
+
   const frameCuts = plans.flatMap((plan) =>
     plan.component === 'OUTER_FRAME'
       ? createOuterFrameCutPieces(design, plan, profileSystem)
@@ -216,6 +225,34 @@ function validateProfileSystem(profileSystem: ProductionProfileSystem | null): P
   return issues;
 }
 
+function validateProfileCodesForPlans(plans: ProfileCutPlan[]): ProductionCalculationIssue[] {
+  const issues: ProductionCalculationIssue[] = [];
+
+  if (plans.some((plan) => plan.profileType === 'SASH' || plan.profileType === 'DOOR_SASH')) {
+    const sashPlan = plans.find((plan) => plan.profileType === 'SASH' || plan.profileType === 'DOOR_SASH');
+    if (!sashPlan?.profileCode.trim()) {
+      issues.push({
+        code: 'SASH_PROFILE_NOT_FOUND',
+        message: 'Kanat profil kodu eksik. Acilir kanat/kapi kanadi icin gercek profil kodu secilmeli.',
+        field: 'sashProfileCode',
+      });
+    }
+  }
+
+  if (plans.some((plan) => plan.profileType === 'MULLION')) {
+    const mullionPlan = plans.find((plan) => plan.profileType === 'MULLION');
+    if (!mullionPlan?.profileCode.trim()) {
+      issues.push({
+        code: 'MULLION_PROFILE_NOT_FOUND',
+        message: 'Orta kayit profil kodu eksik. Bolmeli tasarim icin gercek orta kayit profili secilmeli.',
+        field: 'mullionProfileCode',
+      });
+    }
+  }
+
+  return issues;
+}
+
 function safeCalculateLayout(design: DesignProject):
   | { ok: true; panelBounds: PanelBounds[]; splitBounds: SplitBounds[]; scale: number }
   | { ok: false; issue: ProductionCalculationIssue } {
@@ -260,8 +297,8 @@ function mullionPlan(
     component: 'MULLION',
     sourceNodeId: split.nodeId,
     profileType: 'MULLION',
-    profileId: profileSystem.mullionProfileCode || 'MULLION',
-    profileCode: profileSystem.mullionProfileCode || 'MULLION',
+    profileId: profileSystem.mullionProfileCode ?? '',
+    profileCode: profileSystem.mullionProfileCode ?? '',
     referenceContext: 'MULLION',
     widthMm: realLength,
     heightMm: realLength,
@@ -304,12 +341,8 @@ function sashPlans(panel: PanelBounds, profileSystem: ProductionProfileSystem): 
     component: door ? 'DOOR_SASH' : 'SASH',
     sourceNodeId: panel.nodeId,
     profileType: door ? 'DOOR_SASH' : 'SASH',
-    profileId: door
-      ? profileSystem.sashProfileCode || 'DOOR_SASH'
-      : profileSystem.sashProfileCode || 'SASH',
-    profileCode: door
-      ? profileSystem.sashProfileCode || 'DOOR_SASH'
-      : profileSystem.sashProfileCode || 'SASH',
+    profileId: profileSystem.sashProfileCode ?? '',
+    profileCode: profileSystem.sashProfileCode ?? '',
     referenceContext: door ? 'DOOR_SASH' : 'SASH',
     widthMm: panel.realWidth,
     heightMm: panel.realHeight,
