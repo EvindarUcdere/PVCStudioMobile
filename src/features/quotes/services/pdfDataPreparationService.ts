@@ -707,7 +707,7 @@ function applyDemoFallbackSafety(
     profileSystem: ProductionProfileSystem;
   },
 ): ProductionSafetyResult {
-  if (!hasActiveCompany || !profileSystem.id.startsWith('demo-')) {
+  if (hasActiveCompany && !profileSystem.id.startsWith('demo-')) {
     return safety;
   }
 

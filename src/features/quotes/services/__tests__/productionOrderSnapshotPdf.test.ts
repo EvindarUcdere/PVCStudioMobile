@@ -206,6 +206,46 @@ describe('production order snapshot PDF', () => {
     expect(html).toMatch(/4\+16\+4[\s\S]*3 adet/);
     expect(html).toContain('Bu PDF canli master veriden yeniden hesaplanmadi; ProductionOrder snapshot verisi kullanildi.');
   });
+
+  it('keeps odd merged cut quantities intact in profile cut tables', async () => {
+    vi.stubGlobal('__DEV__', false);
+    const { buildProductionOrderSnapshotHtmlForTest } = await import('../pdfService');
+    const position = positionFixture(1, 'design-odd-cuts', 'Uc Ayni Dikey Kesim');
+    position.productionOutputs.cuts = [
+      {
+        profileId: 'case-1',
+        stockCode: 'PVC-ODD',
+        profileName: 'Kasa',
+        profileType: 'CASE',
+        cutLengthMm: 1180,
+        quantity: 3,
+        verticalAngle: 45,
+        status: 'READY',
+      },
+    ];
+    const order = orderFixture([position]);
+
+    const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
+
+    expect(html).toMatch(/PVC-ODD[\s\S]*Kasa - Dikey[\s\S]*<td>3<\/td>[\s\S]*1\.180/);
+    expect(html).not.toMatch(/PVC-ODD[\s\S]*<td>1<\/td>[\s\S]*PVC-ODD[\s\S]*<td>1<\/td>/);
+  });
+
+  it('renders profile-cut-only PDFs from the production order snapshot', async () => {
+    vi.stubGlobal('__DEV__', false);
+    const { buildProductionOrderProfileCutListHtmlForTest } = await import('../pdfService');
+    const order = orderFixture([positionFixture(1, 'profile-only-design', 'Profil Kesim Pozu')]);
+
+    const html = buildProductionOrderProfileCutListHtmlForTest(order, defaultCompanyProfile);
+
+    expect(html).toContain('PROFIL KESIM LISTESI');
+    expect(html).toContain('PVC-001');
+    expect(html).toContain('Kasa');
+    expect(html).toContain('Bu PDF canli master veriden yeniden hesaplanmadi; ProductionOrder snapshot verisi kullanildi.');
+    expect(html).not.toContain('<div class="cover-position-card">');
+    expect(html).not.toContain('CAM / DOLGU LISTESI');
+    expect(html).not.toContain('AKSESUAR LISTESI');
+  });
 });
 
 function orderFixture(positions: ProductionOrderPosition[]): ProductionOrder {

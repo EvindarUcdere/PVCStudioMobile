@@ -51,7 +51,11 @@ describe('preparePdfDataForDesign', () => {
         row.stockCode === 'DEMO-KASA-70' && row.quantity === 6,
       ),
     ).toBe(true);
-    expect(prepared?.workshopPdfData.warnings).toEqual([]);
+    expect(prepared?.productionSafety.canCreateProductionPdf).toBe(false);
+    expect(prepared?.workshopPdfData.warnings).toContain('TASLAKTIR - URETIM ICIN KULLANMAYIN.');
+    expect(prepared?.workshopPdfData.warnings).toContain(
+      'Demo profil sistemi uretim icin kullanilamaz. Gercek firma profil sistemi secilmeli.',
+    );
   });
 
   it('adds pvc panel, insect screen and consumable requirements to real stock checks', async () => {

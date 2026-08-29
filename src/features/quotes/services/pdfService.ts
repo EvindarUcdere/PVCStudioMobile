@@ -137,6 +137,17 @@ export async function shareProductionOrderPositionsAndProfileCutListPdf(
   );
 }
 
+export async function shareProductionOrderProfileCutListPdf(
+  order: ProductionOrder,
+  context: ProductionOrderPdfContext = {},
+): Promise<void> {
+  const companyProfile = await getCompanyProfile();
+  await printAndShare(
+    buildProductionOrderProfileCutListHtml(order, companyProfile, context),
+    `${order.productionNumber} profil kesim listesi.pdf`,
+  );
+}
+
 export function buildProductionOrderSnapshotHtmlForTest(
   order: ProductionOrder,
   companyProfile: CompanyProfile,
@@ -151,6 +162,14 @@ export function buildProductionOrderPositionsAndProfileCutListHtmlForTest(
   context: ProductionOrderPdfContext = {},
 ): string {
   return buildProductionOrderPositionsAndProfileCutListHtml(order, companyProfile, context);
+}
+
+export function buildProductionOrderProfileCutListHtmlForTest(
+  order: ProductionOrder,
+  companyProfile: CompanyProfile,
+  context: ProductionOrderPdfContext = {},
+): string {
+  return buildProductionOrderProfileCutListHtml(order, companyProfile, context);
 }
 
 export async function buildCustomerQuotePdfHtml(input: QuotePdfInput | SavedQuotePdfInput): Promise<string> {
@@ -920,6 +939,25 @@ function buildProductionOrderPositionsAndProfileCutListHtml(
   });
 }
 
+function buildProductionOrderProfileCutListHtml(
+  order: ProductionOrder,
+  companyProfile: CompanyProfile,
+  context: ProductionOrderPdfContext = {},
+): string {
+  return pageTemplate({
+    title: 'Profil Kesim Listesi',
+    subtitle: `${order.productionNumber} - R${order.revisionNumber}`,
+    companyProfile,
+    body: `
+      ${productionOrderProfileCutListTable(order, context)}
+      ${productionOrderWarningsBlock(order.positions)}
+      <p class="muted">Bu PDF canli master veriden yeniden hesaplanmadi; ProductionOrder snapshot verisi kullanildi.</p>
+    `,
+    productionMode: true,
+    hideDocumentHeader: true,
+  });
+}
+
 function buildProductionOrderWorksheetHtml({
   order,
   companyProfile,
@@ -1520,16 +1558,17 @@ function getProductionCutDisplayRows(row: WorkshopPdfData['cutRows'][number]): {
   const sourceLabel = row.sourceModuleLabel;
   const isHorizontal = isHorizontalCutRow(sourceLabel);
   const isVertical = isVerticalCutRow(sourceLabel) || !sourceLabel;
+  const canSplitDirectionalPair = row.quantity === 2;
   const directions =
-    row.quantity >= 2 && isHorizontal
+    canSplitDirectionalPair && isHorizontal
       ? ['Ust yatay', 'Alt yatay']
-      : row.quantity >= 2 && isVertical
+      : canSplitDirectionalPair && isVertical
         ? ['Sol dikey', 'Sag dikey']
         : [sourceLabel || (isHorizontal ? 'Yatay' : 'Dikey')];
 
   return directions.map((directionLabel) => ({
     description: `${baseDescription} - ${directionLabel}`,
-    quantity: directions.length > 1 ? Math.max(1, Math.floor(row.quantity / directions.length)) : row.quantity,
+    quantity: directions.length > 1 ? row.quantity / directions.length : row.quantity,
     horizontalLabel: isHorizontal ? formatPlainMm(row.cutLengthMm) : '',
     verticalLabel: isVertical ? formatPlainMm(row.cutLengthMm) : '',
     directionLabel,

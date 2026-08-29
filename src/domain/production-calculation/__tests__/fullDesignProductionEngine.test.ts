@@ -202,6 +202,56 @@ describe('calculateFullDesignProduction', () => {
 
     expect(targets.map((target) => target.context).sort()).toEqual(['DOOR', 'DOOR_SASH', 'FIXED_WINDOW'].sort());
   });
+
+  it('uses measured split sizes for production glass and mullion cut references', () => {
+    const measuredRoot = {
+      id: 'frame-measured',
+      type: 'frame' as const,
+      child: {
+        id: 'split-horizontal-measured',
+        type: 'split' as const,
+        direction: 'horizontal' as const,
+        ratio: 1585 / 2220,
+        sizesMm: [1585, 635] as [number, number],
+        first: split(
+          'vertical',
+          panel('fixed'),
+          split('vertical', panel('fixed'), panel('fixed'), 734 / 1467, [734, 733]),
+          733 / 2200,
+          [733, 1467],
+        ),
+        second: panel('fixed'),
+      },
+    };
+    const measuredDesign = {
+      ...design(panel('fixed')),
+      width: 2200,
+      height: 2220,
+      rootNode: measuredRoot,
+    };
+
+    const result = calculateFullDesignProduction(measuredDesign, profileSystem());
+
+    expect(result.productionResult.ok).toBe(true);
+    if (!result.productionResult.ok) {
+      return;
+    }
+
+    const mullionCuts = result.productionResult.frameCuts.filter((piece) => piece.component === 'MULLION');
+    expect(mullionCuts.map((piece) => piece.cutResult?.referenceMeasurementMm).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([
+      1585,
+      1585,
+      2200,
+    ]);
+    expect(mullionCuts.map((piece) =>
+      piece.cutResult?.status === 'SUCCESS' ? piece.cutResult.finalCutLengthMm : null,
+    ).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([1509, 1509, 2124]);
+    expect(result.glassCalculation.bomRows).toEqual([
+      expect.objectContaining({ widthMm: 633, heightMm: 1485, quantity: 2 }),
+      expect.objectContaining({ widthMm: 634, heightMm: 1485, quantity: 1 }),
+      expect.objectContaining({ widthMm: 2100, heightMm: 535, quantity: 1 }),
+    ]);
+  });
 });
 
 function design(child: DesignNode): DesignProject {
@@ -227,14 +277,21 @@ function design(child: DesignNode): DesignProject {
   };
 }
 
-function split(direction: 'horizontal' | 'vertical', first: DesignNode, second: DesignNode): DesignNode {
+function split(
+  direction: 'horizontal' | 'vertical',
+  first: DesignNode,
+  second: DesignNode,
+  ratio = 0.5,
+  sizesMm?: [number, number],
+): DesignNode {
   return {
     id: `split-${direction}-${Math.random().toString(36).slice(2)}`,
     type: 'split',
     direction,
-    ratio: 0.5,
+    ratio,
     first,
     second,
+    ...(sizesMm ? { sizesMm } : null),
   };
 }
 

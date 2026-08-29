@@ -55,6 +55,8 @@ import {
   shareJobProductionPdf,
   shareJobProfileCutListPdf,
   shareJobPositionsAndProfileCutListPdf,
+  shareProductionOrderPositionsAndProfileCutListPdf,
+  shareProductionOrderProfileCutListPdf,
   shareProductionOrderSnapshotPdf,
 } from '../../quotes/services/pdfService';
 
@@ -251,7 +253,7 @@ export function JobDetailsScreen() {
   }
 
   async function shareJobCutListPdf() {
-    if (!job || !rates || designs.length === 0 || isSharingPdf) {
+    if (!job || isSharingPdf || (productionOrders.length === 0 && (!rates || designs.length === 0))) {
       setError('Profil kesim PDF icin bu ise bagli en az bir tasarim olmali.');
       return;
     }
@@ -259,12 +261,30 @@ export function JobDetailsScreen() {
     setIsSharingPdf(true);
     setError(null);
     try {
+      if (productionOrders.length > 0) {
+        for (const order of productionOrders) {
+          await shareProductionOrderProfileCutListPdf(order, {
+            jobName: job.name,
+            customerName: customer?.fullName ?? '',
+            customerPhone: customer?.phone ?? '',
+            customerAddress: customer?.address ?? '',
+            accountTitle: customer?.fullName ?? '',
+            quoteTotal,
+          });
+        }
+        return;
+      }
+
+      Alert.alert(
+        'Legacy profil kesim PDF',
+        'Bu iste ProductionOrder snapshot yok. PDF canli tasarim verisinden taslak olarak olusturulacak.',
+      );
       await shareJobProfileCutListPdf({
         jobName: job.name,
         customerName: customer?.fullName ?? '',
         customerPhone: customer?.phone ?? '',
         designs,
-        rates,
+        rates: rates!,
         stockItems,
       });
     } catch (pdfError) {
@@ -276,7 +296,7 @@ export function JobDetailsScreen() {
   }
 
   async function sharePositionsAndProfileCutListPdf() {
-    if (!job || !rates || designs.length === 0 || isSharingPdf) {
+    if (!job || isSharingPdf || (productionOrders.length === 0 && (!rates || designs.length === 0))) {
       setError('Pozlar ve profil kesim PDF icin bu ise bagli en az bir tasarim olmali.');
       return;
     }
@@ -284,6 +304,24 @@ export function JobDetailsScreen() {
     setIsSharingPdf(true);
     setError(null);
     try {
+      if (productionOrders.length > 0) {
+        for (const order of productionOrders) {
+          await shareProductionOrderPositionsAndProfileCutListPdf(order, {
+            jobName: job.name,
+            customerName: customer?.fullName ?? '',
+            customerPhone: customer?.phone ?? '',
+            customerAddress: customer?.address ?? '',
+            accountTitle: customer?.fullName ?? '',
+            quoteTotal,
+          });
+        }
+        return;
+      }
+
+      Alert.alert(
+        'Legacy poz/kesim PDF',
+        'Bu iste ProductionOrder snapshot yok. PDF canli tasarim verisinden taslak olarak olusturulacak.',
+      );
       await shareJobPositionsAndProfileCutListPdf({
         jobName: job.name,
         customerName: customer?.fullName ?? '',
@@ -292,7 +330,7 @@ export function JobDetailsScreen() {
         accountTitle: customer?.fullName ?? '',
         quoteTotal,
         designs,
-        rates,
+        rates: rates!,
         stockItems,
       });
     } catch (pdfError) {
