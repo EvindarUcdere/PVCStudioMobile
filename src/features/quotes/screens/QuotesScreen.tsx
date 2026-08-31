@@ -1,6 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
@@ -29,7 +30,7 @@ import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 const statusLabels: Record<QuoteStatus, string> = {
   draft: 'Taslak',
-  sent: 'Gonderildi',
+  sent: 'Gönderildi',
   accepted: 'Kabul edildi',
   rejected: 'Reddedildi',
 };
@@ -38,11 +39,45 @@ export function QuotesScreen() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [paymentPlansByQuoteId, setPaymentPlansByQuoteId] = useState<Record<string, PaymentPlan>>({});
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const filteredQuotes = useMemo(
-    () => (statusFilter === 'all' ? quotes : quotes.filter((quote) => quote.status === statusFilter)),
-    [quotes, statusFilter],
+  const filteredQuotes = useMemo(() => {
+    const normalizedQuery = normalizeSearch(searchQuery);
+    return quotes.filter((quote) => {
+      const statusMatches = statusFilter === 'all' || quote.status === statusFilter;
+      if (!statusMatches) {
+        return false;
+      }
+
+      if (!normalizedQuery) {
+        return true;
+      }
+
+      return normalizeSearch(
+        [
+          quote.customerName,
+          quote.customerPhone,
+          quote.designName,
+          quote.profileSystemName,
+          quote.glassTypeName,
+          quote.status,
+          quote.total,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      ).includes(normalizedQuery);
+    });
+  }, [quotes, searchQuery, statusFilter]);
+  const quoteStats = useMemo(
+    () => ({
+      total: quotes.length,
+      accepted: quotes.filter((quote) => quote.status === 'accepted').length,
+      openAmount: quotes
+        .filter((quote) => quote.status !== 'rejected')
+        .reduce((sum, quote) => sum + quote.total, 0),
+    }),
+    [quotes],
   );
 
   const loadQuotes = useCallback(async () => {
@@ -52,8 +87,8 @@ export function QuotesScreen() {
       const repository = await createQuoteRepository();
       const paymentRepository = await createPaymentRepository();
       const [loadedQuotes, loadedPaymentPlans] = await Promise.all([
-        repository.list(),
-        paymentRepository.listPlans({ limit: 500 }),
+        repository.list({ limit: 5000 }),
+        paymentRepository.listPlans({ limit: 5000 }),
       ]);
       setQuotes(loadedQuotes);
       setPaymentPlansByQuoteId(
@@ -61,7 +96,7 @@ export function QuotesScreen() {
       );
     } catch (loadError) {
       logger.error('Quote list load failed', loadError);
-      setError('Teklifler yuklenemedi.');
+      setError('Teklifler yüklenemedi.');
     } finally {
       setIsLoading(false);
     }
@@ -82,8 +117,8 @@ export function QuotesScreen() {
         await markQuoteDesignsApproved(quote);
         void recordActivity({
           type: 'quote_accepted',
-          title: `${quote.customerName ?? quote.designName} teklifi onaylandi`,
-          description: 'Musteri onayladi ve is Atolye onay adimina alindi.',
+          title: `${quote.customerName ?? quote.designName} teklifi onaylandı`,
+          description: 'Müşteri onayladı ve iş Atölye onay adımına alındı.',
           entityType: 'quote',
           entityId: updated.id,
           customerName: quote.customerName,
@@ -92,7 +127,7 @@ export function QuotesScreen() {
       setQuotes((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     } catch (statusError) {
       logger.error('Quote status update failed', statusError);
-      setError('Teklif durumu guncellenemedi.');
+      setError('Teklif durumu güncellenemedi.');
     }
   }
 
@@ -131,7 +166,7 @@ export function QuotesScreen() {
       await updateStatus(quote, 'sent');
     } catch (shareError) {
       logger.error('Saved quote share failed', shareError);
-      setError('Teklif paylasilamadi.');
+      setError('Teklif paylaşılamadı.');
     }
   }
 
@@ -141,7 +176,7 @@ export function QuotesScreen() {
       await updateStatus(quote, 'sent');
     } catch (shareError) {
       logger.error('Saved quote PDF share failed', shareError);
-      setError('Teklif PDF paylasilamadi.');
+      setError('Teklif PDF paylaşılamadı.');
     }
   }
 
@@ -149,11 +184,28 @@ export function QuotesScreen() {
     <AppScreen scroll={false}>
       <AppHeader
         title="Teklifler"
-        subtitle="Kaydedilen ve gonderilen teklifler"
+        subtitle="Kaydedilen ve gönderilen teklifler"
         rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
+      <View style={styles.toolbar}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search-outline" size={20} color={colors.textSecondary} />
+          <TextInput
+            placeholder="Müşteri, telefon, tasarım veya profil ara"
+            placeholderTextColor={colors.textSecondary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            style={styles.searchInput}
+          />
+        </View>
+        <View style={styles.metrics}>
+          <Metric label="Toplam" value={String(quoteStats.total)} />
+          <Metric label="Onaylı" value={String(quoteStats.accepted)} />
+          <Metric label="Açık tutar" value={formatCurrency(quoteStats.openAmount)} />
+        </View>
+      </View>
       <View style={styles.filters}>
-        <FilterChip label="Tumu" selected={statusFilter === 'all'} onPress={() => setStatusFilter('all')} />
+        <FilterChip label="Tümü" selected={statusFilter === 'all'} onPress={() => setStatusFilter('all')} />
         {(Object.keys(statusLabels) as QuoteStatus[]).map((status) => (
           <FilterChip
             key={status}
@@ -169,7 +221,7 @@ export function QuotesScreen() {
         </View>
       ) : error ? (
         <EmptyState
-          title="Teklifler yuklenemedi"
+          title="Teklifler yüklenemedi"
           description={error}
           action={<AppButton label="Tekrar Dene" onPress={() => void loadQuotes()} />}
         />
@@ -178,6 +230,10 @@ export function QuotesScreen() {
           data={filteredQuotes}
           keyExtractor={(item) => item.id}
           contentContainerStyle={filteredQuotes.length === 0 ? styles.emptyList : styles.list}
+          initialNumToRender={12}
+          maxToRenderPerBatch={18}
+          removeClippedSubviews
+          windowSize={8}
           renderItem={({ item }) => (
             <QuoteCard
               quote={item}
@@ -188,11 +244,11 @@ export function QuotesScreen() {
               onSharePdf={() => void shareQuotePdf(item)}
               onAccept={() => {
                 Alert.alert(
-                  'Musteri onayladi mi?',
-                  'Bu islem teklifi kabul edildi yapar ve tasarimi Atolye > Onay adimina tasir. Odeme alindi anlamina gelmez; odeme icin Odeme Al butonunu kullanin.',
+                  'Müşteri onayladı mı?',
+                  'Bu işlem teklifi kabul edildi yapar ve tasarımı Atölye > Onay adımına taşır. Ödeme alındı anlamına gelmez; ödeme için Ödeme Al butonunu kullanın.',
                   [
-                    { text: 'Vazgec', style: 'cancel' },
-                    { text: 'Evet, onayladi', onPress: () => void updateStatus(item, 'accepted') },
+                    { text: 'Vazgeç', style: 'cancel' },
+                    { text: 'Evet, onayladı', onPress: () => void updateStatus(item, 'accepted') },
                   ],
                 );
               }}
@@ -201,14 +257,23 @@ export function QuotesScreen() {
           )}
           ListEmptyComponent={
             <EmptyState
-              title="Henuz teklif yok"
-              description="Bir tasarimdan teklif olusturup kaydederek baslayin."
-              action={<AppButton label="Tasarimlara Git" onPress={() => router.push(routes.designs)} />}
+              title="Henüz teklif yok"
+              description="Bir tasarımdan teklif oluşturup kaydederek başlayın."
+              action={<AppButton label="Tasarımlara Git" onPress={() => router.push(routes.designs)} />}
             />
           }
         />
       )}
     </AppScreen>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue}>{value}</Text>
+    </View>
   );
 }
 
@@ -258,51 +323,48 @@ function QuoteCard({
   const isFullyPaid = Boolean(paymentPlan && paymentPlan.remainingAmount <= 0);
   const paymentLabel = paymentPlan
     ? isFullyPaid
-      ? 'Odendi'
-      : `${formatCurrency(paymentPlan.paidNowAmount)} alindi, ${formatCurrency(paymentPlan.remainingAmount)} kaldi`
-    : 'Odeme kaydi yok';
+    ? 'Ödendi'
+    : `${formatCurrency(paymentPlan.paidNowAmount)} alındı, ${formatCurrency(paymentPlan.remainingAmount)} kaldı`
+    : 'Ödeme kaydı yok';
+  const totalQuantity = quote.items.reduce((sum, item) => sum + item.quantity, 0);
+  const updatedAt = new Date(quote.updatedAt).toLocaleDateString('tr-TR');
 
   return (
     <AppCard style={styles.card}>
       <View style={styles.cardHeader}>
         <View style={styles.titleColumn}>
           <Text style={styles.title}>{quote.customerName ?? quote.designName}</Text>
-          <Text style={styles.caption}>{quote.customerPhone ?? quote.designName}</Text>
+          <Text style={styles.caption}>{quote.customerPhone ?? quote.designName} · {updatedAt}</Text>
         </View>
+        <Text style={styles.total}>{formatCurrency(quote.total)}</Text>
+      </View>
+      <View style={styles.metaRow}>
         <View style={[styles.badge, getStatusStyle(quote.status)]}>
           <Text style={styles.badgeText}>{statusLabels[quote.status]}</Text>
         </View>
+        <Text style={styles.metaText}>{quote.items.length} satır · {totalQuantity} adet</Text>
+        <Text style={styles.metaText}>{paymentLabel}</Text>
       </View>
-      <Info label="Olcu" value={`${quote.width} x ${quote.height} mm`} />
-      <Info label="Tasarim satiri" value={String(quote.items.length)} />
-      <Info label="Toplam adet" value={String(quote.items.reduce((sum, item) => sum + item.quantity, 0))} />
-      <Info label="Profil" value={quote.profileSystemName} />
-      <Info label="Cam" value={quote.glassTypeName} />
-      <Info label="Toplam" value={formatCurrency(quote.total)} />
-      <Info label="Odeme" value={paymentLabel} />
-      <Text style={styles.helperText}>
-        Musteri onayladi: is Atolye adimina gecer. Odeme alindiysa ayrica Odeme Al ile kaydedin.
+      <Text style={styles.detailLine}>
+        {quote.width} x {quote.height} mm · {quote.profileSystemName} · {quote.glassTypeName}
       </Text>
-      <Text style={styles.date}>Guncellendi: {new Date(quote.updatedAt).toLocaleDateString('tr-TR')}</Text>
       <View style={styles.actions}>
-        <AppButton label="Paylas" size="medium" onPress={onShare} style={styles.actionButton} />
-        <AppButton label="PDF" variant="secondary" size="medium" onPress={onSharePdf} style={styles.actionButton} />
+        <AppButton label="Tasarım" variant="secondary" size="small" onPress={onOpenDesign} style={styles.actionButton} />
+        <AppButton label="PDF" variant="secondary" size="small" onPress={onSharePdf} style={styles.actionButton} />
+        <AppButton label="Paylaş" size="small" onPress={onShare} style={styles.actionButton} />
       </View>
       <View style={styles.actions}>
-        <AppButton label="Tasarim" variant="secondary" size="medium" onPress={onOpenDesign} style={styles.actionButton} />
         <AppButton
-          label="Musteri Onayladi"
+          label="Onayla"
           variant="secondary"
-          size="medium"
+          size="small"
           disabled={quote.status === 'accepted'}
           onPress={onAccept}
           style={styles.actionButton}
         />
-      </View>
-      <View style={styles.actions}>
         <AppButton
-          label={isFullyPaid ? 'Odendi' : paymentPlan ? 'Odeme Plani' : 'Odeme Al'}
-          size="medium"
+          label={isFullyPaid ? 'Ödendi' : paymentPlan ? 'Ödeme Planı' : 'Ödeme Al'}
+          size="small"
           disabled={isFullyPaid}
           onPress={onOpenPayment}
           style={styles.actionButton}
@@ -310,22 +372,13 @@ function QuoteCard({
         <AppButton
           label="Red"
           variant="secondary"
-          size="medium"
+          size="small"
           disabled={quote.status === 'rejected'}
           onPress={onReject}
           style={styles.actionButton}
         />
       </View>
     </AppCard>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
-    </View>
   );
 }
 
@@ -349,6 +402,14 @@ function formatCurrency(value: number): string {
   return `${Math.round(value).toLocaleString('tr-TR')} TL`;
 }
 
+function normalizeSearch(value: unknown): string {
+  return String(value ?? '')
+    .toLocaleLowerCase('tr-TR')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
 const styles = StyleSheet.create({
   center: {
     alignItems: 'center',
@@ -360,8 +421,52 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   list: {
-    gap: spacing.md,
+    gap: spacing.sm,
     paddingBottom: spacing.xxl,
+  },
+  toolbar: {
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  searchBox: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minHeight: controlSizes.large,
+    paddingHorizontal: spacing.md,
+  },
+  searchInput: {
+    ...typography.body,
+    color: colors.textPrimary,
+    flex: 1,
+    paddingVertical: spacing.sm,
+  },
+  metrics: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  metric: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 8,
+    borderWidth: 1,
+    flex: 1,
+    minHeight: 58,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  metricLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  metricValue: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
   },
   filters: {
     flexDirection: 'row',
@@ -414,6 +519,27 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
   },
+  total: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '800',
+    textAlign: 'right',
+  },
+  metaRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  metaText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
+  },
+  detailLine: {
+    ...typography.caption,
+    color: colors.textPrimary,
+  },
   badge: {
     borderRadius: radius.full,
     paddingHorizontal: spacing.sm,
@@ -436,37 +562,12 @@ const styles = StyleSheet.create({
   badgeRejected: {
     backgroundColor: colors.error,
   },
-  infoRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    justifyContent: 'space-between',
-  },
-  infoLabel: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    flex: 1,
-  },
-  infoValue: {
-    ...typography.caption,
-    color: colors.textPrimary,
-    flex: 1,
-    fontWeight: '700',
-    textAlign: 'right',
-  },
-  date: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  helperText: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
   actions: {
     flexDirection: 'row',
     gap: spacing.sm,
   },
   actionButton: {
     flex: 1,
-    minHeight: controlSizes.medium,
+    minHeight: controlSizes.small,
   },
 });

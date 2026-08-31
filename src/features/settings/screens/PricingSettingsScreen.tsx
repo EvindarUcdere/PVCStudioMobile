@@ -76,7 +76,7 @@ export function PricingSettingsScreen() {
         setValues(toFormValues(loadedSettings));
       } catch (loadError) {
         logger.error('Pricing settings screen load failed', loadError);
-        setError('Fiyat ayarlarÄ± yÃ¼klenemedi.');
+        setError('Fiyat ayarları yüklenemedi.');
       } finally {
         setIsLoading(false);
       }
@@ -147,7 +147,7 @@ export function PricingSettingsScreen() {
   async function save() {
     const parsed = parseFormValues(settings, values);
     if (!parsed) {
-      setError('Fiyat ve oranlar 0 ile 100.000.000 arasinda olmali; katsayilar 0dan buyuk olmali.');
+      setError("Fiyat ve oranlar 0 ile 100.000.000 arasında olmalı; katsayılar 0'dan büyük olmalı.");
       return;
     }
 
@@ -159,10 +159,10 @@ export function PricingSettingsScreen() {
       setSettings(savedSettings);
       setValues(toFormValues(savedSettings));
       void backupPricingSettingsToCloud(savedSettings);
-      setMessage('Fiyat ayarlarÄ± kaydedildi.');
+      setMessage('Fiyat ayarları kaydedildi.');
     } catch (saveError) {
       logger.error('Pricing settings save failed', saveError);
-      setError('Fiyat ayarlarÄ± kaydedilemedi.');
+      setError('Fiyat ayarları kaydedilemedi.');
     } finally {
       setIsSaving(false);
     }
@@ -190,7 +190,7 @@ export function PricingSettingsScreen() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboard}>
       <AppScreen scroll={false}>
-        <AppHeader title="Fiyat AyarlarÄ±" subtitle="Usta, seri, renk ve cam fiyatlarÄ±." />
+        <AppHeader title="Fiyat Ayarları" subtitle="Profil, cam, renk ve ek iş fiyatları." />
         <ScrollView contentContainerStyle={styles.form} showsVerticalScrollIndicator={false}>
           <Section title="Profil kalitesi">
             {settings.profileSystems.map((option) => (
@@ -210,7 +210,7 @@ export function PricingSettingsScreen() {
               <PriceRow
                 key={option.id}
                 label={option.name}
-                detail={option.formula ?? 'Ã–zel cam'}
+                detail={option.formula ?? 'Özel cam'}
                 suffix="TL / m2"
                 value={values.glassTypes[option.id] ?? ''}
                 onChangeText={(value) => updateNestedValue('glassTypes', option.id, value)}
@@ -218,63 +218,63 @@ export function PricingSettingsScreen() {
             ))}
           </Section>
 
-          <Section title="Renk katsayÄ±larÄ±">
+          <Section title="Renk katsayıları">
             {settings.colorMultipliers.map((option) => (
               <PriceRow
                 key={option.id}
                 label={option.name}
-                detail="Profil fiyat Ã§arpanÄ±dÄ±r"
+                detail="Profil fiyat çarpanıdır"
                 suffix="x"
                 value={values.colorMultipliers[option.id] ?? ''}
                 onChangeText={(value) => updateNestedValue('colorMultipliers', option.id, value)}
               />
             ))}
             <PriceRow
-              label="Ã–zel renk"
-              detail="KullanÄ±cÄ± paletten yeni renk eklediÄŸinde kullanÄ±lÄ±r"
+              label="Özel renk"
+              detail="Kullanıcı paletten yeni renk eklediğinde kullanılır"
               suffix="x"
               value={values.customColorMultiplier}
               onChangeText={(value) => updateBaseValue('customColorMultiplier', value)}
             />
           </Section>
 
-          <Section title="Aksam ve ek iÅŸler">
+          <Section title="Aksam ve ek işler">
             <PriceRow
-              label="AÃ§Ä±lÄ±r kanat/donanÄ±m"
-              detail="AÃ§Ä±lan her panel iÃ§in"
+              label="Açılır kanat/donanım"
+              detail="Açılan her panel için"
               suffix="TL / adet"
               value={values.openingPanelPrice}
               onChangeText={(value) => updateBaseValue('openingPanelPrice', value)}
             />
             <PriceRow
-              label="Sabit panel payÄ±"
-              detail="Sabit her panel iÃ§in"
+              label="Sabit panel payı"
+              detail="Sabit her panel için"
               suffix="TL / adet"
               value={values.fixedPanelPrice}
               onChangeText={(value) => updateBaseValue('fixedPanelPrice', value)}
             />
             <PriceRow
-              label="Kemer farkÄ±"
-              detail="Kemerli tasarÄ±mlarda eklenir"
+              label="Kemer farkı"
+              detail="Kemerli tasarımlarda eklenir"
               suffix="TL"
               value={values.archSurcharge}
               onChangeText={(value) => updateBaseValue('archSurcharge', value)}
             />
             <PriceRow
-              label="Hizmet payÄ±"
-              detail="Malzeme karÅŸÄ±lÄ±ÄŸÄ± Ã¼zerine eklenecek yÃ¼zde; gider deÄŸildir"
+              label="Hizmet payı"
+              detail="Malzeme karşılığı üzerine eklenecek yüzde; gider değildir"
               suffix="%"
               value={values.serviceLaborRate}
               onChangeText={(value) => updateBaseValue('serviceLaborRate', value)}
             />
           </Section>
 
-          <Section title="Panjur renk farklari">
+          <Section title="Panjur renk farkları">
             {settings.rollerShutterColors.map((option) => (
               <PriceRow
                 key={option.id}
                 label={option.name}
-                detail="Panjur malzeme fiyat carpanidir"
+                detail="Panjur malzeme fiyat çarpanıdır"
                 suffix="x"
                 value={values.rollerShutterColors[option.id] ?? ''}
                 onChangeText={(value) => updateRollerShutterColor(option.id, value)}
@@ -282,27 +282,27 @@ export function PricingSettingsScreen() {
             ))}
           </Section>
 
-          <Section title="Panjur kalite fiyatlari">
+          <Section title="Panjur kalite fiyatları">
             {settings.rollerShutterQualities.map((option) => (
               <View key={option.id} style={styles.subSection}>
                 <Text style={styles.subSectionTitle}>{option.name}</Text>
                 <PriceRow
                   label="Lamel"
-                  detail="Panjur alanina gore hesaplanir"
+                  detail="Panjur alanına göre hesaplanır"
                   suffix="TL / m2"
                   value={values.rollerShutterQualities[option.id]?.squareMeterPrice ?? ''}
                   onChangeText={(value) => updateRollerShutterQuality(option.id, 'squareMeterPrice', value)}
                 />
                 <PriceRow
-                  label="Kutu kapagi"
-                  detail="Panjur genisligine gore hesaplanir"
+                  label="Kutu kapağı"
+                  detail="Panjur genişliğine göre hesaplanır"
                   suffix="TL / m"
                   value={values.rollerShutterQualities[option.id]?.boxCoverMeterPrice ?? ''}
                   onChangeText={(value) => updateRollerShutterQuality(option.id, 'boxCoverMeterPrice', value)}
                 />
                 <PriceRow
                   label="Alt kapak"
-                  detail="Panjur genisligine gore hesaplanir"
+                  detail="Panjur genişliğine göre hesaplanır"
                   suffix="TL / m"
                   value={values.rollerShutterQualities[option.id]?.bottomCoverMeterPrice ?? ''}
                   onChangeText={(value) => updateRollerShutterQuality(option.id, 'bottomCoverMeterPrice', value)}
@@ -318,12 +318,12 @@ export function PricingSettingsScreen() {
             ))}
           </Section>
 
-          <Section title="Gercek profil fiyatlandirmasi">
+          <Section title="Gerçek profil fiyatlandırması">
             <ChoiceRow
-              label="Musteriye hesaplama"
+              label="Müşteriye hesaplama"
               options={[
-                { value: 'USED_LENGTH', label: 'Kullanilan metre' },
-                { value: 'REQUIRED_BARS', label: 'Tam cubuk' },
+                { value: 'USED_LENGTH', label: 'Kullanılan metre' },
+                { value: 'REQUIRED_BARS', label: 'Tam çubuk' },
               ]}
               value={values.profilePricingMethod}
               onChange={(value) => {
@@ -332,10 +332,10 @@ export function PricingSettingsScreen() {
               }}
             />
             <ChoiceRow
-              label="Testere payi"
+              label="Testere payı"
               options={[
-                { value: 'no', label: 'Yansitma' },
-                { value: 'yes', label: 'Yansit' },
+                { value: 'no', label: 'Yansıtma' },
+                { value: 'yes', label: 'Yansıt' },
               ]}
               value={values.billKerfLossToCustomer ? 'yes' : 'no'}
               onChange={(value) => {
@@ -344,8 +344,8 @@ export function PricingSettingsScreen() {
               }}
             />
             <PriceRow
-              label="Alistan satis ek payi"
-              detail="Satis fiyati yoksa alis fiyatina eklenecek yuzde"
+              label="Alıştan satış ek payı"
+              detail="Satış fiyatı yoksa alış fiyatına eklenecek yüzde"
               suffix="%"
               value={values.profileMarkupPercent}
               onChangeText={(value) => updateBaseValue('profileMarkupPercent', value)}
@@ -355,7 +355,7 @@ export function PricingSettingsScreen() {
           {message ? <Text style={styles.success}>{message}</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <AppButton label="Kaydet" loading={isSaving} disabled={isSaving} onPress={() => void save()} />
-          <AppButton label="VarsayÄ±lana DÃ¶n" variant="secondary" disabled={isSaving} onPress={resetDefaults} />
+          <AppButton label="Varsayılana Dön" variant="secondary" disabled={isSaving} onPress={resetDefaults} />
           <AppButton label="Geri" variant="ghost" disabled={isSaving} onPress={() => navigateBackOrReplace()} />
         </ScrollView>
       </AppScreen>

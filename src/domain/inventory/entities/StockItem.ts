@@ -37,14 +37,14 @@ export const stockItemTypeLabels: Record<StockItemType, string> = {
   roller_shutter: 'Panjur',
   insect_screen: 'Sineklik',
   consumable: 'Sarf',
-  other: 'Diger',
+  other: 'Diğer',
 };
 
 export const stockUnitLabels: Record<StockUnit, string> = {
   meter: 'metre',
   square_meter: 'm2',
   piece: 'adet',
-  set: 'takim',
+  set: 'takım',
   kg: 'kg',
   box: 'kutu',
 };

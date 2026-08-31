@@ -117,7 +117,7 @@ export function JobsScreen() {
       setCustomers(loadedCustomers);
     } catch (loadError) {
       logger.error('Jobs screen load failed', loadError);
-      setError('Isler yuklenemedi.');
+      setError('İşler yüklenemedi.');
     } finally {
       setIsLoading(false);
     }
@@ -138,7 +138,7 @@ export function JobsScreen() {
     }
 
     if (!name.trim()) {
-      setError('Is adi girilmeli.');
+      setError('İş adı girilmeli.');
       return;
     }
 
@@ -152,8 +152,8 @@ export function JobsScreen() {
       void backupJobToCloud(saved);
       void recordActivity({
         type: 'job_created',
-        title: `${saved.name} isi olusturuldu`,
-        description: customerName ? `${customerName} musterisine baglandi.` : 'Musterisiz is olusturuldu.',
+        title: `${saved.name} işi oluşturuldu`,
+        description: customerName ? `${customerName} müşterisine bağlandı.` : 'Müşterisiz iş oluşturuldu.',
         entityType: 'job',
         entityId: saved.id,
         customerName,
@@ -167,7 +167,7 @@ export function JobsScreen() {
       router.push(routes.jobDetails(saved.id));
     } catch (saveError) {
       logger.error('Job save failed', saveError);
-      setError('Is kaydedilemedi.');
+      setError('İş kaydedilemedi.');
     } finally {
       saveInFlightRef.current = false;
       setIsSaving(false);
@@ -177,8 +177,8 @@ export function JobsScreen() {
   return (
     <AppScreen scroll={false}>
       <AppHeader
-        title="Isler"
-        subtitle="Is, musteri veya santiyeye gore tasarim yonetimi"
+        title="İşler"
+        subtitle="İş, müşteri veya şantiyeye göre tasarım yönetimi"
         rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       {isLoading ? (
@@ -197,7 +197,7 @@ export function JobsScreen() {
                 <View style={styles.searchBox}>
                   <Text style={styles.searchLabel}>Ara</Text>
                   <TextInput
-                    accessibilityLabel="Is ara"
+                    accessibilityLabel="İş ara"
                     autoCorrect={false}
                     clearButtonMode="while-editing"
                     onChangeText={setSearch}
@@ -209,7 +209,7 @@ export function JobsScreen() {
                   />
                 </View>
                 <AppButton
-                  label={showCreateForm ? 'Kapat' : '+ Yeni Is'}
+                  label={showCreateForm ? 'Kapat' : '+ Yeni İş'}
                   variant={showCreateForm ? 'secondary' : 'primary'}
                   onPress={() => {
                     setShowCreateForm((value) => !value);
@@ -250,14 +250,14 @@ export function JobsScreen() {
                     </View>
                     <View style={styles.formHeaderText}>
                       <Text style={styles.sectionTitle}>Yeni is</Text>
-                      <Text style={styles.formSubtitle}>Musteri veya santiye icin yeni is dosyasi acin.</Text>
+                      <Text style={styles.formSubtitle}>Müşteri veya şantiye için yeni iş dosyası açın.</Text>
                     </View>
                   </View>
 
                   <View style={styles.fieldGroup}>
-                    <Text style={styles.formLabel}>Is adi</Text>
+                    <Text style={styles.formLabel}>İş adı</Text>
                     <TextInput
-                      accessibilityLabel="Is adi"
+                      accessibilityLabel="İş adı"
                       onChangeText={setName}
                       placeholder="Orn: Ahmet Bey daire pencereleri"
                       placeholderTextColor={colors.textSecondary}
@@ -267,7 +267,7 @@ export function JobsScreen() {
                   </View>
 
                   <View style={styles.fieldGroup}>
-                    <Text style={styles.formLabel}>Musteri</Text>
+                    <Text style={styles.formLabel}>Müşteri</Text>
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => setIsCustomerPickerOpen((value) => !value)}
@@ -278,7 +278,7 @@ export function JobsScreen() {
                     >
                       <Ionicons name="person-outline" size={17} color={colors.textSecondary} />
                       <Text numberOfLines={1} style={styles.selectedCustomerText}>
-                        {selectedCustomer?.fullName ?? 'Musterisiz is'}
+                        {selectedCustomer?.fullName ?? 'Müşterisiz iş'}
                       </Text>
                       {selectedCustomer ? (
                         <Pressable
@@ -305,10 +305,10 @@ export function JobsScreen() {
                       <View style={styles.customerPicker}>
                         {customers.length > 0 ? (
                           <TextInput
-                            accessibilityLabel="Musteri ara"
+                            accessibilityLabel="Müşteri ara"
                             autoCorrect={false}
                             onChangeText={setCustomerPickerQuery}
-                            placeholder="Musteri adi, telefon veya adres ara"
+                            placeholder="Müşteri adı, telefon veya adres ara"
                             placeholderTextColor={colors.textSecondary}
                             returnKeyType="search"
                             style={styles.input}
@@ -322,7 +322,7 @@ export function JobsScreen() {
                           style={styles.customerResultList}
                         >
                           <CustomerResult
-                            title="Musterisiz is olustur"
+                            title="Müşterisiz iş oluştur"
                             selected={selectedCustomerId === null}
                             onPress={() => {
                               setSelectedCustomerId(null);
@@ -346,7 +346,7 @@ export function JobsScreen() {
                           {customers.length === 0 ? (
                             <Text style={styles.emptyCustomerResult}>Kayitli musteri yok.</Text>
                           ) : customerPickerResults.length === 0 ? (
-                            <Text style={styles.emptyCustomerResult}>Musteri bulunamadi.</Text>
+                            <Text style={styles.emptyCustomerResult}>Müşteri bulunamadı.</Text>
                           ) : null}
                         </ScrollView>
                       </View>
@@ -373,7 +373,7 @@ export function JobsScreen() {
               </View>
               <View style={styles.jobTableHeader}>
                 <Text style={[styles.jobTableHeadText, styles.jobNameColumn]}>Is</Text>
-                <Text style={[styles.jobTableHeadText, styles.jobCustomerColumn]}>Musteri</Text>
+                <Text style={[styles.jobTableHeadText, styles.jobCustomerColumn]}>Müşteri</Text>
                 <Text style={[styles.jobTableHeadText, styles.jobStatusColumn]}>Durum</Text>
                 <Text style={[styles.jobTableHeadText, styles.jobDateColumn]}>Guncel</Text>
               </View>
@@ -397,7 +397,7 @@ export function JobsScreen() {
               </View>
               <View style={styles.jobCustomerColumn}>
                 <Text numberOfLines={1} style={styles.jobTableCellText}>
-                  {customerById.get(item.customerId ?? '')?.fullName ?? 'Musterisiz'}
+                  {customerById.get(item.customerId ?? '')?.fullName ?? 'Müşterisiz'}
                 </Text>
               </View>
               <View style={styles.jobStatusColumn}>
@@ -417,7 +417,7 @@ export function JobsScreen() {
               title={jobs.length === 0 ? 'Is yok' : 'Sonuc yok'}
               description={
                 jobs.length === 0
-                  ? 'Bir ev, oda veya santiye icin once is olusturun.'
+                  ? 'Bir ev, oda veya şantiye için önce iş oluşturun.'
                   : 'Arama metnini veya durum filtresini degistirin.'
               }
             />

@@ -24,32 +24,32 @@ const options: MoreOption[] = [
     title: 'Teklifler',
     icon: 'document-text-outline',
     permission: 'VIEW_QUOTES',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.quotes),
   },
   {
-    title: 'Atolye',
+    title: 'Atölye',
     icon: 'construct-outline',
     permission: 'VIEW_WORKSHOP',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.workshop),
   },
   {
     title: 'Gelir Gider',
     icon: 'cash-outline',
     permission: 'VIEW_FINANCE',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.finance),
   },
   {
-    title: 'Isler',
+    title: 'İşler',
     icon: 'briefcase-outline',
     permission: 'VIEW_JOBS',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.jobs),
   },
   {
-    title: 'Urunler',
+    title: 'Ürünler',
     icon: 'cube-outline',
     permission: 'VIEW_STOCK',
     state: 'Liste',
@@ -59,32 +59,32 @@ const options: MoreOption[] = [
     title: 'Stok',
     icon: 'cube-outline',
     permission: 'VIEW_STOCK',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.stock),
   },
   {
-    title: 'Profil Parcalari',
+    title: 'Profil Parçaları',
     icon: 'layers-outline',
     permission: 'MANAGE_SETTINGS',
-    state: 'Parca',
+    state: 'Parça',
     onPress: () => router.push(routes.profileCatalog),
   },
   {
     title: 'Profil Sistemleri',
     icon: 'cut-outline',
     permission: 'MANAGE_SETTINGS',
-    state: 'Uretim',
+    state: 'Üretim',
     onPress: () => router.push(routes.productionProfileSettings),
   },
   {
-    title: 'Cam Kutuphanesi',
+    title: 'Cam Kütüphanesi',
     icon: 'grid-outline',
-    permission: 'EDIT_PRICES',
-    state: 'Duzenle',
-    onPress: () => router.push(routes.pricingSettings),
+    permission: 'VIEW_STOCK',
+    state: 'Liste',
+    onPress: () => router.push(`${routes.stock}?type=glass`),
   },
   {
-    title: 'Geri Donusum',
+    title: 'Geri Dönüşüm',
     icon: 'refresh-circle-outline',
     permission: 'MANAGE_SETTINGS',
     state: 'Geri al',
@@ -94,25 +94,25 @@ const options: MoreOption[] = [
     title: 'Firma Bilgileri',
     icon: 'business-outline',
     permission: 'MANAGE_SETTINGS',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.companyProfile),
   },
   {
-    title: 'Firma Ayarlari',
+    title: 'Fiyat Ayarları',
     icon: 'calculator-outline',
     permission: 'EDIT_PRICES',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.pricingSettings),
   },
   {
-    title: 'Uygulama Ayarlari',
+    title: 'Uygulama Ayarları',
     icon: 'settings-outline',
     permission: 'VIEW_JOBS',
-    state: 'Ac',
+    state: 'Aç',
     onPress: () => router.push(routes.appSettings),
   },
   {
-    title: 'Hakkinda',
+    title: 'Hakkında',
     icon: 'information-circle-outline',
     permission: 'VIEW_JOBS',
     state: 'PVC Studio',
@@ -127,7 +127,7 @@ export function MoreScreen() {
 
   return (
     <AppScreen>
-      <AppHeader title="Diger" subtitle={`${access.profile.label} rolu icin acik ekranlar.`} />
+      <AppHeader title="Diğer" subtitle={`${access.profile.label} rolü için açık ekranlar.`} />
       <View style={styles.statusCard}>
         <Ionicons
           name={firebaseReady ? 'cloud-done-outline' : 'cloud-offline-outline'}
@@ -137,7 +137,7 @@ export function MoreScreen() {
         <View style={styles.statusText}>
           <Text style={styles.statusTitle}>Firebase</Text>
           <Text style={styles.statusCaption}>
-            {firebaseReady ? 'Bulut yedekleme hazir' : 'Config girilmedi, lokal mod aktif'}
+            {firebaseReady ? 'Bulut yedekleme hazır' : 'Config girilmedi, lokal mod aktif'}
           </Text>
         </View>
       </View>
@@ -147,7 +147,7 @@ export function MoreScreen() {
             <View style={styles.optionRow}>
               <Ionicons name={option.icon} size={23} color={colors.primary} />
               <Text style={styles.optionTitle}>{option.title}</Text>
-              <Text style={styles.optionState}>{option.state ?? 'Ac'}</Text>
+              <Text style={styles.optionState}>{option.state ?? 'Aç'}</Text>
             </View>
           </AppCard>
         ))}
