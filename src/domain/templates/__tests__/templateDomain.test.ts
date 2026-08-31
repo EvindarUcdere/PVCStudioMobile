@@ -9,7 +9,7 @@ import { systemTemplates } from '../../../database/seeds/systemTemplates';
 
 describe('system templates', () => {
   it('contains active system templates with unique ids', () => {
-    expect(systemTemplates).toHaveLength(40);
+    expect(systemTemplates).toHaveLength(41);
     expect(new Set(systemTemplates.map((template) => template.id)).size).toBe(systemTemplates.length);
     expect(
       systemTemplates.every((template) => template.source === 'system' && template.isActive),
@@ -124,15 +124,22 @@ describe('system templates', () => {
     ]);
   });
 
-  it('contains a one-side sloped special window template', () => {
-    const sloped = systemTemplates.find((template) => template.id === 'tpl-sloped-right-window');
+  it('contains one-side sloped special window templates for both short sides', () => {
+    const rightShort = systemTemplates.find((template) => template.id === 'tpl-sloped-right-window');
+    const leftShort = systemTemplates.find((template) => template.id === 'tpl-sloped-left-window');
 
-    expect(sloped?.category).toBe('special');
-    expect(sloped?.rootNode.type).toBe('frame');
-    if (sloped?.rootNode.type === 'frame') {
-      expect(sloped.rootNode.shape).toEqual({ type: 'sloped-top', highSide: 'left', shoulderRatio: 0.25 });
+    expect(rightShort?.category).toBe('special');
+    expect(leftShort?.category).toBe('special');
+    expect(rightShort?.rootNode.type).toBe('frame');
+    expect(leftShort?.rootNode.type).toBe('frame');
+    if (rightShort?.rootNode.type === 'frame') {
+      expect(rightShort.rootNode.shape).toEqual({ type: 'sloped-top', highSide: 'left', shoulderRatio: 0.25 });
     }
-    expect(collectPanels(sloped!.rootNode).map((panel) => panel.openingType)).toEqual(['fixed']);
+    if (leftShort?.rootNode.type === 'frame') {
+      expect(leftShort.rootNode.shape).toEqual({ type: 'sloped-top', highSide: 'right', shoulderRatio: 0.25 });
+    }
+    expect(collectPanels(rightShort!.rootNode).map((panel) => panel.openingType)).toEqual(['fixed']);
+    expect(collectPanels(leftShort!.rootNode).map((panel) => panel.openingType)).toEqual(['fixed']);
   });
 
   it('contains a roller shutter only template', () => {
@@ -266,6 +273,24 @@ describe('createDesignFromTemplate', () => {
       expect(project.rootNode.productType).toBe('glassless_production');
     }
     expect(project.quantity).toBe(20);
+    expect(() => designProjectSchema.parse(project)).not.toThrow();
+  });
+
+  it('can override one-side sloped shape from entered short and long side measurements', () => {
+    const template = systemTemplates.find((item) => item.id === 'tpl-sloped-left-window')!;
+    const project = createDesignFromTemplate({
+      template,
+      name: 'Ozel Eğimli Pencere',
+      width: 1300,
+      height: 1800,
+      quantity: 1,
+      rootShapeOverride: { type: 'sloped-top', highSide: 'right', shoulderRatio: 0.375 },
+    });
+
+    expect(project.rootNode.type).toBe('frame');
+    if (project.rootNode.type === 'frame') {
+      expect(project.rootNode.shape).toEqual({ type: 'sloped-top', highSide: 'right', shoulderRatio: 0.375 });
+    }
     expect(() => designProjectSchema.parse(project)).not.toThrow();
   });
 });

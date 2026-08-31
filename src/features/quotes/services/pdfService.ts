@@ -3014,7 +3014,7 @@ function getSlopedTopPointsForPdf(
   highSide: 'left' | 'right',
   shoulderRatio = 0.24,
 ): PdfPoint[] {
-  const drop = height * Math.min(0.55, Math.max(0.08, shoulderRatio));
+  const drop = height * Math.min(0.75, Math.max(0.02, shoulderRatio));
   const leftTopY = highSide === 'left' ? y : y + drop;
   const rightTopY = highSide === 'right' ? y : y + drop;
 
@@ -3065,7 +3065,7 @@ function buildSlopedTopDimensions(
   highSide: 'left' | 'right',
   shoulderRatio: number,
 ): string {
-  const dropMm = designHeight * Math.min(0.55, Math.max(0.08, shoulderRatio));
+  const dropMm = designHeight * Math.min(0.75, Math.max(0.02, shoulderRatio));
   const lowSideHeightMm = Math.round(designHeight - dropMm);
   const topLengthMm = Math.round(Math.sqrt(designWidth * designWidth + dropMm * dropMm));
   const points = getSlopedTopPointsForPdf(frame.x, frame.y, frame.width, frame.height, highSide, shoulderRatio);

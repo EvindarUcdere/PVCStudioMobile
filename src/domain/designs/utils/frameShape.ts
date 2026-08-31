@@ -61,7 +61,7 @@ export function getSlopedHighSide(frame: FrameNode): 'left' | 'right' {
 
 export function getSlopedShoulderRatio(frame: FrameNode): number {
   if (frame.shape && typeof frame.shape === 'object' && frame.shape.type === 'sloped-top') {
-    return Math.min(0.5, Math.max(0.08, frame.shape.shoulderRatio ?? 0.24));
+    return Math.min(0.75, Math.max(0.02, frame.shape.shoulderRatio ?? 0.24));
   }
 
   return 0.24;

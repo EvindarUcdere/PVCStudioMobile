@@ -47,7 +47,7 @@ const frameShapeSchema = z.union([
   z.object({
     type: z.literal('sloped-top'),
     highSide: z.enum(['left', 'right']).optional(),
-    shoulderRatio: z.number().min(0.08).max(0.5).optional(),
+    shoulderRatio: z.number().min(0.02).max(0.75).optional(),
   }),
 ]);
 

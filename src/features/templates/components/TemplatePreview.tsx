@@ -127,7 +127,7 @@ function getSlopedTopPoints(
   highSide: 'left' | 'right',
   shoulderRatio: number,
 ): PreviewPoint[] {
-  const drop = height * Math.min(0.5, Math.max(0.08, shoulderRatio));
+  const drop = height * Math.min(0.75, Math.max(0.02, shoulderRatio));
 
   if (highSide === 'right') {
     return [
@@ -549,6 +549,7 @@ export const TemplatePreview = memo(function TemplatePreview({
     [rootNode, viewBoxHeight],
   );
   const isSingleTrianglePanel = frameIsTriangle && panels.length === 1;
+  const isSingleSlopedPanel = frameIsSloped && panels.length === 1;
   const shutterOnly = rootNode.type === 'frame' && rootNode.productType === 'roller_shutter_only';
   const glasslessProduction = rootNode.type === 'frame' && rootNode.productType === 'glassless_production';
 
@@ -598,7 +599,18 @@ export const TemplatePreview = memo(function TemplatePreview({
           strokeWidth={1.4}
         />
       ) : null}
-      {isSingleTrianglePanel ? (
+      {isSingleSlopedPanel ? (
+        <PreviewSlopedFixedPanel
+          x={padding}
+          y={padding}
+          width={viewBoxWidth - padding * 2}
+          height={viewBoxHeight - padding * 2}
+          highSide={slopedHighSide}
+          shoulderRatio={slopedShoulderRatio}
+          inset={frameInset}
+          profilePalette={profilePalette}
+        />
+      ) : isSingleTrianglePanel ? (
         <PreviewTriangleFixedPanel
           x={padding}
           y={padding}
@@ -771,6 +783,56 @@ function PreviewTriangleFixedPanel({
       />
       <Path
         d={getInsetTriangleFramePath(x, y, width, height, peakRatio, glassInset)}
+        fill="#D8E6F5"
+        stroke="#AEBBB7"
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+    </G>
+  );
+}
+
+function PreviewSlopedFixedPanel({
+  x,
+  y,
+  width,
+  height,
+  highSide,
+  shoulderRatio,
+  inset,
+  profilePalette,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  highSide: 'left' | 'right';
+  shoulderRatio: number;
+  inset: number;
+  profilePalette: ProfilePalette;
+}) {
+  const firstInset = inset + 4;
+  const beadInset = firstInset + 6;
+  const glassInset = beadInset + 5;
+
+  return (
+    <G>
+      <Path
+        d={getInsetSlopedTopFramePath(x, y, width, height, highSide, shoulderRatio, firstInset)}
+        fill="none"
+        stroke={profilePalette.inner}
+        strokeWidth={3}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getInsetSlopedTopFramePath(x, y, width, height, highSide, shoulderRatio, beadInset)}
+        fill="none"
+        stroke={profilePalette.stroke}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={getInsetSlopedTopFramePath(x, y, width, height, highSide, shoulderRatio, glassInset)}
         fill="#D8E6F5"
         stroke="#AEBBB7"
         strokeWidth={1}

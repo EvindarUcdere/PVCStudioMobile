@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
+import type { UseFormSetError } from 'react-hook-form';
 import {
   ActivityIndicator,
   Alert,
@@ -27,7 +28,13 @@ import { getCompanyProfile } from '../../../database/repositories/CompanyProfile
 import { Customer } from '../../../domain/customers/entities/Customer';
 import { defaultProfileColorId } from '../../../domain/designs/colors/profileColorOptions';
 import { ProfileSystemSelection } from '../../../domain/designs/entities/ProfileSystemSelection';
+import type { FrameShape } from '../../../domain/designs/entities/FrameNode';
 import { getDefaultProfileSystemPriceOption } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
+import {
+  getSlopedHighSide,
+  getSlopedShoulderRatio,
+  isSlopedTopFrame,
+} from '../../../domain/designs/utils/frameShape';
 import {
   isGlasslessProductionDesign,
   isRollerShutterOnlyDesign,
@@ -45,7 +52,11 @@ import { listProductionProfileSystemsFromCloud } from '../../../services/firebas
 import { createFallbackDemoProfileSystems } from '../../quotes/services/pdfDataPreparationService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
-import { sanitizeIntegerInput } from '../../../utils/inputValidation';
+import {
+  maxDesignMeasurementMm,
+  minDesignMeasurementMm,
+  sanitizeIntegerInput,
+} from '../../../utils/inputValidation';
 import { CustomerSelector } from '../../customers/components/CustomerSelector';
 import { createTemplateService } from '../../templates/services/templateService';
 import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
@@ -55,6 +66,7 @@ type FormValues = {
   jobName: string;
   width: string;
   height: string;
+  shortHeight: string;
   quantity: string;
 };
 
@@ -81,7 +93,7 @@ export function CreateDesignFromTemplateScreen() {
     reset,
     setError: setFieldError,
   } = useForm<FormValues>({
-    defaultValues: { name: '', jobName: '', width: '', height: '', quantity: '1' },
+    defaultValues: { name: '', jobName: '', width: '', height: '', shortHeight: '', quantity: '1' },
   });
   const watchedValues = useWatch({ control });
   const hasUnsavedInput =
@@ -89,6 +101,7 @@ export function CreateDesignFromTemplateScreen() {
     Boolean(watchedValues.jobName?.trim()) ||
     Boolean(watchedValues.width?.trim()) ||
     Boolean(watchedValues.height?.trim()) ||
+    Boolean(watchedValues.shortHeight?.trim()) ||
     watchedValues.quantity !== '1' ||
     selectedCustomerId !== null;
 
@@ -132,6 +145,7 @@ export function CreateDesignFromTemplateScreen() {
             jobName: '',
             width: String(selectedTemplate.defaultWidth),
             height: String(selectedTemplate.defaultHeight),
+            shortHeight: getSlopedTemplateShortHeight(selectedTemplate),
             quantity: '1',
           });
         }
@@ -148,6 +162,11 @@ export function CreateDesignFromTemplateScreen() {
 
   async function submit(values: FormValues) {
     if (!template || saveInFlightRef.current || isSaving) {
+      return;
+    }
+
+    const rootShapeOverride = parseRootShapeOverride(template, values, setFieldError);
+    if (rootShapeOverride === 'invalid') {
       return;
     }
 
@@ -191,6 +210,7 @@ export function CreateDesignFromTemplateScreen() {
         templateId: template.id,
         ...parsed.data,
         profileSystem: toDesignProfileSystemSelection(selectedProfileSystem),
+        rootShapeOverride,
         rollerShutterColorId: shutterOnly ? selectedRollerShutterColorId : null,
         rollerShutterQualityId: shutterOnly ? selectedRollerShutterQualityId : null,
       });
@@ -227,6 +247,7 @@ export function CreateDesignFromTemplateScreen() {
 
   const shutterOnly = isTemplateRollerShutterOnly(template);
   const glasslessProduction = isTemplateGlasslessProduction(template);
+  const slopedTemplate = isSlopedTemplate(template);
 
   return (
     <KeyboardAvoidingView
@@ -266,20 +287,52 @@ export function CreateDesignFromTemplateScreen() {
               onSelectQuality={setSelectedRollerShutterQualityId}
             />
           ) : null}
-          <FormField
-            control={control}
-            name="width"
-            label={shutterOnly ? 'Panjur genisligi (mm)' : 'Genişlik (mm)'}
-            keyboardType="numeric"
-            sanitize={sanitizeIntegerInput}
-          />
-          <FormField
-            control={control}
-            name="height"
-            label={shutterOnly ? 'Panjur yuksekligi (mm)' : 'Yükseklik (mm)'}
-            keyboardType="numeric"
-            sanitize={sanitizeIntegerInput}
-          />
+          {slopedTemplate ? (
+            <View style={styles.selectorPanel}>
+              <Text style={styles.selectorTitle}>Eğim ölçüsü</Text>
+              <Text style={styles.selectorCaption}>
+                Genişlik, uzun kenar ve kısa kenar girilir; üst eğim bu iki kenarın farkından hesaplanır.
+              </Text>
+              <FormField
+                control={control}
+                name="width"
+                label="Genişlik (mm)"
+                keyboardType="numeric"
+                sanitize={sanitizeIntegerInput}
+              />
+              <FormField
+                control={control}
+                name="height"
+                label="Uzun kenar (mm)"
+                keyboardType="numeric"
+                sanitize={sanitizeIntegerInput}
+              />
+              <FormField
+                control={control}
+                name="shortHeight"
+                label={`${getSlopedShortSideLabel(template)} kısa kenar (mm)`}
+                keyboardType="numeric"
+                sanitize={sanitizeIntegerInput}
+              />
+            </View>
+          ) : (
+            <>
+              <FormField
+                control={control}
+                name="width"
+                label={shutterOnly ? 'Panjur genisligi (mm)' : 'Genişlik (mm)'}
+                keyboardType="numeric"
+                sanitize={sanitizeIntegerInput}
+              />
+              <FormField
+                control={control}
+                name="height"
+                label={shutterOnly ? 'Panjur yuksekligi (mm)' : 'Yükseklik (mm)'}
+                keyboardType="numeric"
+                sanitize={sanitizeIntegerInput}
+              />
+            </>
+          )}
           <FormField
             control={control}
             name="quantity"
@@ -600,6 +653,76 @@ function confirmBack(hasUnsavedInput: boolean) {
 function nullableTrim(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+}
+
+function isSlopedTemplate(template: DesignTemplate): boolean {
+  return template.rootNode.type === 'frame' && isSlopedTopFrame(template.rootNode);
+}
+
+function getSlopedTemplateShortHeight(template: DesignTemplate): string {
+  if (!isSlopedTemplate(template) || template.rootNode.type !== 'frame') {
+    return '';
+  }
+
+  return String(Math.round(template.defaultHeight * (1 - getSlopedShoulderRatio(template.rootNode))));
+}
+
+function getSlopedShortSideLabel(template: DesignTemplate): string {
+  if (!isSlopedTemplate(template) || template.rootNode.type !== 'frame') {
+    return 'Kısa';
+  }
+
+  return getSlopedHighSide(template.rootNode) === 'left' ? 'Sağ' : 'Sol';
+}
+
+function parseRootShapeOverride(
+  template: DesignTemplate,
+  values: FormValues,
+  setFieldError: UseFormSetError<FormValues>,
+): FrameShape | undefined | 'invalid' {
+  if (!isSlopedTemplate(template) || template.rootNode.type !== 'frame') {
+    return undefined;
+  }
+
+  const longHeight = Number(values.height);
+  const shortHeight = Number(values.shortHeight);
+  if (!isValidDesignMeasurement(longHeight)) {
+    setFieldError('height', { message: 'Uzun kenar ölçüsü geçerli değil.' });
+    return 'invalid';
+  }
+
+  if (!isValidDesignMeasurement(shortHeight)) {
+    setFieldError('shortHeight', { message: 'Kısa kenar ölçüsü geçerli değil.' });
+    return 'invalid';
+  }
+
+  if (shortHeight >= longHeight) {
+    setFieldError('shortHeight', { message: 'Kısa kenar, uzun kenardan küçük olmalı.' });
+    return 'invalid';
+  }
+
+  const shoulderRatio = (longHeight - shortHeight) / longHeight;
+  if (shoulderRatio < 0.02 || shoulderRatio > 0.75) {
+    setFieldError('shortHeight', {
+      message: 'Kısa kenar eğim farkı uzun kenarın %2 ile %75 aralığında olmalı.',
+    });
+    return 'invalid';
+  }
+
+  return {
+    type: 'sloped-top',
+    highSide: getSlopedHighSide(template.rootNode),
+    shoulderRatio,
+  };
+}
+
+function isValidDesignMeasurement(value: number): boolean {
+  return (
+    Number.isFinite(value) &&
+    Number.isInteger(value) &&
+    value >= minDesignMeasurementMm &&
+    value <= maxDesignMeasurementMm
+  );
 }
 
 const styles = StyleSheet.create({

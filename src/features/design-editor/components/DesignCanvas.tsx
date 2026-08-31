@@ -182,6 +182,10 @@ export const DesignCanvas = memo(function DesignCanvas({
   const gableShoulderRatio = frameNode ? getGableShoulderRatio(frameNode) : 0.34;
   const slopedHighSide = frameNode ? getSlopedHighSide(frameNode) : 'left';
   const slopedShoulderRatio = frameNode ? getSlopedShoulderRatio(frameNode) : 0.24;
+  const slopedDropPx = layoutState.layout
+    ? layoutState.layout.frameBounds.height * slopedShoulderRatio
+    : 0;
+  const slopedShortSideMm = Math.round(design.height * (1 - slopedShoulderRatio));
   const framePath = layoutState.layout
     ? frameIsTriangle
       ? getTriangleFramePath(
@@ -358,14 +362,51 @@ export const DesignCanvas = memo(function DesignCanvas({
               )}
               label={`${design.width} mm`}
             />
-            <DimensionLine
-              orientation="vertical"
-              x1={layoutState.layout.frameBounds.x - 12}
-              y1={layoutState.layout.frameBounds.y}
-              x2={layoutState.layout.frameBounds.x - 12}
-              y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
-              label={`${design.height} mm`}
-            />
+            {frameIsSloped ? (
+              <>
+                <DimensionLine
+                  orientation="vertical"
+                  x1={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x - 12
+                      : layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                  }
+                  y1={layoutState.layout.frameBounds.y}
+                  x2={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x - 12
+                      : layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                  }
+                  y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+                  label={`${design.height} mm`}
+                />
+                <DimensionLine
+                  orientation="vertical"
+                  x1={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                      : layoutState.layout.frameBounds.x - 12
+                  }
+                  y1={layoutState.layout.frameBounds.y + slopedDropPx}
+                  x2={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                      : layoutState.layout.frameBounds.x - 12
+                  }
+                  y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+                  label={`${slopedShortSideMm} mm`}
+                />
+              </>
+            ) : (
+              <DimensionLine
+                orientation="vertical"
+                x1={layoutState.layout.frameBounds.x - 12}
+                y1={layoutState.layout.frameBounds.y}
+                x2={layoutState.layout.frameBounds.x - 12}
+                y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+                label={`${design.height} mm`}
+              />
+            )}
           </Svg>
         ) : null}
       </View>
@@ -542,6 +583,13 @@ export const DesignCanvas = memo(function DesignCanvas({
                 hasInsectScreen={Boolean(
                   panelNodeById.get(layoutState.layout.panelBounds[0]?.nodeId ?? '')?.insectScreen,
                 )}
+                infillType={
+                  glasslessProduction
+                    ? 'empty'
+                    : panelNodeById.get(layoutState.layout.panelBounds[0]?.nodeId ?? '')?.glass?.glassTypeId === 'pvc-panel'
+                    ? 'pvc_panel'
+                    : 'glass'
+                }
                 profilePalette={profilePalette}
               />
             ) : frameIsTriangle ? (
@@ -1301,6 +1349,33 @@ function SlopedFixedPanel({
   const beadInset = sashInset + Math.max(8, thickness * 0.42);
   const gasketInset = beadInset + Math.max(5, thickness * 0.22);
   const glassInset = gasketInset + Math.max(8, thickness * 0.34);
+  const sashPath = getInsetSlopedTopFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    highSide,
+    shoulderRatio,
+    sashInset,
+  );
+  const beadPath = getInsetSlopedTopFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    highSide,
+    shoulderRatio,
+    beadInset,
+  );
+  const gasketPath = getInsetSlopedTopFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    highSide,
+    shoulderRatio,
+    gasketInset,
+  );
   const glassPoints = getInsetSlopedTopPoints(
     frame.x,
     frame.y,
@@ -1315,45 +1390,23 @@ function SlopedFixedPanel({
   return (
     <G>
       <Path
-        d={getInsetSlopedTopFramePath(
-          frame.x,
-          frame.y,
-          frame.width,
-          frame.height,
-          highSide,
-          shoulderRatio,
-          sashInset,
-        )}
-        fill="none"
+        d={`${sashPath} ${beadPath}`}
+        fill={profilePalette.highlight}
+        fillRule="evenodd"
         stroke={selected ? colors.primary : profilePalette.mid}
-        strokeWidth={Math.max(5, thickness * 0.38)}
+        strokeWidth={selected ? 2.2 : 1.1}
         strokeLinejoin="round"
       />
       <Path
-        d={getInsetSlopedTopFramePath(
-          frame.x,
-          frame.y,
-          frame.width,
-          frame.height,
-          highSide,
-          shoulderRatio,
-          beadInset,
-        )}
-        fill="none"
-        stroke={profilePalette.highlight}
-        strokeWidth={2}
+        d={`${beadPath} ${gasketPath}`}
+        fill={profilePalette.mid}
+        fillRule="evenodd"
+        stroke={profilePalette.stroke}
+        strokeWidth={1}
         strokeLinejoin="round"
       />
       <Path
-        d={getInsetSlopedTopFramePath(
-          frame.x,
-          frame.y,
-          frame.width,
-          frame.height,
-          highSide,
-          shoulderRatio,
-          gasketInset,
-        )}
+        d={gasketPath}
         fill="none"
         stroke={profilePalette.gasket}
         strokeWidth={1.8}
@@ -1474,6 +1527,7 @@ function TriangleFixedPanel({
   thickness,
   selected,
   hasInsectScreen,
+  infillType,
   profilePalette,
 }: {
   frame: NodeBounds;
@@ -1481,12 +1535,39 @@ function TriangleFixedPanel({
   thickness: number;
   selected: boolean;
   hasInsectScreen: boolean;
+  infillType: 'glass' | 'pvc_panel' | 'empty';
   profilePalette: ProfilePalette;
 }) {
+  const isPvcPanel = infillType === 'pvc_panel';
+  const isEmpty = infillType === 'empty';
   const firstInset = Math.max(8, thickness + 4);
   const beadInset = firstInset + Math.max(8, thickness * 0.42);
   const gasketInset = beadInset + Math.max(4, thickness * 0.22);
   const glassInset = gasketInset + Math.max(7, thickness * 0.34);
+  const sashPath = getInsetTriangleFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    peakRatio,
+    firstInset,
+  );
+  const beadPath = getInsetTriangleFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    peakRatio,
+    beadInset,
+  );
+  const gasketPath = getInsetTriangleFramePath(
+    frame.x,
+    frame.y,
+    frame.width,
+    frame.height,
+    peakRatio,
+    gasketInset,
+  );
   const glassPath = getInsetTriangleFramePath(
     frame.x,
     frame.y,
@@ -1505,42 +1586,23 @@ function TriangleFixedPanel({
   return (
     <G>
       <Path
-        d={getInsetTriangleFramePath(
-          frame.x,
-          frame.y,
-          frame.width,
-          frame.height,
-          peakRatio,
-          firstInset,
-        )}
-        fill="none"
+        d={`${sashPath} ${beadPath}`}
+        fill={profilePalette.highlight}
+        fillRule="evenodd"
         stroke={profilePalette.mid}
-        strokeWidth={Math.max(4, thickness * 0.35)}
+        strokeWidth={selected ? 2.2 : 1.1}
         strokeLinejoin="round"
       />
       <Path
-        d={getInsetTriangleFramePath(
-          frame.x,
-          frame.y,
-          frame.width,
-          frame.height,
-          peakRatio,
-          beadInset,
-        )}
-        fill="none"
-        stroke={profilePalette.highlight}
-        strokeWidth={2}
+        d={`${beadPath} ${gasketPath}`}
+        fill={profilePalette.mid}
+        fillRule="evenodd"
+        stroke={profilePalette.stroke}
+        strokeWidth={1}
         strokeLinejoin="round"
       />
       <Path
-        d={getInsetTriangleFramePath(
-          frame.x,
-          frame.y,
-          frame.width,
-          frame.height,
-          peakRatio,
-          gasketInset,
-        )}
+        d={gasketPath}
         fill="none"
         stroke={profilePalette.gasket}
         strokeWidth={1.8}
@@ -1548,9 +1610,10 @@ function TriangleFixedPanel({
       />
       <Path
         d={glassPath}
-        fill="url(#glassGradient)"
-        stroke="#AEBBB7"
-        strokeWidth={1.2}
+        fill={isEmpty ? '#FBFDFB' : isPvcPanel ? '#F3F5F1' : 'url(#glassGradient)'}
+        stroke={isEmpty ? '#C9D4CF' : '#AEBBB7'}
+        {...(isEmpty ? { strokeDasharray: [5, 4] } : {})}
+        strokeWidth={isEmpty ? 1.4 : 1.2}
         strokeLinejoin="round"
       />
       <Path
@@ -1568,27 +1631,44 @@ function TriangleFixedPanel({
         strokeWidth={0.9}
         strokeLinejoin="round"
       />
+      {isEmpty ? (
+        <SvgText
+          x={glassBounds.x + glassBounds.width / 2}
+          y={glassBounds.y + glassBounds.height * 0.58}
+          fill={colors.textSecondary}
+          fontSize={11}
+          fontWeight="700"
+          textAnchor="middle"
+        >
+          CAMSIZ
+        </SvgText>
+      ) : isPvcPanel ? (
+        <TrianglePvcPanelLines bounds={glassBounds} />
+      ) : (
+        <>
+          <Line
+            x1={glassBounds.x + glassBounds.width * 0.18}
+            y1={glassBounds.y + glassBounds.height * 0.52}
+            x2={glassBounds.x + glassBounds.width * 0.68}
+            y2={glassBounds.y + glassBounds.height * 0.12}
+            stroke="#FFFFFF"
+            strokeOpacity={0.55}
+            strokeWidth={1.2}
+          />
+          <Line
+            x1={glassBounds.x + glassBounds.width * 0.28}
+            y1={glassBounds.y + glassBounds.height * 0.78}
+            x2={glassBounds.x + glassBounds.width * 0.86}
+            y2={glassBounds.y + glassBounds.height * 0.28}
+            stroke="#FFFFFF"
+            strokeOpacity={0.36}
+            strokeWidth={1}
+          />
+        </>
+      )}
       {hasInsectScreen ? (
         <TriangleInsectScreenOverlay frame={frame} peakRatio={peakRatio} inset={glassInset + 12} />
       ) : null}
-      <Line
-        x1={glassBounds.x + glassBounds.width * 0.18}
-        y1={glassBounds.y + glassBounds.height * 0.52}
-        x2={glassBounds.x + glassBounds.width * 0.68}
-        y2={glassBounds.y + glassBounds.height * 0.12}
-        stroke="#FFFFFF"
-        strokeOpacity={0.55}
-        strokeWidth={1.2}
-      />
-      <Line
-        x1={glassBounds.x + glassBounds.width * 0.28}
-        y1={glassBounds.y + glassBounds.height * 0.78}
-        x2={glassBounds.x + glassBounds.width * 0.86}
-        y2={glassBounds.y + glassBounds.height * 0.28}
-        stroke="#FFFFFF"
-        strokeOpacity={0.36}
-        strokeWidth={1}
-      />
       {selected ? (
         <>
           <Circle
@@ -1918,6 +1998,9 @@ function GableTopFixedPanel({
   const gasketInset = beadInset + Math.max(4, thickness * 0.22);
   const glassInset = gasketInset + Math.max(7, thickness * 0.34);
   const outer = getTrianglePoints(frame.x, frame.y, frame.width, frame.height, peakRatio);
+  const sashPoints = getInsetPolygonPoints(outer, firstInset);
+  const beadPoints = getInsetPolygonPoints(outer, beadInset);
+  const gasketPoints = getInsetPolygonPoints(outer, gasketInset);
   const glassPoints = getInsetPolygonPoints(outer, glassInset);
   const glassBounds = getPolygonBounds(glassPoints);
   const isPvcPanel = infillType === 'pvc_panel';
@@ -1930,21 +2013,23 @@ function GableTopFixedPanel({
   return (
     <G>
       <Path
-        d={polygonToPath(getInsetPolygonPoints(outer, firstInset))}
-        fill="none"
+        d={`${polygonToPath(sashPoints)} ${polygonToPath(beadPoints)}`}
+        fill={profilePalette.highlight}
+        fillRule="evenodd"
         stroke={selected ? colors.primary : profilePalette.mid}
-        strokeWidth={Math.max(4, thickness * 0.35)}
+        strokeWidth={selected ? 2.2 : 1.1}
         strokeLinejoin="round"
       />
       <Path
-        d={polygonToPath(getInsetPolygonPoints(outer, beadInset))}
-        fill="none"
-        stroke={profilePalette.highlight}
-        strokeWidth={2}
+        d={`${polygonToPath(beadPoints)} ${polygonToPath(gasketPoints)}`}
+        fill={profilePalette.mid}
+        fillRule="evenodd"
+        stroke={profilePalette.stroke}
+        strokeWidth={1}
         strokeLinejoin="round"
       />
       <Path
-        d={polygonToPath(getInsetPolygonPoints(outer, gasketInset))}
+        d={polygonToPath(gasketPoints)}
         fill="none"
         stroke={profilePalette.gasket}
         strokeWidth={1.8}
@@ -2745,7 +2830,7 @@ function getSlopedTopPoints(
   highSide: 'left' | 'right',
   shoulderRatio: number,
 ): Point[] {
-  const drop = height * Math.min(0.5, Math.max(0.08, shoulderRatio));
+  const drop = height * Math.min(0.75, Math.max(0.02, shoulderRatio));
 
   if (highSide === 'right') {
     return [

@@ -2,6 +2,7 @@ import { createDesignFromTemplate } from '../../../domain/templates/factories/cr
 import { DesignRepository } from '../../../database/repositories/DesignRepository';
 import { TemplateRepository } from '../../../database/repositories/TemplateRepository';
 import { ProfileSystemSelection } from '../../../domain/designs/entities/ProfileSystemSelection';
+import type { FrameShape } from '../../../domain/designs/entities/FrameNode';
 import {
   getRollerShutterColorOption,
   getRollerShutterQualityOption,
@@ -17,6 +18,7 @@ export type CreateDesignFromTemplateFormInput = {
   jobName?: string | null | undefined;
   jobId?: string | null | undefined;
   profileSystem?: ProfileSystemSelection | null | undefined;
+  rootShapeOverride?: FrameShape | undefined;
   rollerShutterColorId?: string | null | undefined;
   rollerShutterQualityId?: string | null | undefined;
 };
@@ -42,6 +44,7 @@ export function createTemplateService(
         jobName: input.jobName ?? null,
         jobId: input.jobId ?? null,
         profileSystem: input.profileSystem ?? null,
+        rootShapeOverride: input.rootShapeOverride,
       });
 
       if (project.rootNode.type === 'frame' && project.rootNode.rollerShutter?.enabled) {

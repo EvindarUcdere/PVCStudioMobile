@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { DesignProject } from '../../designs/entities/DesignProject';
+import type { FrameShape } from '../../designs/entities/FrameNode';
 import { ProfileSystemSelection } from '../../designs/entities/ProfileSystemSelection';
 import { DomainValidationError } from '../../designs/errors';
 import { designProjectSchema } from '../../designs/schemas/designProjectSchema';
@@ -25,6 +26,7 @@ export type CreateDesignFromTemplateInput = {
   jobName?: string | null;
   jobId?: string | null;
   profileSystem?: ProfileSystemSelection | null;
+  rootShapeOverride?: FrameShape | undefined;
 };
 
 export const createDesignFromTemplateInputSchema = z.object({
@@ -47,6 +49,7 @@ export function createDesignFromTemplate({
   jobName = null,
   jobId = null,
   profileSystem = null,
+  rootShapeOverride,
 }: CreateDesignFromTemplateInput): DesignProject {
   const now = createIsoTimestamp();
   const project: DesignProject = {
@@ -72,6 +75,13 @@ export function createDesignFromTemplate({
     syncStatus: 'local',
     version: 1,
   };
+
+  if (rootShapeOverride && project.rootNode.type === 'frame') {
+    project.rootNode = {
+      ...project.rootNode,
+      shape: rootShapeOverride,
+    };
+  }
 
   if (isRollerShutterOnlyDesign(project) && project.rootNode.type === 'frame') {
     project.rootNode = {
