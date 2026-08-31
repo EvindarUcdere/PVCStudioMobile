@@ -1802,6 +1802,17 @@ const compatibilityGroupsByProfileType: Partial<
   ],
 };
 
+type ProfileEditorStep = 'profile' | 'cut' | 'glass' | 'accessory' | 'consumable' | 'verify';
+
+const profileEditorSteps: { value: ProfileEditorStep; label: string }[] = [
+  { value: 'profile', label: 'Profil karti' },
+  { value: 'cut', label: 'Kesim' },
+  { value: 'glass', label: 'Cam/dolgu' },
+  { value: 'accessory', label: 'Aksesuar' },
+  { value: 'consumable', label: 'Sarf' },
+  { value: 'verify', label: 'Dogrula' },
+];
+
 function MobileProfileEditor({
   values,
   profiles,
@@ -1868,6 +1879,7 @@ function MobileProfileEditor({
     compatibility: false,
     technical: false,
   });
+  const [activeStep, setActiveStep] = useState<ProfileEditorStep>('profile');
   const [pickerType, setPickerType] = useState<ProductionProfileType | null>(null);
   const [pickerSearch, setPickerSearch] = useState('');
   const [editingCutRule, setEditingCutRule] = useState<CompanyProductionRule | null>(null);
@@ -2039,9 +2051,16 @@ function MobileProfileEditor({
         </Pressable>
       </View>
 
+      <ProfileEditorStepTabs
+        steps={profileEditorSteps}
+        value={activeStep}
+        onSelect={setActiveStep}
+      />
+
       <AccordionSection
         title="Profil Bilgileri"
         subtitle="Kod, ad, tip ve stok boyu"
+        visible={activeStep === 'profile'}
         open={openSections.profile}
         onToggle={() => toggle('profile')}
       >
@@ -2097,6 +2116,7 @@ function MobileProfileEditor({
       <AccordionSection
         title="Üretim Ayarları"
         subtitle={readiness?.status === 'READY' ? 'Üretim bilgileri yeterli' : 'Üretim bilgisi eksik'}
+        visible={activeStep === 'profile'}
         open={openSections.production}
         onToggle={() => toggle('production')}
         tone={readiness?.status === 'READY' ? 'success' : 'warning'}
@@ -2172,6 +2192,7 @@ function MobileProfileEditor({
       <AccordionSection
         title="Kesim Hesaplari"
         subtitle={`${activeCutRules.length} aktif hesap`}
+        visible={activeStep === 'cut'}
         open={openSections.cutRules}
         onToggle={() => toggle('cutRules')}
       >
@@ -2223,6 +2244,7 @@ function MobileProfileEditor({
       <AccordionSection
         title="Cam Hesaplari"
         subtitle={`${activeGlazingRules.length} aktif hesap`}
+        visible={activeStep === 'glass'}
         open={openSections.glazingRules}
         onToggle={() => toggle('glazingRules')}
         tone={activeGlazingRules.some((rule) => rule.verificationStatus === 'DRAFT') ? 'warning' : undefined}
@@ -2278,6 +2300,7 @@ function MobileProfileEditor({
       <AccordionSection
         title="Aksesuar BOM Kurallari"
         subtitle={`${activeAccessoryRules.length} aktif kural`}
+        visible={activeStep === 'accessory'}
         open={openSections.accessoryRules}
         onToggle={() => toggle('accessoryRules')}
         tone={activeAccessoryRules.some((rule) => rule.verificationStatus === 'DRAFT') ? 'warning' : undefined}
@@ -2330,6 +2353,7 @@ function MobileProfileEditor({
       <AccordionSection
         title="Sarf Kurallari"
         subtitle={`${activeProcessingRules.length} aktif kural`}
+        visible={activeStep === 'consumable'}
         open={openSections.processingRules}
         onToggle={() => toggle('processingRules')}
         tone={activeProcessingRules.some((rule) => rule.verificationStatus === 'DRAFT') ? 'warning' : undefined}
@@ -2388,6 +2412,7 @@ function MobileProfileEditor({
               ? `${activeReinforcementCompatibilities.length} destek saci secili`
               : 'Destek saci secilmedi'
         }
+        visible={activeStep === 'verify'}
         open={openSections.reinforcement}
         onToggle={() => toggle('reinforcement')}
         tone={!isReinforcement && activeReinforcementCompatibilities.length === 0 ? 'warning' : undefined}
@@ -2430,6 +2455,7 @@ function MobileProfileEditor({
       <AccordionSection
         title="Sistemde Kullanılan Parçalar"
         subtitle={`${activeCompatibilities.length - activeReinforcementCompatibilities.length} parça seçili`}
+        visible={activeStep === 'verify'}
         open={openSections.compatibility}
         onToggle={() => toggle('compatibility')}
       >
@@ -2472,6 +2498,7 @@ function MobileProfileEditor({
               } alan mevcut`
             : 'Bilmiyorsanız boş bırakabilirsiniz'
         }
+        visible={activeStep === 'verify'}
         open={openSections.technical}
         onToggle={() => toggle('technical')}
       >
@@ -2571,6 +2598,7 @@ function AccordionSection({
   subtitle,
   open,
   tone,
+  visible = true,
   children,
   onToggle,
 }: {
@@ -2578,9 +2606,14 @@ function AccordionSection({
   subtitle?: string;
   open: boolean;
   tone?: 'success' | 'warning' | undefined;
+  visible?: boolean;
   children: ReactNode;
   onToggle: () => void;
 }) {
+  if (!visible) {
+    return null;
+  }
+
   return (
     <View style={styles.mobileAccordion}>
       <Pressable accessibilityRole="button" onPress={onToggle} style={styles.mobileAccordionHeader}>
@@ -2595,6 +2628,40 @@ function AccordionSection({
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primary} />
       </Pressable>
       {open ? <View style={styles.mobileAccordionBody}>{children}</View> : null}
+    </View>
+  );
+}
+
+function ProfileEditorStepTabs({
+  steps,
+  value,
+  onSelect,
+}: {
+  steps: { value: ProfileEditorStep; label: string }[];
+  value: ProfileEditorStep;
+  onSelect: (value: ProfileEditorStep) => void;
+}) {
+  return (
+    <View style={styles.profileStepTabs}>
+      {steps.map((step) => {
+        const selected = step.value === value;
+        return (
+          <Pressable
+            key={step.value}
+            accessibilityRole="button"
+            onPress={() => onSelect(step.value)}
+            style={({ pressed }) => [
+              styles.profileStepTab,
+              selected ? styles.profileStepTabSelected : null,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={[styles.profileStepTabText, selected ? styles.profileStepTabTextSelected : null]}>
+              {step.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -5877,6 +5944,34 @@ const styles = StyleSheet.create({
   mobileEditorTitleWrap: {
     flex: 1,
     gap: 2,
+  },
+  profileStepTabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  profileStepTab: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: controlSizes.small,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  profileStepTabSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  profileStepTabText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  profileStepTabTextSelected: {
+    color: colors.surface,
   },
   mobileAccordion: {
     backgroundColor: colors.surface,

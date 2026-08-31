@@ -159,6 +159,7 @@ export function StockScreen() {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<StockTypeFilter>(initialType);
   const [showForm, setShowForm] = useState(params.add === '1');
+  const [showLegacyStock, setShowLegacyStock] = useState(params.add === '1' || initialType !== 'all');
   const [showInactive, setShowInactive] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -210,6 +211,7 @@ export function StockScreen() {
         .includes(normalizedQuery);
     });
   }, [items, query, typeFilter]);
+  const legacyListItems = showLegacyStock ? visibleItems : [];
   const visibleRealInventoryItems = useMemo(() => {
     const normalizedQuery = realInventoryQuery.trim().toLocaleLowerCase('tr-TR');
     return realInventoryItems.filter((item) => {
@@ -286,6 +288,7 @@ export function StockScreen() {
       setEditingItemId(null);
       setForm({ ...defaultForm, type: nextType, unit: defaultUnitForType(nextType) });
       setShowForm(true);
+      setShowLegacyStock(true);
     }
   }, [params.add, params.type]);
 
@@ -487,6 +490,7 @@ export function StockScreen() {
 
   function startEditItem(item: StockItem) {
     setEditingItemId(item.id);
+    setShowLegacyStock(true);
     setForm({
       name: item.name,
       type: item.type,
@@ -533,10 +537,10 @@ export function StockScreen() {
           </View>
         ) : (
           <FlatList
-            data={visibleItems}
+            data={legacyListItems}
             keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={visibleItems.length === 0 ? styles.emptyList : styles.list}
+            contentContainerStyle={styles.list}
             ListHeaderComponent={
               <View style={styles.headerContent}>
                 <AppCard style={styles.summaryCard}>
@@ -739,10 +743,10 @@ export function StockScreen() {
                     </View>
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => setShowForm((current) => !current)}
+                      onPress={() => setShowLegacyStock((current) => !current)}
                       style={({ pressed }) => [styles.addButton, pressed ? styles.pressed : null]}
                     >
-                      <Ionicons name={showForm ? 'close' : 'add'} size={24} color={colors.surface} />
+                      <Ionicons name={showLegacyStock ? 'chevron-up' : 'chevron-down'} size={24} color={colors.surface} />
                     </Pressable>
                   </View>
                   <View style={styles.metricRow}>
@@ -751,41 +755,57 @@ export function StockScreen() {
                     <Metric label="Deger" value={formatCurrency(stockValue)} />
                   </View>
                   {error ? <Text style={styles.error}>{error}</Text> : null}
-                  <View style={styles.searchRow}>
-                    <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
-                    <TextInput
-                      accessibilityLabel="Stok ara"
-                      onChangeText={setQuery}
-                      placeholder="Urun, kod, tur veya not ara"
-                      placeholderTextColor={colors.textSecondary}
-                      style={styles.searchInput}
-                      value={query}
-                    />
-                  </View>
-                  <View style={styles.optionGroup}>
-                    <Text style={styles.optionLabel}>Kategori</Text>
-                    <View style={styles.chips}>
-                      <Chip label="Tumu" selected={typeFilter === 'all'} onPress={() => setTypeFilter('all')} />
-                      {typeOptions.map((type) => (
-                        <Chip
-                          key={type}
-                          label={stockItemTypeLabels[type]}
-                          selected={typeFilter === type}
-                          onPress={() => setTypeFilter(type)}
+                  {showLegacyStock ? (
+                    <>
+                      <View style={styles.legacyActionRow}>
+                        <AppButton
+                          label={showForm ? 'Eski Ekleme Formunu Kapat' : 'Eski Stok Urunu Ekle'}
+                          variant="secondary"
+                          onPress={() => setShowForm((current) => !current)}
+                          style={styles.flexButton}
                         />
-                      ))}
-                    </View>
-                  </View>
+                      </View>
+                      <View style={styles.searchRow}>
+                        <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+                        <TextInput
+                          accessibilityLabel="Stok ara"
+                          onChangeText={setQuery}
+                          placeholder="Urun, kod, tur veya not ara"
+                          placeholderTextColor={colors.textSecondary}
+                          style={styles.searchInput}
+                          value={query}
+                        />
+                      </View>
+                      <View style={styles.optionGroup}>
+                        <Text style={styles.optionLabel}>Kategori</Text>
+                        <View style={styles.chips}>
+                          <Chip label="Tumu" selected={typeFilter === 'all'} onPress={() => setTypeFilter('all')} />
+                          {typeOptions.map((type) => (
+                            <Chip
+                              key={type}
+                              label={stockItemTypeLabels[type]}
+                              selected={typeFilter === type}
+                              onPress={() => setTypeFilter(type)}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                    </>
+                  ) : (
+                    <Text style={styles.caption}>
+                      Uretim icin Gercek stok kullanilir. Eski liste yalnizca gecis ve fiyat uyumlulugu icin kapali tutulur.
+                    </Text>
+                  )}
                 </AppCard>
 
-                {items.length === 0 ? (
+                {showLegacyStock && items.length === 0 ? (
                   <AppCard style={styles.emptyStockCard}>
-                    <Text style={styles.sectionTitle}>Stok listen bos</Text>
+                    <Text style={styles.sectionTitle}>Eski liste bos</Text>
                     <Text style={styles.caption}>
-                      Test etmek icin ornek PVC profil, cam, panjur, sineklik ve aksesuar listesini yukleyin.
+                      Gecis testleri icin ornek PVC profil, cam, panjur, sineklik ve aksesuar listesini yukleyebilirsiniz.
                     </Text>
                     <AppButton
-                      label="Ornek stok ve aksesuar yukle"
+                      label="Ornek eski liste yukle"
                       loading={isSeeding}
                       disabled={isSeeding}
                       onPress={() => void loadSampleStock()}
@@ -793,7 +813,7 @@ export function StockScreen() {
                   </AppCard>
                 ) : null}
 
-                {showForm ? (
+                {showLegacyStock && showForm ? (
                 <AppCard style={styles.formCard}>
                   <View style={styles.formTitleRow}>
                     <Text style={styles.sectionTitle}>{editingItemId ? 'Stok urununu duzenle' : 'Stok urunu ekle'}</Text>
@@ -987,46 +1007,50 @@ export function StockScreen() {
                   />
                 </AppCard>
                 ) : null}
-                <View style={styles.listHeader}>
-                  <Text style={styles.resultCount}>{visibleItems.length} urun</Text>
-                  <AppButton
-                    label={showInactive ? 'Sadece Aktif' : 'Pasifleri Goster'}
-                    variant="secondary"
-                    onPress={() => setShowInactive((current) => !current)}
-                    style={styles.smallButton}
-                  />
-                </View>
-                {typeFilter === 'roller_shutter' ? (
-                  <AppCard style={styles.helpCard}>
-                    <Text style={styles.helpTitle}>Storbox panjur kitleri</Text>
-                    <Text style={styles.caption}>
-                      Kitler yuklendiyse aramada 1370 veya 1371 koduyla bulunur. Gormuyorsan asagidaki butonla
-                      panjur orneklerini Firebase stok listene ekle/guncelle.
-                    </Text>
+                {showLegacyStock ? (
+                  <>
+                    <View style={styles.listHeader}>
+                      <Text style={styles.resultCount}>{visibleItems.length} urun</Text>
+                      <AppButton
+                        label={showInactive ? 'Sadece Aktif' : 'Pasifleri Goster'}
+                        variant="secondary"
+                        onPress={() => setShowInactive((current) => !current)}
+                        style={styles.smallButton}
+                      />
+                    </View>
+                    {typeFilter === 'roller_shutter' ? (
+                      <AppCard style={styles.helpCard}>
+                        <Text style={styles.helpTitle}>Storbox panjur kitleri</Text>
+                        <Text style={styles.caption}>
+                          Kitler yuklendiyse aramada 1370 veya 1371 koduyla bulunur. Gormuyorsan asagidaki butonla
+                          panjur orneklerini Firebase stok listene ekle/guncelle.
+                        </Text>
+                        <AppButton
+                          label="Storbox panjur ve kitleri yukle/guncelle"
+                          variant="secondary"
+                          loading={isSeeding}
+                          disabled={isSeeding}
+                          onPress={() => void loadSampleStock()}
+                        />
+                      </AppCard>
+                    ) : null}
                     <AppButton
-                      label="Storbox panjur ve kitleri yukle/guncelle"
+                      label="Ornek eski stok ve aksesuar yukle"
                       variant="secondary"
                       loading={isSeeding}
                       disabled={isSeeding}
                       onPress={() => void loadSampleStock()}
+                      style={styles.seedButton}
                     />
-                  </AppCard>
+                    <View style={styles.tableHeader}>
+                      <Text style={[styles.tableHeaderText, styles.productCell]}>Urun</Text>
+                      <Text style={[styles.tableHeaderText, styles.typeCell]}>Tur</Text>
+                      <Text style={[styles.tableHeaderText, styles.quantityCell]}>Miktar</Text>
+                      <Text style={[styles.tableHeaderText, styles.priceCell]}>Alis</Text>
+                      <Text style={[styles.tableHeaderText, styles.statusCell]}>Durum</Text>
+                    </View>
+                  </>
                 ) : null}
-                <AppButton
-                  label="Ornek stok ve aksesuar yukle"
-                  variant="secondary"
-                  loading={isSeeding}
-                  disabled={isSeeding}
-                  onPress={() => void loadSampleStock()}
-                  style={styles.seedButton}
-                />
-                <View style={styles.tableHeader}>
-                  <Text style={[styles.tableHeaderText, styles.productCell]}>Urun</Text>
-                  <Text style={[styles.tableHeaderText, styles.typeCell]}>Tur</Text>
-                  <Text style={[styles.tableHeaderText, styles.quantityCell]}>Miktar</Text>
-                  <Text style={[styles.tableHeaderText, styles.priceCell]}>Alis</Text>
-                  <Text style={[styles.tableHeaderText, styles.statusCell]}>Durum</Text>
-                </View>
               </View>
             }
             renderItem={({ item }) => (
@@ -1036,7 +1060,7 @@ export function StockScreen() {
                 onToggleActive={() => void toggleActive(item)}
               />
             )}
-            ListEmptyComponent={
+            ListEmptyComponent={showLegacyStock ? (
               <EmptyState
                 title="Stok urunu yok"
                 description="Kullanmak isterseniz PVC, cam ve aksesuar stoklarini buradan takip edebilirsiniz."
@@ -1049,7 +1073,7 @@ export function StockScreen() {
                   />
                 }
               />
-            }
+            ) : null}
           />
         )}
       </AppScreen>
@@ -1491,6 +1515,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     justifyContent: 'space-between',
+  },
+  legacyActionRow: {
+    flexDirection: 'row',
+  },
+  flexButton: {
+    flex: 1,
   },
   readonlyTypeRow: {
     alignItems: 'center',
