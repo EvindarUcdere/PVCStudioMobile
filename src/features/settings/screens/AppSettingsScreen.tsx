@@ -13,6 +13,7 @@ import { UserPermission, UserRole, userRoleOptions } from '../../../domain/acces
 import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
 import { validateLicenseRolePassword } from '../../../services/firebase/licenseService';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { colors, controlSizes, radius, spacing, typography } from '../../../theme';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
@@ -87,7 +88,7 @@ export function AppSettingsScreen() {
       <AppHeader
         title="Uygulama Ayarları"
         subtitle="Firma, senkron ve temel uygulama tercihleri."
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       <View style={styles.statusCard}>
         <Ionicons

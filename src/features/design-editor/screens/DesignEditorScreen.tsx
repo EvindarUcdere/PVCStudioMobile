@@ -70,6 +70,7 @@ import { DesignStockNeedsCard } from '../components/DesignStockNeedsCard';
 import { DesignSpecificationPicker } from '../components/DesignSpecificationPicker';
 import { SelectedPanelSheet } from '../components/SelectedPanelSheet';
 import { useDesignEditor } from '../hooks/useDesignEditor';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 export function DesignEditorScreen() {
   const access = useCurrentUserAccess();
@@ -216,7 +217,7 @@ export function DesignEditorScreen() {
 
   function handleBack() {
     if (!isDirty) {
-      router.back();
+      navigateBackOrReplace();
       return;
     }
 
@@ -225,7 +226,7 @@ export function DesignEditorScreen() {
       'Cikarsaniz degisiklikler taslak olarak korunur. Yine de cikmak istiyor musunuz?',
       [
         { text: 'Vazgec', style: 'cancel' },
-        { text: 'Cik', onPress: () => router.back() },
+        { text: 'Cik', onPress: () => navigateBackOrReplace() },
       ],
     );
   }

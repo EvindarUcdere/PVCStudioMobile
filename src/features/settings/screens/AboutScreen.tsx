@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
 import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { colors, spacing, typography } from '../../../theme';
 
 const appVersion = '0.1.0';
@@ -16,7 +16,7 @@ export function AboutScreen() {
       <AppHeader
         title="Hakkında"
         subtitle="PVC Studio Mobile"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       <AppCard style={styles.heroCard}>
         <View style={styles.logoCircle}>

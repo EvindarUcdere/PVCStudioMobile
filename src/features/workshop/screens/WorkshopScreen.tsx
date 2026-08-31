@@ -33,6 +33,7 @@ import { controlSizes, colors, radius, spacing, typography } from '../../../them
 import { WorkshopProductionRecipeCard } from '../../design-editor/components/WorkshopProductionRecipeCard';
 import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
 import { shareJobProductionPdf, shareProductionPdf } from '../../quotes/services/pdfService';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 const workshopStatuses: JobStatus[] = ['approved', 'production', 'installation', 'done'];
 
@@ -244,7 +245,7 @@ export function WorkshopScreen() {
       <AppHeader
         title="Atolye"
         subtitle="Onaylanan, uretimdeki ve montajdaki isler"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       <TextInput
         accessibilityLabel="Atolye ara"

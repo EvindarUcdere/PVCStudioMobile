@@ -47,6 +47,7 @@ import { controlSizes, colors, radius, spacing, typography } from '../../../them
 import { sanitizeIntegerInput } from '../../../utils/inputValidation';
 import { CustomerSelector } from '../../customers/components/CustomerSelector';
 import { createTemplateService } from '../../templates/services/templateService';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 type FormValues = {
   name: string;
@@ -205,7 +206,7 @@ export function CreateDesignFromTemplateScreen() {
         <EmptyState
           title="Model bulunamadı"
           description={error ?? 'Seçilen model bulunamadı.'}
-          action={<AppButton label="Geri Dön" onPress={() => router.back()} />}
+          action={<AppButton label="Geri Dön" onPress={() => navigateBackOrReplace()} />}
         />
       </AppScreen>
     );
@@ -573,13 +574,13 @@ function isTemplateGlasslessProduction(template: DesignTemplate): boolean {
 
 function confirmBack(hasUnsavedInput: boolean) {
   if (!hasUnsavedInput) {
-    router.back();
+    navigateBackOrReplace();
     return;
   }
 
   Alert.alert('Değişiklikler kaybolacak', 'Bu tasarım henüz oluşturulmadı. Çıkmak istiyor musunuz?', [
     { text: 'Vazgeç', style: 'cancel' },
-    { text: 'Çık', style: 'destructive', onPress: () => router.back() },
+    { text: 'Çık', style: 'destructive', onPress: () => navigateBackOrReplace() },
   ]);
 }
 

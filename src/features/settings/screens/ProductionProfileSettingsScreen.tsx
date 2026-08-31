@@ -1,6 +1,6 @@
 /* eslint-disable react/no-unescaped-entities */
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ReactNode, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -76,6 +76,7 @@ import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceS
 import { ensureFirebaseUser } from '../../../services/firebase/firebaseAuthService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import {
   AdjustmentOperation,
   canVerifyProfileSystem,
@@ -518,13 +519,13 @@ export function ProductionProfileSettingsScreen() {
 
   function confirmBack() {
     if (!isDirty) {
-      router.back();
+      navigateBackOrReplace();
       return;
     }
 
     Alert.alert('Kaydedilmemiş değişiklikler var', 'Çıkarsanız profil üzerindeki değişiklikler kaybolur.', [
       { text: 'Kal', style: 'cancel' },
-      { text: 'Çık', style: 'destructive', onPress: () => router.back() },
+      { text: 'Çık', style: 'destructive', onPress: () => navigateBackOrReplace() },
     ]);
   }
 
@@ -1441,7 +1442,7 @@ function ProfileListPanel({
   return (
     <View style={styles.profileListCard}>
       <View style={styles.profileListHeader}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.headerIconButton}>
+        <Pressable accessibilityRole="button" onPress={() => navigateBackOrReplace()} style={styles.headerIconButton}>
           <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
         </Pressable>
         <Text style={styles.profileListTitle}>Profil Listesi</Text>
@@ -4083,7 +4084,7 @@ function ProfileAddFormCardV2({
   return (
     <View style={styles.profileAddCard}>
       <View style={styles.profileAddHeader}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.headerIconButton}>
+        <Pressable accessibilityRole="button" onPress={() => navigateBackOrReplace()} style={styles.headerIconButton}>
           <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
         </Pressable>
         <View style={styles.profileAddTitleWrap}>
@@ -4253,7 +4254,7 @@ function ProfileAddFormCard({
   return (
     <View style={styles.profileAddCard}>
       <View style={styles.profileAddHeader}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.headerIconButton}>
+        <Pressable accessibilityRole="button" onPress={() => navigateBackOrReplace()} style={styles.headerIconButton}>
           <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
         </Pressable>
         <View style={styles.profileAddTitleWrap}>

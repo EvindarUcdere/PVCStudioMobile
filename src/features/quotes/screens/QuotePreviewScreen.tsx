@@ -36,6 +36,7 @@ import {
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import {
   normalizePhone,
   normalizeTurkishPhone,
@@ -565,7 +566,7 @@ export function QuotePreviewScreen() {
       <AppHeader
         title="Teklif"
         subtitle={isJobQuote ? `${jobDesigns.length} tasarımlı iş teklifi` : design.name}
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
 
       <AppCard style={styles.formCard}>

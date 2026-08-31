@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { ReactNode, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -39,6 +38,7 @@ import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig'
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { maxMoneyAmount } from '../../../utils/inputValidation';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 type FormValues = {
   openingPanelPrice: string;
@@ -435,7 +435,7 @@ export function PricingSettingsScreen() {
             />
           </View>
           <AppButton label="Varsayılana Dön" variant="secondary" disabled={isSaving} onPress={resetDefaults} />
-          <AppButton label="Geri" variant="ghost" disabled={isSaving} onPress={() => router.back()} />
+          <AppButton label="Geri" variant="ghost" disabled={isSaving} onPress={() => navigateBackOrReplace()} />
         </ScrollView>
       </AppScreen>
     </KeyboardAvoidingView>

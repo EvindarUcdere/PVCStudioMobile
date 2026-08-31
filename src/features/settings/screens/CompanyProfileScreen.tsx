@@ -27,10 +27,6 @@ import {
 } from '../../../services/firebase/firebaseAuthService';
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
 import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
-import {
-  backupCompanyProfileToCloud,
-  restoreCompanyProfileFromCloud,
-} from '../../../services/firebase/companyProfileCloudService';
 import { restoreAllCloudDataToLocal } from '../../../services/firebase/fullSyncService';
 import {
   getLicenseSeatSummary,
@@ -41,6 +37,7 @@ import {
   validateAndJoinLicense,
 } from '../../../services/firebase/licenseService';
 import { logger } from '../../../services/logger';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 
 type CompanyProfileForm = Record<keyof CompanyProfile, string>;
@@ -198,7 +195,6 @@ export function CompanyProfileScreen() {
       setCompanyCodeInput(normalizedCompanyId);
       setSavedCompanyId(normalizedCompanyId);
       void loadLicenseSummary(normalizedCompanyId);
-      void backupCompanyProfileToCloud(savedProfile);
       setMessage('Firma bilgileri kaydedildi.');
       router.replace(routes.home);
     } catch (saveError) {
@@ -374,67 +370,6 @@ export function CompanyProfileScreen() {
       unlockSubmit();
     }
   }
-  async function backupProfile() {
-    const parsed = parseProfile(values, companyCodeInput);
-    if (!parsed) {
-      setError('Buluta yedeklemek için firma alanlarını düzeltin.');
-      return;
-    }
-
-    if (!canUseCompanyCode(parsed.companyId)) {
-      return;
-    }
-
-    setIsSaving(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const savedProfile = await saveCompanyProfile(parsed);
-      await saveLocalOperatorName(operatorName);
-      const backedUp = await backupCompanyProfileToCloud(savedProfile);
-      setValues(toFormValues(savedProfile));
-      const normalizedCompanyId = normalizeCompanyId(savedProfile.companyId);
-      setCompanyCodeInput(normalizedCompanyId);
-      setSavedCompanyId(normalizedCompanyId);
-      void loadLicenseSummary(normalizedCompanyId);
-      setMessage(backedUp ? 'Firma bilgileri buluta yedeklendi.' : 'Bulut yedeği yapılamadı.');
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function restoreProfile() {
-    if (!hasCompanyCode()) {
-      setError('Buluttan almak için firma kodu girilmeli.');
-      return;
-    }
-
-    if (!canUseCompanyCode(companyCodeInput)) {
-      return;
-    }
-
-    setIsSaving(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const cloudProfile = await restoreCompanyProfileFromCloud();
-      if (!cloudProfile) {
-        setError('Bulutta firma bilgisi bulunamadı.');
-        return;
-      }
-
-      const savedProfile = await saveCompanyProfile(cloudProfile);
-      setValues(toFormValues(savedProfile));
-      const normalizedCompanyId = normalizeCompanyId(savedProfile.companyId);
-      setCompanyCodeInput(normalizedCompanyId);
-      setSavedCompanyId(normalizedCompanyId);
-      void loadLicenseSummary(normalizedCompanyId);
-      setMessage('Buluttaki firma bilgileri cihaza alındı.');
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
   function clearStatus() {
     setMessage(null);
     setError(null);
@@ -548,7 +483,7 @@ export function CompanyProfileScreen() {
           title="Firma Bilgileri"
           subtitle="Firma kodu, ortak kullanım ve PDF bilgileri"
           rightAction={
-            savedCompanyId ? <AppButton label="Geri" variant="ghost" onPress={() => router.back()} /> : null
+            savedCompanyId ? <AppButton label="Geri" variant="ghost" onPress={() => navigateBackOrReplace()} /> : null
           }
         />
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -729,22 +664,6 @@ export function CompanyProfileScreen() {
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <AppButton label="Kaydet" loading={isSaving} disabled={isSaving} onPress={() => void save()} />
-          <View style={styles.row}>
-            <AppButton
-              label="Buluta Yedekle"
-              variant="secondary"
-              disabled={isSaving}
-              onPress={() => void backupProfile()}
-              style={styles.flexButton}
-            />
-            <AppButton
-              label="Buluttan Al"
-              variant="secondary"
-              disabled={isSaving}
-              onPress={() => void restoreProfile()}
-              style={styles.flexButton}
-            />
-          </View>
         </ScrollView>
       </AppScreen>
     </KeyboardAvoidingView>

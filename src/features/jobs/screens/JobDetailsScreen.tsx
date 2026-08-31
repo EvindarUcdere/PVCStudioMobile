@@ -51,6 +51,7 @@ import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { preparePdfDataForDesign, PreparedPdfData } from '../../quotes/services/pdfDataPreparationService';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import {
   shareJobProductionPdf,
   shareJobProfileCutListPdf,
@@ -703,7 +704,7 @@ export function JobDetailsScreen() {
 
   return (
     <AppScreen>
-      <AppHeader title={job.name} subtitle="Çoklu tasarım işi" rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />} />
+      <AppHeader title={job.name} subtitle="Çoklu tasarım işi" rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />} />
       <AppCard style={styles.overviewCard}>
         <View style={styles.overviewHeader}>
           <View style={styles.overviewTitleGroup}>

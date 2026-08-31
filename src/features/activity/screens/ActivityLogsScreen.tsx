@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { AppScreen } from '../../../components/ui/AppScreen';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { createActivityLogRepository } from '../../../database/repositories/createRepositories';
 import { ActivityLog, activityLogTypeLabels } from '../../../domain/activity/entities/ActivityLog';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { logger } from '../../../services/logger';
 import { colors, controlSizes, radius, spacing, typography } from '../../../theme';
 
@@ -43,7 +44,7 @@ export function ActivityLogsScreen() {
       <AppHeader
         title="Hareketler"
         subtitle="Islem gecmisi ve sistem kayitlari"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       <TextInput
         accessibilityLabel="Hareket ara"

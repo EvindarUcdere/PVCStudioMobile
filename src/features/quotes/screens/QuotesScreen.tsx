@@ -25,6 +25,7 @@ import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { shareCustomerQuotePdf } from '../services/pdfService';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 const statusLabels: Record<QuoteStatus, string> = {
   draft: 'Taslak',
@@ -149,7 +150,7 @@ export function QuotesScreen() {
       <AppHeader
         title="Teklifler"
         subtitle="Kaydedilen ve gonderilen teklifler"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       <View style={styles.filters}>
         <FilterChip label="Tumu" selected={statusFilter === 'all'} onPress={() => setStatusFilter('all')} />

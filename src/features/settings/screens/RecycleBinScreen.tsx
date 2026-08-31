@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -16,6 +16,7 @@ import {
   backupCustomerToCloud,
   backupDesignToCloud,
 } from '../../../services/firebase/fullSyncService';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
 
@@ -94,7 +95,7 @@ export function RecycleBinScreen() {
 
   return (
     <AppScreen>
-      <AppHeader title="Geri Dönüşüm" subtitle="Yanlışlıkla silinen kayıtları geri alın." rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />} />
+      <AppHeader title="Geri Dönüşüm" subtitle="Yanlışlıkla silinen kayıtları geri alın." rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />} />
       {isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}

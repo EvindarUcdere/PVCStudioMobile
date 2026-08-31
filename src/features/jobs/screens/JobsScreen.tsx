@@ -21,6 +21,7 @@ import { recordActivity } from '../../../services/activityLogService';
 import { backupJobToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 export function JobsScreen() {
   const params = useLocalSearchParams<{ create?: string }>();
@@ -178,7 +179,7 @@ export function JobsScreen() {
       <AppHeader
         title="Isler"
         subtitle="Is, musteri veya santiyeye gore tasarim yonetimi"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       {isLoading ? (
         <View style={styles.center}>

@@ -19,6 +19,7 @@ import { jobStatusLabels } from '../../../domain/designs/enums/JobStatus';
 import { backupCustomerToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 export function CustomerDetailsScreen() {
   const { customerId } = useLocalSearchParams<{ customerId: string }>();
@@ -110,7 +111,7 @@ export function CustomerDetailsScreen() {
       <AppHeader
         title={customer.fullName}
         subtitle="Musteri detaylari"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       <FlatList
         data={groupedDesigns}

@@ -19,6 +19,7 @@ import {
 } from '../../../services/firebase/profileCatalogCloudService';
 import { listProductionProfileSystemsFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 const profileTypeLabels: Record<ProfileCatalogProfileType, string> = {
   FRAME: 'Kasa',
@@ -176,7 +177,7 @@ export function ProfileCatalogScreen() {
       <AppHeader
         title="Profil Parçaları"
         subtitle="Kasa, kanat, orta kayıt, cam çıtası ve destek sacı"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
 
       <View style={styles.searchCard}>

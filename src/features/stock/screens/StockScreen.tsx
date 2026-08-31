@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -47,6 +47,7 @@ import {
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { maxMoneyAmount, maxStockQuantity, sanitizeDecimalInput } from '../../../utils/inputValidation';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 type StockForm = {
   name: string;
@@ -524,7 +525,7 @@ export function StockScreen() {
         <AppHeader
           title="Stok"
           subtitle="PVC, cam ve aksesuar takibi"
-          rightAction={<AppButton label="Geri" variant="ghost" onPress={() => router.back()} />}
+          rightAction={<AppButton label="Geri" variant="ghost" onPress={() => navigateBackOrReplace()} />}
         />
         {isLoading ? (
           <View style={styles.center}>

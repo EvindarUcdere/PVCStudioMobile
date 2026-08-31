@@ -9,6 +9,7 @@ import { AppScreen } from '../../../components/ui/AppScreen';
 import { routes } from '../../../constants/routes';
 import { StockItemType, stockItemTypeLabels } from '../../../domain/inventory/entities/StockItem';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 type ProductCategory = {
   type: StockItemType;
@@ -74,7 +75,7 @@ export function ProductsScreen() {
       <AppHeader
         title="Urunler"
         subtitle="Profil, cam, aksesuar ve stok urunleri"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
 
       <AppCard style={styles.summaryCard}>

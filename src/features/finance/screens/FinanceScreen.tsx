@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -36,6 +36,7 @@ import { PaymentInstallment, PaymentPlan } from '../../../domain/payments/entiti
 import { backupCashTransactionToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import {
   isValidDateInput,
   maxMoneyAmount,
@@ -296,7 +297,7 @@ export function FinanceScreen() {
         <AppHeader
           title="Gelir / Gider"
           subtitle="Kasaya giren, kasadan cikan ve net durum"
-          rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+          rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
         />
         {isLoading ? (
           <View style={styles.center}>

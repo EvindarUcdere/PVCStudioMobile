@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -20,6 +20,7 @@ import {
   DesignPriceEstimate,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { Quote, QuoteItem } from '../../../domain/quotes/entities/Quote';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
 import { AccessDeniedScreen } from '../../access/AccessDeniedScreen';
@@ -223,7 +224,7 @@ export function PdfPreviewScreen() {
         <EmptyState
           title="PDF acilamadi"
           description={error ?? 'Onizleme olusturulamadi.'}
-          action={<AppButton label="Geri Don" onPress={() => router.back()} />}
+          action={<AppButton label="Geri Don" onPress={() => navigateBackOrReplace()} />}
         />
       </AppScreen>
     );
@@ -234,7 +235,7 @@ export function PdfPreviewScreen() {
       <AppHeader
         title={title}
         subtitle="Gondermeden once kontrol edin"
-        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => router.back()} />}
+        rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
       {previewType === 'production' ? (
         <Text style={styles.warning}>

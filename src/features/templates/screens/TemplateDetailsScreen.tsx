@@ -14,6 +14,7 @@ import { logger } from '../../../services/logger';
 import { colors, spacing, typography } from '../../../theme';
 import { FavoriteButton } from '../components/FavoriteButton';
 import { TemplatePreview } from '../components/TemplatePreview';
+import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 
 export function TemplateDetailsScreen() {
   const { templateId, customerId, jobId } = useLocalSearchParams<{
@@ -79,7 +80,7 @@ export function TemplateDetailsScreen() {
         <EmptyState
           title="Model bulunamadı"
           description={error ?? 'Seçilen model bulunamadı.'}
-          action={<AppButton label="Geri Dön" onPress={() => router.back()} />}
+          action={<AppButton label="Geri Dön" onPress={() => navigateBackOrReplace()} />}
         />
       </AppScreen>
     );
