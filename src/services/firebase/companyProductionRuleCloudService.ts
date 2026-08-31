@@ -11,6 +11,7 @@ import {
 import { getCompanyProductionRuleScope } from '../../domain/production-calculation/ruleResolution';
 import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
+import { isFirebasePermissionError } from './firebaseErrorUtils';
 import { getFirebaseServices } from './firebaseConfig';
 import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 
@@ -73,6 +74,11 @@ export async function getCompanyProductionRule(
     );
     return snapshot.exists() ? parseCompanyProductionRule(snapshot.data(), snapshot.id) : null;
   } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Company production rule get skipped without permission', { companyId, id });
+      return null;
+    }
+
     logger.error('Company production rule get failed', error);
     return null;
   }
@@ -95,6 +101,11 @@ export async function listCompanyProductionRules(companyId: string): Promise<Com
       .filter((rule): rule is CompanyProductionRule => rule !== null)
       .sort((first, second) => new Date(second.updatedAt).getTime() - new Date(first.updatedAt).getTime());
   } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Company production rule list skipped without permission', { companyId });
+      return [];
+    }
+
     logger.error('Company production rule list failed', error);
     return [];
   }
@@ -200,6 +211,15 @@ async function saveCompanyProductionRule(
 
     return saved;
   } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Company production rule save skipped without permission', {
+        companyId: candidate.companyId,
+        productionProfileSystemId: candidate.productionProfileSystemId,
+        ruleType: candidate.ruleType,
+      });
+      return null;
+    }
+
     logger.error('Company production rule save failed', error);
     return null;
   }

@@ -185,6 +185,13 @@ describe('companyProductionRuleCloudService', () => {
     expect(saved).toBeNull();
     expect(setDocMock).not.toHaveBeenCalled();
   });
+
+  it('returns null for Firestore permission denials without throwing', async () => {
+    const { createCompanyProductionRule } = await import('../companyProductionRuleCloudService');
+    setDocMock.mockRejectedValueOnce({ code: 'permission-denied', message: 'Missing or insufficient permissions.' });
+
+    await expect(createCompanyProductionRule(companyRule())).resolves.toBeNull();
+  });
 });
 
 function companyRule(overrides: Partial<CompanyProductionRule> = {}): CompanyProductionRule {

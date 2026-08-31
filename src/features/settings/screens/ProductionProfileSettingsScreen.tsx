@@ -74,6 +74,7 @@ import {
 } from '../../../services/firebase/productionProfileSystemCloudService';
 import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { ensureFirebaseUser } from '../../../services/firebase/firebaseAuthService';
+import { getCurrentCloudUserRole } from '../../../services/firebase/licenseService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
@@ -145,6 +146,9 @@ const cuttingRuleTechnicalValueOptions: {
   { value: 'cuttingWastePercent', label: 'Kesim fire orani' },
   { value: 'screwCountPerWindow', label: 'Pencere basi vida adedi' },
 ];
+
+const productionRuleSaveFailedMessage =
+  'Uretim kurali Firebase uzerine kaydedilemedi. Internet, firma kodu ve bu hesabin Tam Yetkili/Atolye rolunu kontrol edin.';
 
 export function ProductionProfileSettingsScreen() {
   const { profileId } = useLocalSearchParams<{ profileId?: string }>();
@@ -585,9 +589,13 @@ export function ProductionProfileSettingsScreen() {
     });
 
     if (selectedProfile) {
+      if (!(await canCurrentUserWriteProductionRules())) {
+        return;
+      }
+
       const savedRule = await updateCompanyProductionRule(nextRule);
       if (!savedRule) {
-        setError('Kesim kurali Firebase uzerine kaydedilemedi.');
+        setError(productionRuleSaveFailedMessage);
         return;
       }
       const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
@@ -665,9 +673,13 @@ export function ProductionProfileSettingsScreen() {
     });
 
     if (selectedProfile) {
+      if (!(await canCurrentUserWriteProductionRules())) {
+        return;
+      }
+
       const savedRule = await updateCompanyProductionRule(nextRule);
       if (!savedRule) {
-        setError('Cam hesabi Firebase uzerine kaydedilemedi.');
+        setError(productionRuleSaveFailedMessage);
         return;
       }
       const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
@@ -745,9 +757,13 @@ export function ProductionProfileSettingsScreen() {
     });
 
     if (selectedProfile) {
+      if (!(await canCurrentUserWriteProductionRules())) {
+        return;
+      }
+
       const savedRule = await updateCompanyProductionRule(nextRule);
       if (!savedRule) {
-        setError('Aksesuar kurali Firebase uzerine kaydedilemedi.');
+        setError(productionRuleSaveFailedMessage);
         return;
       }
       const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
@@ -825,9 +841,13 @@ export function ProductionProfileSettingsScreen() {
     });
 
     if (selectedProfile) {
+      if (!(await canCurrentUserWriteProductionRules())) {
+        return;
+      }
+
       const savedRule = await updateCompanyProductionRule(nextRule);
       if (!savedRule) {
-        setError('Sarf kurali Firebase uzerine kaydedilemedi.');
+        setError(productionRuleSaveFailedMessage);
         return;
       }
       const rules = await listCompanyProductionRulesBySystem(companyId, selectedProfile.id);
@@ -867,6 +887,17 @@ export function ProductionProfileSettingsScreen() {
 
   async function unverifyCompanyProcessingRule(rule: CompanyProductionRule) {
     await saveCompanyProcessingRule(removeCompanyProductionRuleVerification(rule));
+  }
+
+  async function canCurrentUserWriteProductionRules(): Promise<boolean> {
+    const role = await getCurrentCloudUserRole(companyId);
+    if (role === 'ADMIN' || role === 'WORKSHOP') {
+      return true;
+    }
+
+    setError('Bu hesap üretim kuralı kaydedemez. Firma ekranında Tam Yetkili veya Atölye rolüyle giriş yapın; rol başka cihazdaysa önce o rol koltuğunu boşaltın.');
+    setMessage(null);
+    return false;
   }
 
   async function archiveCompanyProcessingRule(rule: CompanyProductionRule) {
