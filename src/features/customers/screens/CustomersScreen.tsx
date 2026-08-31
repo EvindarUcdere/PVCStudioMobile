@@ -45,6 +45,7 @@ export function CustomersScreen() {
   const [search, setSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const saveInFlightRef = useRef(false);
@@ -100,6 +101,7 @@ export function CustomersScreen() {
       const saved = await repository.save({ ...form, phone });
       void backupCustomerToCloud(saved);
       setForm(emptyForm);
+      setShowForm(false);
       setMessage('Musteri kaydedildi.');
       await loadCustomers();
     } catch (saveError) {
@@ -127,60 +129,87 @@ export function CustomersScreen() {
           contentContainerStyle={customers.length === 0 ? styles.emptyList : styles.list}
           ListHeaderComponent={
             <View style={styles.headerContent}>
-              <TextInput
-                accessibilityLabel="Musteri ara"
-                placeholder="Ad, telefon veya adres ara"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-                value={search}
-                onChangeText={(value) => void runSearch(value)}
-              />
-              <AppCard style={styles.formCard}>
-                <SectionHeader icon="person-add-outline" title="Yeni musteri" />
+              <View style={styles.searchToolbar}>
                 <TextInput
-                  accessibilityLabel="Musteri adi"
-                  placeholder="Ad soyad / firma"
+                  accessibilityLabel="Musteri ara"
+                  placeholder="Ad, telefon veya adres ara"
                   placeholderTextColor={colors.textSecondary}
-                  style={styles.input}
-                  value={form.fullName}
-                  onChangeText={(value) => updateForm('fullName', value)}
+                  style={[styles.input, styles.searchInput]}
+                  value={search}
+                  onChangeText={(value) => void runSearch(value)}
                 />
-                <TextInput
-                  accessibilityLabel="Telefon"
-                  keyboardType="phone-pad"
-                  placeholder="Telefon"
-                  placeholderTextColor={colors.textSecondary}
-                  style={styles.input}
-                  value={form.phone}
-                  onChangeText={(value) => updateForm('phone', sanitizePhoneInput(value))}
-                />
-                <TextInput
-                  accessibilityLabel="Adres"
-                  placeholder="Adres"
-                  placeholderTextColor={colors.textSecondary}
-                  style={styles.input}
-                  value={form.address}
-                  onChangeText={(value) => updateForm('address', value)}
-                />
-                <TextInput
-                  accessibilityLabel="Not"
-                  multiline
-                  placeholder="Not"
-                  placeholderTextColor={colors.textSecondary}
-                  style={[styles.input, styles.noteInput]}
-                  value={form.notes}
-                  onChangeText={(value) => updateForm('notes', value)}
-                />
-                {message ? <Text style={styles.success}>{message}</Text> : null}
-                {error ? <Text style={styles.error}>{error}</Text> : null}
                 <AppButton
-                  label="Musteriyi Kaydet"
+                  label={showForm ? 'Kapat' : 'Yeni'}
                   size="medium"
-                  loading={isSaving}
-                  disabled={isSaving}
-                  onPress={() => void saveCustomer()}
+                  variant={showForm ? 'secondary' : 'primary'}
+                  onPress={() => setShowForm((current) => !current)}
+                  style={styles.newCustomerButton}
                 />
-              </AppCard>
+              </View>
+              {message ? <Text style={styles.success}>{message}</Text> : null}
+              {!showForm && error ? <Text style={styles.error}>{error}</Text> : null}
+              {showForm ? (
+                <AppCard style={styles.formCard}>
+                  <SectionHeader icon="person-add-outline" title="Yeni musteri" />
+                  <TextInput
+                    accessibilityLabel="Musteri adi"
+                    placeholder="Ad soyad / firma"
+                    placeholderTextColor={colors.textSecondary}
+                    style={styles.input}
+                    value={form.fullName}
+                    onChangeText={(value) => updateForm('fullName', value)}
+                  />
+                  <TextInput
+                    accessibilityLabel="Telefon"
+                    keyboardType="phone-pad"
+                    placeholder="Telefon"
+                    placeholderTextColor={colors.textSecondary}
+                    style={styles.input}
+                    value={form.phone}
+                    onChangeText={(value) => updateForm('phone', sanitizePhoneInput(value))}
+                  />
+                  <TextInput
+                    accessibilityLabel="Adres"
+                    placeholder="Adres"
+                    placeholderTextColor={colors.textSecondary}
+                    style={styles.input}
+                    value={form.address}
+                    onChangeText={(value) => updateForm('address', value)}
+                  />
+                  <TextInput
+                    accessibilityLabel="Not"
+                    multiline
+                    placeholder="Not"
+                    placeholderTextColor={colors.textSecondary}
+                    style={[styles.input, styles.noteInput]}
+                    value={form.notes}
+                    onChangeText={(value) => updateForm('notes', value)}
+                  />
+                  {error ? <Text style={styles.error}>{error}</Text> : null}
+                  <View style={styles.formActions}>
+                    <AppButton
+                      label="Vazgec"
+                      size="medium"
+                      variant="secondary"
+                      disabled={isSaving}
+                      onPress={() => {
+                        setForm(emptyForm);
+                        setShowForm(false);
+                        setError(null);
+                      }}
+                      style={styles.formActionButton}
+                    />
+                    <AppButton
+                      label="Kaydet"
+                      size="medium"
+                      loading={isSaving}
+                      disabled={isSaving}
+                      onPress={() => void saveCustomer()}
+                      style={styles.formActionButton}
+                    />
+                  </View>
+                </AppCard>
+              ) : null}
               {customers.length > 0 ? <SectionHeader icon="people-outline" title="Musteri listesi" /> : null}
             </View>
           }
@@ -280,6 +309,25 @@ const styles = StyleSheet.create({
   },
   formCard: {
     gap: spacing.sm,
+  },
+  searchToolbar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+  },
+  newCustomerButton: {
+    minWidth: 86,
+  },
+  formActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  formActionButton: {
+    flex: 1,
   },
   sectionTitle: {
     ...typography.heading,

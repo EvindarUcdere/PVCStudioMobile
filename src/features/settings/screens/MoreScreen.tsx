@@ -1,19 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
 import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { routes } from '../../../constants/routes';
 import { UserPermission } from '../../../domain/access/userAccess';
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
-import {
-  backupAllLocalDataToCloud,
-  restoreAllCloudDataToLocal,
-} from '../../../services/firebase/fullSyncService';
 import { colors, spacing, typography } from '../../../theme';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
@@ -129,72 +123,7 @@ const options: MoreOption[] = [
 export function MoreScreen() {
   const firebaseReady = isFirebaseConfigured();
   const access = useCurrentUserAccess();
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
-  const [syncError, setSyncError] = useState<string | null>(null);
   const visibleOptions = options.filter((option) => access.has(option.permission));
-
-  async function backupAll() {
-    if (!firebaseReady) {
-      setSyncError('Firebase config girilmedi. Once .env dosyasini doldurun.');
-      setSyncMessage(null);
-      return;
-    }
-
-    setIsSyncing(true);
-    setSyncError(null);
-    setSyncMessage(null);
-    try {
-      const result = await backupAllLocalDataToCloud();
-      if (!result) {
-        setSyncError('Bulut yedegi basarisiz oldu.');
-        return;
-      }
-
-      setSyncMessage(
-        `${result.customers} musteri, ${result.jobs} is, ${result.designs} tasarim, ${result.quotes} teklif, ${result.cashTransactions} kasa kaydi, ${result.stockItems} stok urunu buluta yedeklendi. Firma kodu: ${result.companyId}`,
-      );
-    } finally {
-      setIsSyncing(false);
-    }
-  }
-
-  async function restoreAll() {
-    if (!firebaseReady) {
-      setSyncError('Firebase config girilmedi. Once .env dosyasini doldurun.');
-      setSyncMessage(null);
-      return;
-    }
-
-    setIsSyncing(true);
-    setSyncError(null);
-    setSyncMessage(null);
-    try {
-      const result = await restoreAllCloudDataToLocal();
-      if (!result) {
-        setSyncError('Buluttan geri yukleme basarisiz oldu.');
-        return;
-      }
-
-      const cloudTotals = result.cloudTotals;
-      const updatedTotal =
-        result.customers +
-        result.jobs +
-        result.designs +
-        result.quotes +
-        result.cashTransactions +
-        result.stockItems;
-      const cloudSummary = cloudTotals
-        ? `Bulutta ${cloudTotals.customers} musteri, ${cloudTotals.jobs} is, ${cloudTotals.designs} tasarim, ${cloudTotals.quotes} teklif, ${cloudTotals.cashTransactions} kasa kaydi, ${cloudTotals.stockItems} stok urunu bulundu. `
-        : '';
-
-      setSyncMessage(
-        `${cloudSummary}${updatedTotal} kayit bu telefonda guncellendi. Veriler zaten guncelse 0 gorunmesi normaldir. Firma kodu: ${result.companyId}`,
-      );
-    } finally {
-      setIsSyncing(false);
-    }
-  }
 
   return (
     <AppScreen>
@@ -212,34 +141,6 @@ export function MoreScreen() {
           </Text>
         </View>
       </View>
-      {access.has('MANAGE_SETTINGS') ? (
-        <AppCard style={styles.backupCard}>
-          <Text style={styles.backupTitle}>Yedekleme / Kurtarma</Text>
-          <Text style={styles.backupCaption}>
-            Normal kullanimda veriler internet varken otomatik senkronlanir. Bu butonlari telefon
-            degisimi, sorun sonrasi kurtarma veya elle guvenlik yedegi almak icin kullanin.
-          </Text>
-          <View style={styles.syncActions}>
-            <AppButton
-              label="Tum Verileri Buluta Yedekle"
-              variant="secondary"
-              loading={isSyncing}
-              disabled={isSyncing}
-              onPress={() => void backupAll()}
-              style={styles.syncButton}
-            />
-            <AppButton
-              label="Buluttaki Verileri Bu Telefona Al"
-              variant="secondary"
-              disabled={isSyncing}
-              onPress={() => void restoreAll()}
-              style={styles.syncButton}
-            />
-          </View>
-        </AppCard>
-      ) : null}
-      {syncMessage ? <Text style={styles.success}>{syncMessage}</Text> : null}
-      {syncError ? <Text style={styles.error}>{syncError}</Text> : null}
       <View style={styles.list}>
         {visibleOptions.map((option) => (
           <AppCard key={option.title} onPress={option.onPress}>
@@ -281,35 +182,6 @@ const styles = StyleSheet.create({
   statusCaption: {
     ...typography.caption,
     color: colors.textSecondary,
-  },
-  backupCard: {
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  backupTitle: {
-    ...typography.body,
-    color: colors.textPrimary,
-    fontWeight: '700',
-  },
-  backupCaption: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  syncActions: {
-    gap: spacing.sm,
-  },
-  syncButton: {
-    flex: 1,
-  },
-  success: {
-    ...typography.caption,
-    color: colors.success,
-    marginBottom: spacing.sm,
-  },
-  error: {
-    ...typography.caption,
-    color: colors.error,
-    marginBottom: spacing.sm,
   },
   optionRow: {
     alignItems: 'center',

@@ -543,7 +543,7 @@ export function StockScreen() {
                   <View style={styles.summaryHeader}>
                     <View>
                       <Text style={styles.sectionTitle}>Gercek stok</Text>
-                      <Text style={styles.caption}>Inventory kartlari ve hareket gecmisi</Text>
+                      <Text style={styles.caption}>Uretim icin stok kartlari, rezerv ve hareket gecmisi</Text>
                     </View>
                     <Pressable
                       accessibilityRole="button"
@@ -734,8 +734,8 @@ export function StockScreen() {
                 <AppCard style={styles.summaryCard}>
                   <View style={styles.summaryHeader}>
                     <View>
-                      <Text style={styles.sectionTitle}>Eski stok listesi</Text>
-                      <Text style={styles.caption}>Legacy satir-sutun stok takibi</Text>
+                      <Text style={styles.sectionTitle}>Eski/lokal stok listesi</Text>
+                      <Text style={styles.caption}>Onceki kayitlar ve fiyat listesi uyumlulugu</Text>
                     </View>
                     <Pressable
                       accessibilityRole="button"
@@ -761,6 +761,20 @@ export function StockScreen() {
                       style={styles.searchInput}
                       value={query}
                     />
+                  </View>
+                  <View style={styles.optionGroup}>
+                    <Text style={styles.optionLabel}>Kategori</Text>
+                    <View style={styles.chips}>
+                      <Chip label="Tumu" selected={typeFilter === 'all'} onPress={() => setTypeFilter('all')} />
+                      {typeOptions.map((type) => (
+                        <Chip
+                          key={type}
+                          label={stockItemTypeLabels[type]}
+                          selected={typeFilter === type}
+                          onPress={() => setTypeFilter(type)}
+                        />
+                      ))}
+                    </View>
                   </View>
                 </AppCard>
 

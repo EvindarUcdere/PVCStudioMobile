@@ -30,11 +30,7 @@ import type {
   RollerShutterQualityOption,
 } from '../../../domain/designs/rollerShutterOptions';
 import type { ProductionProfilePricingMethod } from '../../../domain/designs/pricing/productionProfilePricing';
-import {
-  backupPricingSettingsToCloud,
-  restorePricingSettingsFromCloud,
-} from '../../../services/firebase/pricingSettingsCloudService';
-import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
+import { backupPricingSettingsToCloud } from '../../../services/firebase/pricingSettingsCloudService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { maxMoneyAmount } from '../../../utils/inputValidation';
@@ -69,7 +65,6 @@ export function PricingSettingsScreen() {
   const [values, setValues] = useState<FormValues>(toFormValues(defaultPriceEstimateRates));
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,7 +76,7 @@ export function PricingSettingsScreen() {
         setValues(toFormValues(loadedSettings));
       } catch (loadError) {
         logger.error('Pricing settings screen load failed', loadError);
-        setError('Fiyat ayarları yüklenemedi.');
+        setError('Fiyat ayarlarÄ± yÃ¼klenemedi.');
       } finally {
         setIsLoading(false);
       }
@@ -164,69 +159,12 @@ export function PricingSettingsScreen() {
       setSettings(savedSettings);
       setValues(toFormValues(savedSettings));
       void backupPricingSettingsToCloud(savedSettings);
-      setMessage('Fiyat ayarları kaydedildi.');
+      setMessage('Fiyat ayarlarÄ± kaydedildi.');
     } catch (saveError) {
       logger.error('Pricing settings save failed', saveError);
-      setError('Fiyat ayarları kaydedilemedi.');
+      setError('Fiyat ayarlarÄ± kaydedilemedi.');
     } finally {
       setIsSaving(false);
-    }
-  }
-
-  async function backupToCloud() {
-    const parsed = parseFormValues(settings, values);
-    if (!parsed) {
-      setError('Buluta yedeklemek için önce fiyat alanlarını düzeltin.');
-      return;
-    }
-
-    if (!isFirebaseConfigured()) {
-      setError('Firebase ayarları eksik. .env dosyasına Firebase config değerleri girilmeli.');
-      return;
-    }
-
-    setIsSyncing(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const savedSettings = await savePricingSettings(parsed);
-      setSettings(savedSettings);
-      setValues(toFormValues(savedSettings));
-      const backedUp = await backupPricingSettingsToCloud(savedSettings);
-      setMessage(backedUp ? 'Fiyat ayarları buluta yedeklendi.' : 'Bulut yedeği yapılamadı.');
-    } catch (syncError) {
-      logger.error('Pricing settings cloud backup failed', syncError);
-      setError('Buluta yedekleme başarısız oldu.');
-    } finally {
-      setIsSyncing(false);
-    }
-  }
-
-  async function restoreFromCloud() {
-    if (!isFirebaseConfigured()) {
-      setError('Firebase ayarları eksik. .env dosyasına Firebase config değerleri girilmeli.');
-      return;
-    }
-
-    setIsSyncing(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const cloudSettings = await restorePricingSettingsFromCloud();
-      if (!cloudSettings) {
-        setError('Bulutta fiyat ayarı bulunamadı.');
-        return;
-      }
-
-      const savedSettings = await savePricingSettings(cloudSettings);
-      setSettings(savedSettings);
-      setValues(toFormValues(savedSettings));
-      setMessage('Buluttaki fiyat ayarları cihaza alındı.');
-    } catch (syncError) {
-      logger.error('Pricing settings cloud restore failed', syncError);
-      setError('Buluttan alma başarısız oldu.');
-    } finally {
-      setIsSyncing(false);
     }
   }
 
@@ -252,7 +190,7 @@ export function PricingSettingsScreen() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboard}>
       <AppScreen scroll={false}>
-        <AppHeader title="Fiyat Ayarları" subtitle="Usta, seri, renk ve cam fiyatları." />
+        <AppHeader title="Fiyat AyarlarÄ±" subtitle="Usta, seri, renk ve cam fiyatlarÄ±." />
         <ScrollView contentContainerStyle={styles.form} showsVerticalScrollIndicator={false}>
           <Section title="Profil kalitesi">
             {settings.profileSystems.map((option) => (
@@ -272,7 +210,7 @@ export function PricingSettingsScreen() {
               <PriceRow
                 key={option.id}
                 label={option.name}
-                detail={option.formula ?? 'Özel cam'}
+                detail={option.formula ?? 'Ã–zel cam'}
                 suffix="TL / m2"
                 value={values.glassTypes[option.id] ?? ''}
                 onChangeText={(value) => updateNestedValue('glassTypes', option.id, value)}
@@ -280,51 +218,51 @@ export function PricingSettingsScreen() {
             ))}
           </Section>
 
-          <Section title="Renk katsayıları">
+          <Section title="Renk katsayÄ±larÄ±">
             {settings.colorMultipliers.map((option) => (
               <PriceRow
                 key={option.id}
                 label={option.name}
-                detail="Profil fiyat çarpanıdır"
+                detail="Profil fiyat Ã§arpanÄ±dÄ±r"
                 suffix="x"
                 value={values.colorMultipliers[option.id] ?? ''}
                 onChangeText={(value) => updateNestedValue('colorMultipliers', option.id, value)}
               />
             ))}
             <PriceRow
-              label="Özel renk"
-              detail="Kullanıcı paletten yeni renk eklediğinde kullanılır"
+              label="Ã–zel renk"
+              detail="KullanÄ±cÄ± paletten yeni renk eklediÄŸinde kullanÄ±lÄ±r"
               suffix="x"
               value={values.customColorMultiplier}
               onChangeText={(value) => updateBaseValue('customColorMultiplier', value)}
             />
           </Section>
 
-          <Section title="Aksam ve ek işler">
+          <Section title="Aksam ve ek iÅŸler">
             <PriceRow
-              label="Açılır kanat/donanım"
-              detail="Açılan her panel için"
+              label="AÃ§Ä±lÄ±r kanat/donanÄ±m"
+              detail="AÃ§Ä±lan her panel iÃ§in"
               suffix="TL / adet"
               value={values.openingPanelPrice}
               onChangeText={(value) => updateBaseValue('openingPanelPrice', value)}
             />
             <PriceRow
-              label="Sabit panel payı"
-              detail="Sabit her panel için"
+              label="Sabit panel payÄ±"
+              detail="Sabit her panel iÃ§in"
               suffix="TL / adet"
               value={values.fixedPanelPrice}
               onChangeText={(value) => updateBaseValue('fixedPanelPrice', value)}
             />
             <PriceRow
-              label="Kemer farkı"
-              detail="Kemerli tasarımlarda eklenir"
+              label="Kemer farkÄ±"
+              detail="Kemerli tasarÄ±mlarda eklenir"
               suffix="TL"
               value={values.archSurcharge}
               onChangeText={(value) => updateBaseValue('archSurcharge', value)}
             />
             <PriceRow
-              label="Hizmet payı"
-              detail="Malzeme karşılığı üzerine eklenecek yüzde; gider değildir"
+              label="Hizmet payÄ±"
+              detail="Malzeme karÅŸÄ±lÄ±ÄŸÄ± Ã¼zerine eklenecek yÃ¼zde; gider deÄŸildir"
               suffix="%"
               value={values.serviceLaborRate}
               onChangeText={(value) => updateBaseValue('serviceLaborRate', value)}
@@ -417,24 +355,7 @@ export function PricingSettingsScreen() {
           {message ? <Text style={styles.success}>{message}</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <AppButton label="Kaydet" loading={isSaving} disabled={isSaving} onPress={() => void save()} />
-          <View style={styles.cloudActions}>
-            <AppButton
-              label="Buluta Yedekle"
-              variant="secondary"
-              loading={isSyncing}
-              disabled={isSyncing}
-              onPress={() => void backupToCloud()}
-              style={styles.cloudButton}
-            />
-            <AppButton
-              label="Buluttan Al"
-              variant="secondary"
-              disabled={isSyncing}
-              onPress={() => void restoreFromCloud()}
-              style={styles.cloudButton}
-            />
-          </View>
-          <AppButton label="Varsayılana Dön" variant="secondary" disabled={isSaving} onPress={resetDefaults} />
+          <AppButton label="VarsayÄ±lana DÃ¶n" variant="secondary" disabled={isSaving} onPress={resetDefaults} />
           <AppButton label="Geri" variant="ghost" disabled={isSaving} onPress={() => navigateBackOrReplace()} />
         </ScrollView>
       </AppScreen>
@@ -813,12 +734,5 @@ const styles = StyleSheet.create({
   error: {
     ...typography.caption,
     color: colors.error,
-  },
-  cloudActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  cloudButton: {
-    flex: 1,
   },
 });
