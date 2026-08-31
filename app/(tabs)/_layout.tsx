@@ -68,7 +68,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="designs"
         options={{
-          title: 'Tasarimlar',
+          title: 'Tasarımlar',
           ...(access.has('VIEW_DESIGNS') ? {} : { href: null }),
           tabBarIcon: ({ focused }) => <TabIcon name="albums-outline" focused={focused} />,
         }}
@@ -85,7 +85,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="customers"
         options={{
-          title: 'Musteriler',
+          title: 'Müşteriler',
           ...(access.has('VIEW_CUSTOMERS') ? {} : { href: null }),
           tabBarIcon: ({ focused }) => <TabIcon name="people-outline" focused={focused} />,
         }}
@@ -93,7 +93,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="more"
         options={{
-          title: 'Diger',
+          title: 'Diğer',
           tabBarIcon: ({ focused }) => <TabIcon name="menu-outline" focused={focused} />,
         }}
       />

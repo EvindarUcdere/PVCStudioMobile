@@ -22,49 +22,49 @@ const productCategories: ProductCategory[] = [
   {
     type: 'pvc_profile',
     title: 'PVC profil',
-    description: 'Kasa, kanat, orta kayit, T kasa ve yardimci profiller',
+    description: 'Kasa, kanat, orta kayıt, T kasa ve yardımcı profiller',
     icon: 'reorder-three-outline',
   },
   {
     type: 'glass',
     title: 'Cam',
-    description: 'Cift cam, temperli cam, Low-E ve ozel cam tipleri',
+    description: 'Çift cam, temperli cam, Low-E ve özel cam tipleri',
     icon: 'tablet-portrait-outline',
   },
   {
     type: 'accessory',
     title: 'Aksesuar',
-    description: 'Tek acilim, cift acilim, vasistas, surme ve kapi aksesuarlari',
+    description: 'Tek açılım, çift açılım, vasistas, sürme ve kapı aksesuarları',
     icon: 'construct-outline',
   },
   {
     type: 'hardware',
     title: 'Mekanizma',
-    description: 'Kol, kilit, makas ve acilim mekanizmalari',
+    description: 'Kol, kilit, makas ve açılım mekanizmaları',
     icon: 'settings-outline',
   },
   {
     type: 'roller_shutter',
     title: 'Panjur',
-    description: 'Panjur kutusu, lamel ve panjur sistem urunleri',
+    description: 'Panjur kutusu, lamel ve panjur sistem ürünleri',
     icon: 'albums-outline',
   },
   {
     type: 'insect_screen',
     title: 'Sineklik',
-    description: 'Sabit, surme ve yukari sineklik urunleri',
+    description: 'Sabit, sürme ve yukarı sineklik ürünleri',
     icon: 'grid-outline',
   },
   {
     type: 'consumable',
     title: 'Sarf',
-    description: 'Vida, dubel, conta, silikon ve montaj sarflari',
+    description: 'Vida, dübel, conta, silikon ve montaj sarfları',
     icon: 'cube-outline',
   },
   {
     type: 'other',
-    title: 'Diger',
-    description: 'Standart kategoriye girmeyen ozel urunler',
+    title: 'Diğer',
+    description: 'Standart kategoriye girmeyen özel ürünler',
     icon: 'ellipsis-horizontal-outline',
   },
 ];
@@ -73,8 +73,8 @@ export function ProductsScreen() {
   return (
     <AppScreen>
       <AppHeader
-        title="Urunler"
-        subtitle="Profil, cam, aksesuar ve stok urunleri"
+        title="Ürünler"
+        subtitle="Profil, cam, aksesuar ve stok ürünleri"
         rightAction={<AppButton label="Geri" variant="ghost" size="small" onPress={() => navigateBackOrReplace()} />}
       />
 
@@ -82,13 +82,13 @@ export function ProductsScreen() {
         <View style={styles.summaryHeader}>
           <Ionicons name="cube-outline" size={24} color={colors.primary} />
           <View style={styles.summaryText}>
-            <Text style={styles.summaryTitle}>Urun merkezi</Text>
+            <Text style={styles.summaryTitle}>Ürün merkezi</Text>
             <Text style={styles.caption}>
-              Urunleri kategoriye gore yonetin. Liste, ekleme ve duzenleme stok kayitlari uzerinden calisir.
+              Ürünleri kategoriye göre yönetin. Liste, ekleme ve düzenleme stok kayıtları üzerinden çalışır.
             </Text>
           </View>
         </View>
-        <AppButton label="Tum urunleri listele" size="medium" onPress={() => router.push(routes.stock)} />
+        <AppButton label="Tüm ürünleri listele" size="medium" onPress={() => router.push(routes.stock)} />
       </AppCard>
 
       <View style={styles.grid}>
