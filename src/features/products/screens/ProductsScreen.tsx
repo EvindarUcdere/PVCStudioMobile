@@ -91,6 +91,23 @@ export function ProductsScreen() {
         <AppButton label="Tüm ürünleri listele" size="medium" onPress={() => router.push(routes.stock)} />
       </AppCard>
 
+      <AppCard style={styles.summaryCard}>
+        <View style={styles.summaryHeader}>
+          <Ionicons name="cut-outline" size={24} color={colors.primary} />
+          <View style={styles.summaryText}>
+            <Text style={styles.summaryTitle}>Profil sistemleri</Text>
+            <Text style={styles.caption}>
+              Üretimde kullanılan profil sistemi, kesim kuralı, stok boyu ve profil fiyatlarını yönetin.
+            </Text>
+          </View>
+        </View>
+        <AppButton
+          label="Profil sistemlerini aç"
+          size="medium"
+          onPress={() => router.push(routes.productionProfileSettings)}
+        />
+      </AppCard>
+
       <View style={styles.grid}>
         {productCategories.map((category) => (
           <AppCard key={category.type} style={styles.categoryCard}>

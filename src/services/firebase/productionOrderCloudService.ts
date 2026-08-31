@@ -23,6 +23,7 @@ import { Quote } from '../../domain/quotes/entities/Quote';
 import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
 import { ensureFirebaseUser } from './firebaseAuthService';
+import { isFirebasePermissionError } from './firebaseErrorUtils';
 import { getFirebaseServices } from './firebaseConfig';
 import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 import { preparePdfDataForDesign } from '../../features/quotes/services/pdfDataPreparationService';
@@ -143,10 +144,12 @@ export async function createProductionOrderFromJob(
     return null;
   }
 
-  const requestedStatus = input.status ?? 'READY_FOR_PRODUCTION';
+  const hasUnsafeProduction = preparedByDesign.some((item) => item.prepared?.productionSafety.status !== 'SAFE');
+  const requestedStatus = input.status ?? (hasUnsafeProduction ? 'DRAFT' : 'READY_FOR_PRODUCTION');
   if (
-    requestedStatus !== 'DRAFT'
-    && preparedByDesign.some((item) => item.prepared?.productionSafety.status !== 'SAFE')
+    input.status !== undefined
+    && requestedStatus !== 'DRAFT'
+    && hasUnsafeProduction
   ) {
     throw new Error('Production order cannot be marked ready while production safety is not SAFE.');
   }
@@ -230,6 +233,14 @@ export async function createProductionOrderFromJob(
 
     return saved;
   } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Production order create skipped without permission', {
+        companyId: input.companyId,
+        jobId: input.job.id,
+      });
+      return null;
+    }
+
     logger.error('Production order create failed', error);
     throw error;
   }

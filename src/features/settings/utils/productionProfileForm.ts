@@ -40,6 +40,9 @@ export type ProductionProfileFormValues = {
   glazingBeadProfileCode: string;
   gasketCode: string;
   hardwareSetCode: string;
+  profilePurchasePrice: string;
+  profileSalePrice: string;
+  profilePricingUnit: 'PER_METER' | 'PER_BAR';
   stockLengthMm: string;
   productionStockLengthMm: string;
   horizontalFrameAdjustment: AdjustmentFormValue;
@@ -123,6 +126,9 @@ export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
   glazingBeadProfileCode: '',
   gasketCode: '',
   hardwareSetCode: '',
+  profilePurchasePrice: '',
+  profileSalePrice: '',
+  profilePricingUnit: 'PER_METER',
   stockLengthMm: '',
   productionStockLengthMm: '',
   horizontalFrameAdjustment: { operation: 'NONE', valueMm: '' },
@@ -651,6 +657,9 @@ export function toProductionProfileFormValues(
     glazingBeadProfileCode: profileSystem.glazingBeadProfileCode ?? '',
     gasketCode: profileSystem.gasketCode ?? '',
     hardwareSetCode: profileSystem.hardwareSetCode ?? '',
+    profilePurchasePrice: '',
+    profileSalePrice: '',
+    profilePricingUnit: 'PER_METER',
     stockLengthMm: String(technicalValues.stockLengthMm.value),
     productionStockLengthMm: nullableNumberToString(profileSystem.productionOverrides?.stockLengthMm),
     horizontalFrameAdjustment: fromSignedAdjustment(technicalValues.horizontalFrameAdjustmentMm.value),

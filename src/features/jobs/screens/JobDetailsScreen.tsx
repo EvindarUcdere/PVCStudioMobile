@@ -193,8 +193,8 @@ export function JobDetailsScreen() {
     .filter((installment) => installment.status === 'pending')
     .sort((first, second) => first.dueDate.localeCompare(second.dueDate))[0];
   const canReserveCurrentProductionStock = useMemo(
-    () => canReserveProductionStock(productionStockRows, { canCreateProductionPdf: !productionSafetyBlocked }),
-    [productionSafetyBlocked, productionStockRows],
+    () => canReserveProductionStock(productionStockRows, { canCreateProductionPdf: true }),
+    [productionStockRows],
   );
   const reservableRows = useMemo(() => getReservableStockRows(productionStockRows), [productionStockRows]);
   const trackedProductionRows = useMemo(
@@ -207,7 +207,7 @@ export function JobDetailsScreen() {
     productionStockRows.length === 0 && !productionStockMessage
       ? 'Kontrol bekliyor'
       : productionSafetyBlocked
-        ? 'BLOCKED'
+        ? 'UYARI'
         : 'SAFE';
 
   async function shareJobPdf() {
@@ -420,12 +420,14 @@ export function JobDetailsScreen() {
       setProductionOrders(refreshed);
       setProductionStockMessage(
         created
-          ? `1 uretim emri / ${created.positions.length} poz snapshot olarak olusturuldu.`
-          : 'Uretim emri olusturulamadi.',
+          ? created.status === 'DRAFT'
+            ? `1 taslak üretim emri / ${created.positions.length} poz uyarılarla oluşturuldu.`
+            : `1 üretim emri / ${created.positions.length} poz snapshot olarak oluşturuldu.`
+          : 'Üretim emri oluşturulamadı.',
       );
     } catch (createError) {
       logger.error('Production order create from job failed', createError);
-      setError('Uretim emri olusturulamadi. Uretim guvenligi SAFE degilse once kurallari tamamlayin.');
+      setError('Üretim emri oluşturulamadı. Firma yetkisi, internet ve iş tasarımlarını kontrol edin.');
     } finally {
       setIsCreatingProductionOrder(false);
     }
@@ -483,12 +485,12 @@ export function JobDetailsScreen() {
       setProductionSafetyIssues(uniqueStrings(issues).slice(0, 4));
       setProductionStockMessage(
         blocked
-          ? 'Uretim guvenligi bloklu. Stok ayirma yapilmadi.'
+          ? 'Üretim hesabında eksik kural var. Stok satırları varsa ayırma yine yapılabilir.'
           : rows.length === 0
-            ? 'Gercek stok ihtiyaci bulunamadi.'
+            ? 'Gerçek stok ihtiyacı bulunamadı.'
             : canReserveProductionStock(rows, { canCreateProductionPdf: true })
-              ? 'Stok kontrolu tamam. Uretime ayirma yapilabilir.'
-              : 'Eksik veya uyumsuz stok var. Uretime ayirma kapatildi.',
+              ? 'Stok kontrolü tamam. Üretime ayırma yapılabilir.'
+              : 'Eksik veya uyumsuz stok var. Üretime ayırma kapatıldı.',
       );
     } catch (stockError) {
       logger.error('Production stock check failed', stockError);
@@ -1307,7 +1309,7 @@ function summarizeJobProductionSafety(orders: ProductionOrder[]): { label: strin
   );
 
   return {
-    label: blocked ? 'BLOCKED' : 'SAFE',
+    label: blocked ? 'UYARI' : 'SAFE',
     blocked,
     issues,
   };

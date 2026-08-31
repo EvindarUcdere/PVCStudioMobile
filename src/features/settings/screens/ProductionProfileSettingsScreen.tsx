@@ -23,6 +23,10 @@ import { AppCard } from '../../../components/ui/AppCard';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { getCompanyProfile } from '../../../database/repositories/CompanyProfileRepository';
 import { InventoryItemType } from '../../../domain/inventory/realInventory';
+import type {
+  ProductionProfilePrice,
+  ProductionProfilePricingUnit,
+} from '../../../domain/designs/pricing/productionProfilePricing';
 import { calculateFixedGlassProduction } from '../../../domain/production-calculation/productionFrameCalculator';
 import { getProductionReadiness } from '../../../domain/production-calculation/productionReadiness';
 import { getTechnicalCompleteness } from '../../../domain/production-calculation/technicalCompleteness';
@@ -72,6 +76,10 @@ import {
   listProductionProfileSystemsFromCloud,
   saveProductionProfileSystemToCloud,
 } from '../../../services/firebase/productionProfileSystemCloudService';
+import {
+  listProductionProfilePrices,
+  saveProductionProfilePrice,
+} from '../../../services/firebase/productionProfilePriceCloudService';
 import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { ensureFirebaseUser } from '../../../services/firebase/firebaseAuthService';
 import { getCurrentCloudUserRole } from '../../../services/firebase/licenseService';
@@ -153,6 +161,7 @@ const productionRuleSaveFailedMessage =
 export function ProductionProfileSettingsScreen() {
   const { profileId } = useLocalSearchParams<{ profileId?: string }>();
   const [profiles, setProfiles] = useState<ProductionProfileSystem[]>([]);
+  const [profilePrices, setProfilePrices] = useState<ProductionProfilePrice[]>([]);
   const [selectedProfile, setSelectedProfile] = useState<ProductionProfileSystem | null>(null);
   const [values, setValues] = useState<ProductionProfileFormValues>(emptyProductionProfileFormValues);
   const [companyId, setCompanyId] = useState('local-company');
@@ -181,7 +190,10 @@ export function ProductionProfileSettingsScreen() {
         try {
           const profile = await getCompanyProfile();
           const normalizedCompanyId = normalizeCompanyId(profile.companyId) || 'local-company';
-          const savedProfiles = await listProductionProfileSystemsFromCloud(normalizedCompanyId);
+          const [savedProfiles, savedPrices] = await Promise.all([
+            listProductionProfileSystemsFromCloud(normalizedCompanyId),
+            listProductionProfilePrices(normalizedCompanyId),
+          ]);
           const requestedProfileId = Array.isArray(profileId) ? profileId[0] : profileId;
           const routeProfile = requestedProfileId
             ? savedProfiles.find((savedProfile) => savedProfile.id === requestedProfileId)
@@ -189,8 +201,13 @@ export function ProductionProfileSettingsScreen() {
           if (isActive) {
             setCompanyId(normalizedCompanyId);
             setProfiles(savedProfiles);
+            setProfilePrices(savedPrices);
             setSelectedProfile(routeProfile ?? null);
-            setValues(routeProfile ? toProductionProfileFormValues(routeProfile) : emptyProductionProfileFormValues);
+            setValues(
+              routeProfile
+                ? withProfilePriceValues(toProductionProfileFormValues(routeProfile), findActiveProfilePrice(savedPrices, routeProfile.id))
+                : emptyProductionProfileFormValues,
+            );
             setIsDirty(false);
           }
         } catch (loadError) {
@@ -215,7 +232,7 @@ export function ProductionProfileSettingsScreen() {
 
   function selectProfile(profile: ProductionProfileSystem) {
     setSelectedProfile(profile);
-    setValues(toProductionProfileFormValues(profile));
+    setValues(withProfilePriceValues(toProductionProfileFormValues(profile), findActiveProfilePrice(profilePrices, profile.id)));
     setIsDirty(false);
     setCalculationResult(null);
     setMessage(null);
@@ -344,6 +361,12 @@ export function ProductionProfileSettingsScreen() {
       return;
     }
 
+    const profilePriceDraft = parseProfilePriceDraft(values);
+    if (profilePriceDraft === 'INVALID') {
+      setError('Profil fiyatı için alış veya satış fiyatını doğru girin.');
+      return;
+    }
+
     const downgradeWarning = shouldDowngradeVerifiedEdit(selectedProfile, values);
 
     setIsSaving(true);
@@ -367,12 +390,33 @@ export function ProductionProfileSettingsScreen() {
       }
 
       await ensureInventoryItemForProfile(saved);
+      const existingPrice = findActiveProfilePrice(profilePrices, saved.id);
+      const savedPrice = profilePriceDraft
+        ? await saveProductionProfilePrice({
+            ...profilePriceDraft,
+            id: existingPrice?.id,
+            companyId,
+            productionProfileSystemId: saved.id,
+            profileId: saved.stockCode ?? saved.frameProfileCode,
+            color: saved.color ?? null,
+            variant: saved.version ?? null,
+            currency: 'TRY',
+            validFrom: existingPrice?.validFrom ?? now,
+            validTo: null,
+            status: 'ACTIVE',
+          })
+        : null;
 
-      const nextProfiles = await listProductionProfileSystemsFromCloud(companyId);
+      const [nextProfiles, nextPrices] = await Promise.all([
+        listProductionProfileSystemsFromCloud(companyId),
+        listProductionProfilePrices(companyId),
+      ]);
       setProfiles(nextProfiles);
+      setProfilePrices(nextPrices);
       const reloadedProfile = nextProfiles.find((profile) => profile.id === saved.id) ?? saved;
+      const reloadedPrice = findActiveProfilePrice(nextPrices, reloadedProfile.id) ?? savedPrice;
       setSelectedProfile(reloadedProfile);
-      setValues(toProductionProfileFormValues(reloadedProfile));
+      setValues(withProfilePriceValues(toProductionProfileFormValues(reloadedProfile), reloadedPrice));
       setIsDirty(false);
       setMessage(
         downgradeWarning
@@ -381,6 +425,9 @@ export function ProductionProfileSettingsScreen() {
             ? 'Profil sistemi doğrulanmış olarak kaydedildi.'
             : 'Profil sistemi taslak olarak kaydedildi.',
       );
+      if (profilePriceDraft && !savedPrice) {
+        setError('Profil sistemi kaydedildi ama fiyat kaydı buluta yazılamadı. Firma yetkisini kontrol edin.');
+      }
     } catch (saveError) {
       logger.error('Production profile settings save failed', saveError);
       setError('Profil sistemi kaydedilemedi.');
@@ -1814,6 +1861,66 @@ const profileEditorSteps: { value: ProfileEditorStep; label: string }[] = [
   { value: 'verify', label: 'Dogrula' },
 ];
 
+function findActiveProfilePrice(
+  prices: ProductionProfilePrice[],
+  productionProfileSystemId: string,
+): ProductionProfilePrice | null {
+  return (
+    prices.find(
+      (price) => price.productionProfileSystemId === productionProfileSystemId && price.status === 'ACTIVE',
+    ) ?? null
+  );
+}
+
+function withProfilePriceValues(
+  values: ProductionProfileFormValues,
+  price: ProductionProfilePrice | null,
+): ProductionProfileFormValues {
+  return {
+    ...values,
+    profilePurchasePrice: price?.purchasePrice === null || price?.purchasePrice === undefined ? '' : String(price.purchasePrice),
+    profileSalePrice: price?.salePrice === null || price?.salePrice === undefined ? '' : String(price.salePrice),
+    profilePricingUnit: price?.pricingUnit ?? 'PER_METER',
+  };
+}
+
+function parseProfilePriceDraft(
+  values: ProductionProfileFormValues,
+):
+  | {
+      purchasePrice: number | null;
+      salePrice: number | null;
+      pricingUnit: ProductionProfilePricingUnit;
+    }
+  | 'INVALID'
+  | null {
+  const purchasePrice = parseOptionalMoney(values.profilePurchasePrice);
+  const salePrice = parseOptionalMoney(values.profileSalePrice);
+
+  if (purchasePrice === 'INVALID' || salePrice === 'INVALID') {
+    return 'INVALID';
+  }
+
+  if (purchasePrice === null && salePrice === null) {
+    return null;
+  }
+
+  return {
+    purchasePrice,
+    salePrice,
+    pricingUnit: values.profilePricingUnit,
+  };
+}
+
+function parseOptionalMoney(value: string): number | 'INVALID' | null {
+  if (!value.trim()) {
+    return null;
+  }
+
+  const parsed = parseDecimal(value);
+  return parsed === null || parsed < 0 ? 'INVALID' : parsed;
+}
+
 function MobileProfileEditor({
   values,
   profiles,
@@ -2112,6 +2219,31 @@ function MobileProfileEditor({
           value={values.materialType || 'PVC'}
           onSelect={(value) => onChange('materialType', value)}
         />
+        <ChoiceGrid
+          label="Fiyat Birimi"
+          options={[
+            { label: 'Metre fiyatı', value: 'PER_METER' as const },
+            { label: 'Çubuk fiyatı', value: 'PER_BAR' as const },
+          ]}
+          value={values.profilePricingUnit}
+          onSelect={(value) => onChange('profilePricingUnit', value)}
+        />
+        <View style={styles.twoColumnGrid}>
+          <MiniField
+            label="Alış Fiyatı"
+            placeholder="85.00"
+            value={values.profilePurchasePrice}
+            onChangeText={(value) => onChange('profilePurchasePrice', value)}
+            suffix={values.profilePricingUnit === 'PER_BAR' ? 'TL/çubuk' : 'TL/m'}
+          />
+          <MiniField
+            label="Satış Fiyatı"
+            placeholder="120.00"
+            value={values.profileSalePrice}
+            onChangeText={(value) => onChange('profileSalePrice', value)}
+            suffix={values.profilePricingUnit === 'PER_BAR' ? 'TL/çubuk' : 'TL/m'}
+          />
+        </View>
       </AccordionSection>
 
       <AccordionSection
@@ -4346,12 +4478,41 @@ function ProfileAddFormCardV2({
 
       <ProfileFormSection number={5} title="Stok ve Fiyat Bilgileri">
         <View style={styles.twoColumnGrid}>
-          <MiniField label="Birim Fiyat" placeholder="85.00" value="" onChangeText={() => undefined} suffix="TL/m" />
+          <MiniField
+            label="Alış Fiyatı"
+            placeholder="85.00"
+            value={values.profilePurchasePrice}
+            onChangeText={(value) => onChange('profilePurchasePrice', value)}
+            suffix={values.profilePricingUnit === 'PER_BAR' ? 'TL/çubuk' : 'TL/m'}
+          />
+          <MiniField
+            label="Satış Fiyatı"
+            placeholder="120.00"
+            value={values.profileSalePrice}
+            onChangeText={(value) => onChange('profileSalePrice', value)}
+            suffix={values.profilePricingUnit === 'PER_BAR' ? 'TL/çubuk' : 'TL/m'}
+          />
+        </View>
+        <View style={styles.twoColumnGrid}>
+          <ModeButton
+            label="Metre fiyatı"
+            description="TL/m olarak hesaplanır"
+            selected={values.profilePricingUnit === 'PER_METER'}
+            onPress={() => onChange('profilePricingUnit', 'PER_METER')}
+          />
+          <ModeButton
+            label="Çubuk fiyatı"
+            description="Tam boy profil fiyatı"
+            selected={values.profilePricingUnit === 'PER_BAR'}
+            onPress={() => onChange('profilePricingUnit', 'PER_BAR')}
+          />
+        </View>
+        <View style={styles.twoColumnGrid}>
           <MiniField label="Malzeme Tipi" placeholder="PVC / STEEL / ALUMINUM" value={values.materialType} onChangeText={(value) => onChange('materialType', value.toUpperCase() as ProductionProfileFormValues['materialType'])} />
+          <MiniField label="Stok Boyu" placeholder="6000" value={values.stockLengthMm} onChangeText={(value) => onChange('stockLengthMm', value)} suffix="mm" />
         </View>
         <View style={styles.twoColumnGrid}>
           <SelectLikeField label="Stok Durumu" value="Stokta Var" />
-          <MiniField label="Stok Boyu" placeholder="6000" value={values.stockLengthMm} onChangeText={(value) => onChange('stockLengthMm', value)} suffix="mm" />
         </View>
       </ProfileFormSection>
 

@@ -411,6 +411,11 @@ export async function backupCustomerToCloud(customer: Customer): Promise<boolean
     });
     return true;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      logger.info('Customer cloud backup skipped without permission', { customerId: customer.id });
+      return false;
+    }
+
     logger.error('Customer cloud backup failed', error);
     return false;
   }

@@ -4,6 +4,7 @@ import { productionProfilePriceSchema } from '../../domain/designs/pricing/produ
 import { ProductionProfilePrice } from '../../domain/designs/pricing/productionProfilePricing';
 import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
+import { isFirebasePermissionError } from './firebaseErrorUtils';
 import { getFirebaseServices } from './firebaseConfig';
 import { COMPANY_COLLECTIONS, FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 
@@ -39,6 +40,11 @@ export async function listProductionProfilePrices(companyId: string): Promise<Pr
       .filter((price): price is ProductionProfilePrice => price !== null)
       .sort((first, second) => new Date(second.updatedAt).getTime() - new Date(first.updatedAt).getTime());
   } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Production profile price list skipped without permission', { companyId });
+      return [];
+    }
+
     logger.error('Production profile price list failed', error);
     return [];
   }
@@ -67,6 +73,11 @@ export async function getProductionProfilePrice(
     );
     return snapshot.exists() ? parseProductionProfilePrice(snapshot.data(), snapshot.id) : null;
   } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Production profile price get skipped without permission', { companyId, priceId: id });
+      return null;
+    }
+
     logger.error('Production profile price get failed', error);
     return null;
   }
@@ -133,6 +144,14 @@ export async function saveProductionProfilePrice(
 
     return parsed;
   } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Production profile price save skipped without permission', {
+        companyId: input.companyId,
+        productionProfileSystemId: input.productionProfileSystemId,
+      });
+      return null;
+    }
+
     logger.error('Production profile price save failed', error);
     return null;
   }
