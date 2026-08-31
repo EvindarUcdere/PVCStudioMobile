@@ -42,6 +42,7 @@ import { DesignTemplate } from '../../../domain/templates/entities/DesignTemplat
 import { backupDesignToCloud } from '../../../services/firebase/fullSyncService';
 import { normalizeCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { listProductionProfileSystemsFromCloud } from '../../../services/firebase/productionProfileSystemCloudService';
+import { createFallbackDemoProfileSystems } from '../../quotes/services/pdfDataPreparationService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { sanitizeIntegerInput } from '../../../utils/inputValidation';
@@ -104,13 +105,25 @@ export function CreateDesignFromTemplateScreen() {
         const selectedTemplate = await repository.getById(templateId);
         const shutterOnly = selectedTemplate ? isTemplateRollerShutterOnly(selectedTemplate) : false;
         const normalizedCompanyId = normalizeCompanyId(companyProfile.companyId);
-        const savedProfileSystems = normalizedCompanyId && !shutterOnly
-          ? await listProductionProfileSystemsFromCloud(normalizedCompanyId)
-          : [];
+        let savedProfileSystems: ProductionProfileSystem[] = [];
+        if (normalizedCompanyId && !shutterOnly) {
+          try {
+            savedProfileSystems = await listProductionProfileSystemsFromCloud(normalizedCompanyId);
+          } catch (profileLoadError) {
+            logger.info('Production profile systems could not be loaded for design creation; using demo fallback.', {
+              companyId: normalizedCompanyId,
+              error: profileLoadError,
+            });
+          }
+        }
         const activeProfileSystems = savedProfileSystems.filter((profileSystem) => profileSystem.status !== 'ARCHIVED');
+        const selectableProfileSystems =
+          activeProfileSystems.length > 0 || shutterOnly
+            ? activeProfileSystems
+            : createFallbackDemoProfileSystems(normalizedCompanyId || 'demo-pdf-company');
         setCustomers(await customerRepository.list({ limit: 100 }));
-        setProfileSystems(activeProfileSystems);
-        setSelectedProfileSystemId(shutterOnly ? null : activeProfileSystems[0]?.id ?? null);
+        setProfileSystems(selectableProfileSystems);
+        setSelectedProfileSystemId(shutterOnly ? null : selectableProfileSystems[0]?.id ?? null);
         setSelectedCustomerId(customerId ?? null);
         setTemplate(selectedTemplate);
         if (selectedTemplate) {
@@ -404,7 +417,7 @@ function ProfileSystemSelector({
       <View style={styles.selectorPanel}>
         <Text style={styles.selectorTitle}>Profil sistemi</Text>
         <Text style={styles.selectorCaption}>
-          Firma icin kayitli aktif profil sistemi yok. Tasarim teknik profil sistemi secilmeden olusturulur.
+          Firma icin kayitli aktif profil sistemi yok. Ornek demo sistemi daha sonra PDF on izlemede kullanilabilir.
         </Text>
       </View>
     );

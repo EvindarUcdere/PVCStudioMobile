@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDoc } from 'firebase/firestore';
 import { SaveInventoryItemInput } from '../inventoryCloudService';
 
 const documents = new Map<string, unknown>();
@@ -47,6 +48,7 @@ vi.mock('../companyWorkspaceService', () => ({
 
 describe('inventoryCloudService', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     documents.clear();
   });
 
@@ -109,6 +111,13 @@ describe('inventoryCloudService', () => {
       referenceId: 'pvc-panel',
       unit: 'M2',
     });
+  });
+
+  it('returns null for Firestore permission denials without throwing', async () => {
+    const { saveInventoryItem } = await import('../inventoryCloudService');
+    vi.mocked(setDoc).mockRejectedValueOnce({ code: 'permission-denied', message: 'Missing or insufficient permissions.' });
+
+    await expect(saveInventoryItem(inventoryItem())).resolves.toBeNull();
   });
 
   it('saves inventory remnants for reusable production leftovers', async () => {

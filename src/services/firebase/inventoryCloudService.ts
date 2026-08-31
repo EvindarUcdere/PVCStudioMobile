@@ -22,7 +22,9 @@ import {
 } from '../../domain/inventory/realInventory';
 import { createIsoTimestamp } from '../../domain/designs/utils/date';
 import { createId } from '../../domain/designs/utils/id';
+import { logger } from '../logger';
 import { ensureCompanyWorkspace, getCloudWorkspacePath } from './companyWorkspaceService';
+import { isFirebasePermissionError } from './firebaseErrorUtils';
 import { getFirebaseServices } from './firebaseConfig';
 import { COMPANY_COLLECTIONS } from './firestoreSchema';
 
@@ -121,18 +123,31 @@ export async function saveInventoryItem(input: SaveInventoryItemInput): Promise<
     updatedAt: now,
   });
 
-  await setDoc(
-    doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.inventoryItems, item.id),
-    {
-      data: item,
-      companyId: item.companyId,
-      itemType: item.itemType,
-      referenceId: item.referenceId,
-      status: item.status,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
+  try {
+    await setDoc(
+      doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.inventoryItems, item.id),
+      {
+        data: item,
+        companyId: item.companyId,
+        itemType: item.itemType,
+        referenceId: item.referenceId,
+        status: item.status,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Inventory item save skipped without permission', {
+        companyId: item.companyId,
+        itemType: item.itemType,
+        referenceId: item.referenceId,
+      });
+      return null;
+    }
+
+    throw error;
+  }
 
   return item;
 }
@@ -144,11 +159,20 @@ export async function listInventoryItems(companyId: string): Promise<InventoryIt
     return [];
   }
 
-  const snapshots = await getDocs(collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.inventoryItems));
-  return snapshots.docs
-    .map((snapshot) => parseInventoryItem(snapshot.data()))
-    .filter((item): item is InventoryItem => item !== null)
-    .sort((first, second) => second.updatedAt.localeCompare(first.updatedAt));
+  try {
+    const snapshots = await getDocs(collection(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.inventoryItems));
+    return snapshots.docs
+      .map((snapshot) => parseInventoryItem(snapshot.data()))
+      .filter((item): item is InventoryItem => item !== null)
+      .sort((first, second) => second.updatedAt.localeCompare(first.updatedAt));
+  } catch (error) {
+    if (isFirebasePermissionError(error)) {
+      logger.info('Inventory item list skipped without permission', { companyId });
+      return [];
+    }
+
+    throw error;
+  }
 }
 
 export async function listStockMovements(companyId: string, inventoryItemId?: string): Promise<StockMovement[]> {

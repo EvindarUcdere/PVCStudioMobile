@@ -939,6 +939,7 @@ export function ProductionProfileSettingsScreen() {
           throw new Error('DEMO_PROFILE_SAVE_FAILED');
         }
       }
+      await Promise.all(demoProfiles.map((profile) => ensureInventoryItemForProfile(profile)));
 
       const nextProfiles = await listProductionProfileSystemsFromCloud(companyId);
       const demoCase = nextProfiles.find((profile) => profile.id === 'demo-case-70') ?? demoProfiles[0] ?? null;
@@ -3619,6 +3620,7 @@ function createDemoProductionProfiles(companyId: string): ProductionProfileSyste
       demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'SASH_INNER_OPENING', valueMm: 150 }),
       demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR_GLAZING_OPENING', valueMm: 170 }),
       demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'MULLION_OPENING', valueMm: 120 }),
+      demoReinforcementRule({ companyId, now, productionProfileSystemId: ids.case, reinforcementProfileId: ids.reinforcement }),
     ],
   });
 
@@ -3841,6 +3843,43 @@ function demoGlazingRule({
     verifiedAt: now,
     status: 'ACTIVE',
     note: 'Demo/test cam hesabi',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function demoReinforcementRule({
+  companyId,
+  now,
+  productionProfileSystemId,
+  reinforcementProfileId,
+}: {
+  companyId: string;
+  now: string;
+  productionProfileSystemId: string;
+  reinforcementProfileId: string;
+}): CompanyProductionRule {
+  return {
+    id: `${productionProfileSystemId}-reinforcement`,
+    companyId,
+    productionProfileSystemId,
+    ruleType: 'REINFORCEMENT',
+    resultProfileType: null,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    sourceProfileType: null,
+    reinforcementProfileId,
+    reinforcementReferenceContext: 'PVC_FINAL_CUT_LENGTH',
+    quantityRule: 'ONE_PER_SOURCE_PIECE',
+    referenceContext: 'PROFILE_LENGTH',
+    operation: 'SUBTRACT',
+    valueMm: 40,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    verifiedAt: now,
+    status: 'ACTIVE',
+    note: 'Demo/test destek saci hesabi',
     createdAt: now,
     updatedAt: now,
   };

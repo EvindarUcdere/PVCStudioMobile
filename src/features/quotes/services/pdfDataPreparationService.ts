@@ -165,11 +165,7 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
       reinforcementResults: fullProduction.reinforcementCalculation.results,
       accessoryResults: accessoryCalculation.results,
     });
-    const materialSafety = applyProductionMaterialSummarySafety(baseProductionSafety, productionMaterialSummary);
-    const productionSafety = applyDemoFallbackSafety(materialSafety, {
-      hasActiveCompany: Boolean(companyId),
-      profileSystem: resolvedProfileSystem,
-    });
+    const productionSafety = applyProductionMaterialSummarySafety(baseProductionSafety, productionMaterialSummary);
     const productionPricing =
       optimizationResults.length > 0
         ? calculateProductionProfilePricing({
@@ -324,7 +320,7 @@ function getCompatibleProfileStockCode(
   return targetProfile?.stockCode ?? targetProfile?.frameProfileCode;
 }
 
-function createFallbackDemoProfileSystems(companyId: string): ProductionProfileSystem[] {
+export function createFallbackDemoProfileSystems(companyId: string): ProductionProfileSystem[] {
   const now = '2026-01-01T00:00:00.000Z';
   const ids = {
     case: 'demo-case-70',
@@ -332,6 +328,7 @@ function createFallbackDemoProfileSystems(companyId: string): ProductionProfileS
     doorSash: 'demo-door-sash-70',
     mullion: 'demo-mullion-70',
     glazingBead: 'demo-glazing-bead-24',
+    reinforcement: 'demo-reinforcement-40',
   };
 
   return [
@@ -347,6 +344,7 @@ function createFallbackDemoProfileSystems(companyId: string): ProductionProfileS
         demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.doorSash, compatibilityType: 'DOOR_SASH' }),
         demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.mullion, compatibilityType: 'MULLION' }),
         demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.glazingBead, compatibilityType: 'GLAZING_BEAD' }),
+        demoCompatibility({ companyId, now, sourceProfileId: ids.case, targetProfileId: ids.reinforcement, compatibilityType: 'REINFORCEMENT' }),
       ],
       rules: [
         demoCutRule({ companyId, now, productionProfileSystemId: ids.case, resultProfileType: 'CASE', referenceContext: 'OUTER_DIMENSION', valueMm: 60 }),
@@ -357,12 +355,14 @@ function createFallbackDemoProfileSystems(companyId: string): ProductionProfileS
         demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'SASH_INNER_OPENING', valueMm: 150 }),
         demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR_GLAZING_OPENING', valueMm: 170 }),
         demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'MULLION_OPENING', valueMm: 120 }),
+        demoReinforcementRule({ companyId, now, productionProfileSystemId: ids.case, reinforcementProfileId: ids.reinforcement }),
       ],
     }),
     demoProfile({ id: ids.sash, companyId, now, stockCode: 'DEMO-KANAT-70', displayName: 'Demo 70 Kanat', profileType: 'SASH' }),
     demoProfile({ id: ids.doorSash, companyId, now, stockCode: 'DEMO-KAPI-KANAT-70', displayName: 'Demo 70 Kapi Kanadi', profileType: 'DOOR_SASH' }),
     demoProfile({ id: ids.mullion, companyId, now, stockCode: 'DEMO-ORTA-70', displayName: 'Demo 70 Orta Kayit', profileType: 'MULLION' }),
     demoProfile({ id: ids.glazingBead, companyId, now, stockCode: 'DEMO-CITA-24', displayName: 'Demo 24 Cam Citasi', profileType: 'GLAZING_BEAD' }),
+    demoProfile({ id: ids.reinforcement, companyId, now, stockCode: 'DEMO-SAC-40', displayName: 'Demo Destek Saci', profileType: 'REINFORCEMENT', materialType: 'STEEL' }),
   ];
 }
 
@@ -373,6 +373,7 @@ function demoProfile({
   stockCode,
   displayName,
   profileType,
+  materialType = 'PVC',
   compatibilities = [],
   rules = [],
 }: {
@@ -382,6 +383,7 @@ function demoProfile({
   stockCode: string;
   displayName: string;
   profileType: NonNullable<ProductionProfileSystem['profileType']>;
+  materialType?: ProductionProfileSystem['materialType'];
   compatibilities?: NonNullable<ProductionProfileSystem['companyCompatibilities']>;
   rules?: CompanyProductionRule[];
 }): ProductionProfileSystem {
@@ -396,7 +398,7 @@ function demoProfile({
     seriesName: 'Demo 70',
     version: '1.0.0',
     profileType,
-    materialType: 'PVC',
+    materialType,
     color: 'white',
     status: 'VERIFIED',
     verificationStatus: 'measured',
@@ -567,6 +569,43 @@ function demoGlazingRule({
   };
 }
 
+function demoReinforcementRule({
+  companyId,
+  now,
+  productionProfileSystemId,
+  reinforcementProfileId,
+}: {
+  companyId: string;
+  now: string;
+  productionProfileSystemId: string;
+  reinforcementProfileId: string;
+}): CompanyProductionRule {
+  return {
+    id: `${productionProfileSystemId}-reinforcement`,
+    companyId,
+    productionProfileSystemId,
+    ruleType: 'REINFORCEMENT',
+    resultProfileType: null,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    sourceProfileType: null,
+    reinforcementProfileId,
+    reinforcementReferenceContext: 'PVC_FINAL_CUT_LENGTH',
+    quantityRule: 'ONE_PER_SOURCE_PIECE',
+    referenceContext: 'PROFILE_LENGTH',
+    operation: 'SUBTRACT',
+    valueMm: 40,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    verifiedAt: now,
+    status: 'ACTIVE',
+    note: 'Demo/test destek saci hesabi',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 function accessoriesFromAccessoryRules(
   companyId: string,
   rules: CompanyProductionRule[],
@@ -696,36 +735,6 @@ function createAdditionalStockRequirements({
     ...createInsectScreenRequirements(design, materialSummary),
     ...createConsumableRequirements(design, materialSummary, profileSystem),
   ];
-}
-
-function applyDemoFallbackSafety(
-  safety: ProductionSafetyResult,
-  {
-    hasActiveCompany,
-    profileSystem,
-  }: {
-    hasActiveCompany: boolean;
-    profileSystem: ProductionProfileSystem;
-  },
-): ProductionSafetyResult {
-  if (hasActiveCompany && !profileSystem.id.startsWith('demo-')) {
-    return safety;
-  }
-
-  return {
-    status: 'BLOCKED',
-    issues: [
-      {
-        code: 'CALCULATION_BLOCKED',
-        message: 'Demo profil sistemi uretim icin kullanilamaz. Gercek firma profil sistemi secilmeli.',
-        severity: 'blocked',
-        profileId: profileSystem.id,
-      },
-      ...safety.issues,
-    ],
-    canCreateProductionPdf: false,
-    canCreateDraftPreviewPdf: true,
-  };
 }
 
 function applyProductionMaterialSummarySafety(
