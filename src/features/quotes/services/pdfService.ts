@@ -54,6 +54,7 @@ export type QuotePdfInput = {
   note: string;
   quotePdfData?: QuotePdfData | undefined;
   workshopPdfData?: WorkshopPdfData | undefined;
+  showPrices?: boolean | undefined;
 };
 
 export type SavedQuotePdfInput = {
@@ -71,6 +72,7 @@ export type JobProductionPdfInput = {
   rates: PriceEstimateRates;
   stockItems: StockItem[];
   preparedPdfDataByDesignId?: Record<string, PreparedPdfData | null> | undefined;
+  showPrices?: boolean | undefined;
 };
 
 export type ProductionOrderPdfContext = {
@@ -80,6 +82,7 @@ export type ProductionOrderPdfContext = {
   customerAddress?: string | null | undefined;
   accountTitle?: string | null | undefined;
   quoteTotal?: number | null | undefined;
+  showPrices?: boolean | undefined;
 };
 
 export async function shareCustomerQuotePdf(input: QuotePdfInput | SavedQuotePdfInput): Promise<void> {
@@ -327,11 +330,12 @@ function buildSavedQuoteItemRows(quote: Quote): string {
 }
 
 function buildProductionHtml(
-  { design, estimate, customerName, customerPhone, note, workshopPdfData }: QuotePdfInput,
+  { design, estimate, customerName, customerPhone, note, workshopPdfData, showPrices }: QuotePdfInput,
   companyProfile: CompanyProfile,
 ): string {
   const summary = workshopPdfData?.materialSummary;
   const glasslessProduction = isGlasslessProductionDesign(design);
+  const canShowPrices = showPrices === true;
   if (!summary) {
     return pageTemplate({
       title: 'PVC Imalat Formu',
@@ -386,7 +390,6 @@ function buildProductionHtml(
           <div class="kv"><span>Telefon</span><strong>${escapeHtml(customerPhone.trim() || '-')}</strong></div>
           <div class="kv"><span>Dis olcu</span><strong>${design.width} x ${design.height} mm</strong></div>
           <div class="kv"><span>Profil sistemi</span><strong>${escapeHtml(profileParts.system)}</strong></div>
-          <div class="kv"><span>Fiyat profili</span><strong>${escapeHtml(estimate.selectedProfileSystem.name)}</strong></div>
           <div class="kv"><span>Ana kasa</span><strong>${escapeHtml(profileParts.frame)}</strong></div>
           <div class="kv"><span>Kanat</span><strong>${escapeHtml(profileParts.sash)}</strong></div>
           <div class="kv"><span>Kayit</span><strong>${escapeHtml(profileParts.mullion)}</strong></div>
@@ -408,7 +411,6 @@ function buildProductionHtml(
         ['Dis olcu', `${design.width} x ${design.height} mm`],
         ['Adet', String(design.quantity)],
         ['Profil sistemi', profileParts.system],
-        ['Fiyat profili', estimate.selectedProfileSystem.name],
         ['Profil rengi', `${estimate.selectedColor.name} (${summary.profileColorHex})`],
         ...(glasslessProduction ? [['Uretim tipi', 'Camsiz PVC uretim'] as [string, string]] : [['Cam tipi', `${estimate.selectedGlassType.name} - ${estimate.selectedGlassType.formula}`] as [string, string]]),
         ['Kasa/kanat payi', `Kasa ${summary.frameWidth} mm, kanat ${summary.sashWidth} mm`],
@@ -441,9 +443,13 @@ function buildProductionHtml(
       ${section('Uretim Notlari', [
         ['Toplam profil', `${estimate.profileLengthMeters} m`],
         ...(glasslessProduction ? [] : [['Toplam cam alani', `${estimate.glassAreaSquareMeters} m2`] as [string, string]]),
-        ['Malzeme karsiligi', formatCurrency(estimate.materialSubtotal)],
-        [`Hizmet payi (%${estimate.rates.serviceLaborRate})`, formatCurrency(estimate.serviceLaborSubtotal)],
-        ['Tahmini teklif', formatCurrency(estimate.total)],
+        ...(canShowPrices
+          ? [
+              ['Malzeme karsiligi', formatCurrency(estimate.materialSubtotal)] as [string, string],
+              [`Hizmet payi (%${estimate.rates.serviceLaborRate})`, formatCurrency(estimate.serviceLaborSubtotal)] as [string, string],
+              ['Tahmini teklif', formatCurrency(estimate.total)] as [string, string],
+            ]
+          : []),
         ['Panel sayisi', String(summary.panelCount)],
         ['Acilir panel', String(summary.openingPanelCount)],
         ['Sabit panel', String(summary.fixedPanelCount)],
@@ -471,9 +477,10 @@ async function withPreparedJobPdfData(input: JobProductionPdfInput): Promise<Job
 }
 
 function buildJobProductionHtml(
-  { jobName, customerName, customerPhone, designs, rates, stockItems, preparedPdfDataByDesignId }: JobProductionPdfInput,
+  { jobName, customerName, customerPhone, designs, rates, stockItems, preparedPdfDataByDesignId, showPrices }: JobProductionPdfInput,
   companyProfile: CompanyProfile,
 ): string {
+  const canShowPrices = showPrices === true;
   const designBlocks = designs
     .map((design, index) => {
       const estimate = calculateDesignPriceEstimate(design, rates);
@@ -517,7 +524,6 @@ function buildJobProductionHtml(
               <div class="kv"><span>Adet</span><strong>${design.quantity}</strong></div>
               <div class="kv"><span>Dis olcu</span><strong>${design.width} x ${design.height} mm</strong></div>
               <div class="kv"><span>Profil sistemi</span><strong>${escapeHtml(profileParts.system)}</strong></div>
-              <div class="kv"><span>Fiyat profili</span><strong>${escapeHtml(estimate.selectedProfileSystem.name)}</strong></div>
               <div class="kv"><span>Ana kasa</span><strong>${escapeHtml(profileParts.frame)}</strong></div>
               <div class="kv"><span>Kanat</span><strong>${escapeHtml(profileParts.sash)}</strong></div>
               <div class="kv"><span>Kayit</span><strong>${escapeHtml(profileParts.mullion)}</strong></div>
@@ -594,6 +600,7 @@ function buildJobProductionHtml(
         totalMaterial,
         totalService,
         totalEstimate,
+        showPrices: canShowPrices,
       })}
       ${designBlocks}
       <h2>Toplam Malzeme Ihtiyaci</h2>
@@ -714,6 +721,14 @@ function jobPositionsSheetHeader(input: JobProductionPdfInput, companyProfile: C
 
 function jobPositionsInfoPanel(input: JobProductionPdfInput): string {
   const totals = getJobJoineryTotals(input.designs);
+  const offerBand = input.showPrices === true
+    ? `
+      <div class="offer-band">
+        <span>Fiyat Teklif Alani</span>
+        <strong>${typeof input.quoteTotal === 'number' && Number.isFinite(input.quoteTotal) ? formatCurrency(input.quoteTotal) : 'Teklif tutari girilecek'}</strong>
+      </div>
+    `
+    : '';
 
   return `
     <div class="order-info-panel">
@@ -725,10 +740,7 @@ function jobPositionsInfoPanel(input: JobProductionPdfInput): string {
         <span>Musteri Telefon No</span><strong>${escapeHtml(input.customerPhone.trim() || '-')}</strong>
         <span>Cari Unvan</span><strong>${escapeHtml(input.accountTitle?.trim() || input.customerName.trim() || '-')}</strong>
       </div>
-      <div class="offer-band">
-        <span>Fiyat Teklif Alani</span>
-        <strong>${typeof input.quoteTotal === 'number' && Number.isFinite(input.quoteTotal) ? formatCurrency(input.quoteTotal) : 'Teklif tutari girilecek'}</strong>
-      </div>
+      ${offerBand}
       <div class="joinery-summary-grid">
         <div><span>Toplam Poz Adedi</span><strong>${input.designs.length}</strong></div>
         <div><span>Toplam Dograma Adedi</span><strong>${totals.totalJoinery}</strong></div>
@@ -1046,6 +1058,14 @@ function productionOrderSheetHeader({
 
 function productionOrderInfoPanel(order: ProductionOrder, context: ProductionOrderPdfContext): string {
   const totals = getProductionOrderJoineryTotals(order);
+  const offerBand = context.showPrices === true
+    ? `
+      <div class="offer-band">
+        <span>Fiyat Teklif Alani</span>
+        <strong>${formatOptionalProductionOfferTotal(order, context)}</strong>
+      </div>
+    `
+    : '';
 
   return `
     <div class="order-info-panel">
@@ -1057,10 +1077,7 @@ function productionOrderInfoPanel(order: ProductionOrder, context: ProductionOrd
         <span>Musteri Telefon No</span><strong>${escapeHtml(context.customerPhone?.trim() || '-')}</strong>
         <span>Cari Unvan</span><strong>${escapeHtml(getProductionOrderAccountTitle(order, context))}</strong>
       </div>
-      <div class="offer-band">
-        <span>Fiyat Teklif Alani</span>
-        <strong>${formatOptionalProductionOfferTotal(order, context)}</strong>
-      </div>
+      ${offerBand}
       <div class="joinery-summary-grid">
         <div><span>Toplam Poz Adedi</span><strong>${order.positions.length}</strong></div>
         <div><span>Toplam Dograma Adedi</span><strong>${totals.totalJoinery}</strong></div>
@@ -4100,6 +4117,7 @@ function jobCoverSection({
   totalMaterial,
   totalService,
   totalEstimate,
+  showPrices,
 }: {
   jobName: string;
   customerName: string;
@@ -4109,11 +4127,21 @@ function jobCoverSection({
   totalMaterial: number;
   totalService: number;
   totalEstimate: number;
+  showPrices: boolean;
 }): string {
+  const priceSummaryRows = showPrices
+    ? `
+        <div class="kv"><span>Malzeme karsiligi</span><strong>${formatCurrency(totalMaterial)}</strong></div>
+        <div class="kv"><span>Toplam hizmet payi</span><strong>${formatCurrency(totalService)}</strong></div>
+        <div class="kv"><span>Tahmini toplam</span><strong>${formatCurrency(totalEstimate)}</strong></div>
+      `
+    : '';
+  const amountHeader = showPrices ? '<th>Tutar</th>' : '';
   const positionRows = designs
     .map((design, index) => {
       const estimate = calculateDesignPriceEstimate(design, rates);
       const glasslessProduction = isGlasslessProductionDesign(design);
+      const amountCell = showPrices ? `<td>${formatCurrency(estimate.total * design.quantity)}</td>` : '';
 
       return `
         <tr>
@@ -4123,7 +4151,7 @@ function jobCoverSection({
           <td>${design.width} x ${design.height}</td>
           <td>${escapeHtml(estimate.selectedProfileSystem.name)}</td>
           <td>${glasslessProduction ? '-' : escapeHtml(estimate.selectedGlassType.name)}</td>
-          <td>${formatCurrency(estimate.total * design.quantity)}</td>
+          ${amountCell}
         </tr>
       `;
     })
@@ -4131,16 +4159,14 @@ function jobCoverSection({
 
   return `
     <div class="cover-card">
-      <h2>Is ve Fiyat Ozeti</h2>
+      <h2>Is ve Uretim Ozeti</h2>
       <div class="production-summary job-summary">
         <div class="kv"><span>Is</span><strong>${escapeHtml(jobName)}</strong></div>
         <div class="kv"><span>Musteri</span><strong>${escapeHtml(customerName.trim() || '-')}</strong></div>
         <div class="kv"><span>Telefon</span><strong>${escapeHtml(customerPhone.trim() || '-')}</strong></div>
         <div class="kv"><span>Poz sayisi</span><strong>${designs.length}</strong></div>
         <div class="kv"><span>Toplam adet</span><strong>${designs.reduce((sum, design) => sum + design.quantity, 0)}</strong></div>
-        <div class="kv"><span>Malzeme karsiligi</span><strong>${formatCurrency(totalMaterial)}</strong></div>
-        <div class="kv"><span>Toplam hizmet payi</span><strong>${formatCurrency(totalService)}</strong></div>
-        <div class="kv"><span>Tahmini toplam</span><strong>${formatCurrency(totalEstimate)}</strong></div>
+        ${priceSummaryRows}
       </div>
       <h2>Poz Ozeti</h2>
       <table class="compact-table">
@@ -4152,7 +4178,7 @@ function jobCoverSection({
             <th>Olcu</th>
             <th>Profil</th>
             <th>Cam</th>
-            <th>Tutar</th>
+            ${amountHeader}
           </tr>
         </thead>
         <tbody>${positionRows}</tbody>

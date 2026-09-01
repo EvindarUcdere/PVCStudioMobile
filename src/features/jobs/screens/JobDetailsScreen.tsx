@@ -203,6 +203,7 @@ export function JobDetailsScreen() {
   );
   const currentProductionOrderId = productionOrders[0]?.id ?? null;
   const productionOrderSafety = useMemo(() => summarizeJobProductionSafety(productionOrders), [productionOrders]);
+  const showPrices = !access.isLoading && access.has('VIEW_PRICES');
   const stockSafetyLabel =
     productionStockRows.length === 0 && !productionStockMessage
       ? 'Kontrol bekliyor'
@@ -227,7 +228,8 @@ export function JobDetailsScreen() {
             customerPhone: customer?.phone ?? '',
             customerAddress: customer?.address ?? '',
             accountTitle: customer?.fullName ?? '',
-            quoteTotal,
+            quoteTotal: showPrices ? quoteTotal : null,
+            showPrices,
           });
         }
         return;
@@ -244,6 +246,7 @@ export function JobDetailsScreen() {
         designs,
         rates,
         stockItems,
+        showPrices,
       });
     } catch (pdfError) {
       logger.error('Job production PDF share failed', pdfError);
@@ -270,7 +273,8 @@ export function JobDetailsScreen() {
             customerPhone: customer?.phone ?? '',
             customerAddress: customer?.address ?? '',
             accountTitle: customer?.fullName ?? '',
-            quoteTotal,
+            quoteTotal: showPrices ? quoteTotal : null,
+            showPrices,
           });
         }
         return;
@@ -287,6 +291,7 @@ export function JobDetailsScreen() {
         designs,
         rates: rates!,
         stockItems,
+        showPrices,
       });
     } catch (pdfError) {
       logger.error('Job profile cut list PDF share failed', pdfError);
@@ -313,7 +318,8 @@ export function JobDetailsScreen() {
             customerPhone: customer?.phone ?? '',
             customerAddress: customer?.address ?? '',
             accountTitle: customer?.fullName ?? '',
-            quoteTotal,
+            quoteTotal: showPrices ? quoteTotal : null,
+            showPrices,
           });
         }
         return;
@@ -329,7 +335,8 @@ export function JobDetailsScreen() {
         customerPhone: customer?.phone ?? '',
         customerAddress: customer?.address ?? '',
         accountTitle: customer?.fullName ?? '',
-        quoteTotal,
+        quoteTotal: showPrices ? quoteTotal : null,
+        showPrices,
         designs,
         rates: rates!,
         stockItems,
@@ -447,7 +454,8 @@ export function JobDetailsScreen() {
         customerPhone: customer?.phone ?? '',
         customerAddress: customer?.address ?? '',
         accountTitle: customer?.fullName ?? '',
-        quoteTotal,
+        quoteTotal: showPrices ? quoteTotal : null,
+        showPrices,
       });
     } catch (pdfError) {
       logger.error('Production order snapshot PDF share failed', pdfError);
@@ -721,7 +729,7 @@ export function JobDetailsScreen() {
         </View>
         <View style={styles.metricGrid}>
           <Metric label="Tasarım" value={String(designs.length)} />
-          {access.has('VIEW_PRICES') ? <Metric label="Toplam" value={formatCurrency(quoteTotal)} /> : null}
+          {showPrices ? <Metric label="Toplam" value={formatCurrency(quoteTotal)} /> : null}
           <Metric label="Teklif" value={quote ? quoteStatusLabel(quote.status) : 'Yok'} />
         </View>
         <View style={styles.actionGrid}>
@@ -924,10 +932,10 @@ export function JobDetailsScreen() {
         <Info label="Teklif durumu" value={quote ? quoteStatusLabel(quote.status) : 'Teklif yok'} />
         <Info label="Ödeme planı" value={paymentPlan ? `${paymentPlan.installmentCount} taksit` : 'Yok'} />
         <Info label="Tasarım satırı" value={quote ? String(quote.items.length) : String(designs.length)} />
-        {access.has('VIEW_PRICES') ? <Info label="Toplam tutar" value={formatCurrency(quoteTotal)} /> : null}
-        {access.has('VIEW_PRICES') ? <Info label="Odenen" value={formatCurrency(paidAmount)} /> : null}
-        {access.has('VIEW_PRICES') ? <Info label="Kalan" value={formatCurrency(remainingAmount)} /> : null}
-        {access.has('VIEW_PRICES') ? <Info
+        {showPrices ? <Info label="Toplam tutar" value={formatCurrency(quoteTotal)} /> : null}
+        {showPrices ? <Info label="Odenen" value={formatCurrency(paidAmount)} /> : null}
+        {showPrices ? <Info label="Kalan" value={formatCurrency(remainingAmount)} /> : null}
+        {showPrices ? <Info
           label="Sonraki vade"
           value={nextDueInstallment ? `${nextDueInstallment.dueDate} - ${formatCurrency(nextDueInstallment.amount)}` : 'Yok'}
         /> : null}
@@ -993,7 +1001,7 @@ export function JobDetailsScreen() {
             </Text>
             <View style={styles.designFooter}>
               <Text style={styles.caption}>{jobStatusLabels[design.jobStatus]}</Text>
-              {access.has('VIEW_PRICES') ? (
+              {showPrices ? (
                 <Text style={styles.designPrice}>
                   {formatCurrency(rates ? calculateDesignPriceEstimate(design, rates).total : 0)}
                 </Text>

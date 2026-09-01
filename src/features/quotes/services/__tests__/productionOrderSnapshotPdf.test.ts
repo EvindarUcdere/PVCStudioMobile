@@ -66,7 +66,7 @@ describe('production order snapshot PDF', () => {
     expect(html).toContain('Adres');
     expect(html).toContain('Musteri Telefon No');
     expect(html).toContain('Cari Unvan');
-    expect(html).toContain('Fiyat Teklif Alani');
+    expect(html).not.toContain('Fiyat Teklif Alani');
     expect(html).toContain('Toplam Poz Adedi');
     expect(html).toContain('Toplam Dograma Adedi');
     expect(html).not.toContain('cover-position-name');
@@ -99,6 +99,26 @@ describe('production order snapshot PDF', () => {
     expect(html).not.toContain('sash-left');
     expect(html).not.toContain('mullion-1');
   }, 10_000);
+
+  it('prints offer totals only when price visibility is explicitly enabled', async () => {
+    vi.stubGlobal('__DEV__', false);
+    const { buildProductionOrderSnapshotHtmlForTest } = await import('../pdfService');
+    const order = orderFixture([positionFixture(1, 'design-priced', 'Fiyatli Poz')]);
+
+    const hiddenHtml = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile, {
+      quoteTotal: 12345,
+      showPrices: false,
+    });
+    const adminHtml = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile, {
+      quoteTotal: 12345,
+      showPrices: true,
+    });
+
+    expect(hiddenHtml).not.toContain('Fiyat Teklif Alani');
+    expect(hiddenHtml).not.toContain('12.345 TL');
+    expect(adminHtml).toContain('Fiyat Teklif Alani');
+    expect(adminHtml).toContain('12.345 TL');
+  });
 
   it('renders measured split sizes for a multi-split single position', async () => {
     vi.stubGlobal('__DEV__', false);

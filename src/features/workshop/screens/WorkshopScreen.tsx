@@ -34,6 +34,7 @@ import { WorkshopProductionRecipeCard } from '../../design-editor/components/Wor
 import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
 import { shareJobProductionPdf, shareProductionPdf } from '../../quotes/services/pdfService';
 import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
 const workshopStatuses: JobStatus[] = ['approved', 'production', 'installation', 'done'];
 
@@ -46,6 +47,7 @@ type WorkshopJobGroup = {
 };
 
 export function WorkshopScreen() {
+  const access = useCurrentUserAccess();
   const [designs, setDesigns] = useState<DesignProject[]>([]);
   const [jobs, setJobs] = useState<JobProject[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -139,6 +141,7 @@ export function WorkshopScreen() {
     () => buildWorkshopJobGroups(filteredDesigns, jobs, customers),
     [customers, filteredDesigns, jobs],
   );
+  const showPrices = !access.isLoading && access.has('VIEW_PRICES');
 
   async function updateDesignStatus(design: DesignProject, jobStatus: JobStatus) {
     setUpdatingId(design.id);
@@ -198,6 +201,7 @@ export function WorkshopScreen() {
         customerPhone: '',
         note: design.jobName ?? '',
         workshopPdfData: preparedPdfData?.workshopPdfData,
+        showPrices,
       });
     } catch (pdfError) {
       logger.error('Workshop production PDF share failed', pdfError);
@@ -223,6 +227,7 @@ export function WorkshopScreen() {
         designs: group.designs,
         rates,
         stockItems,
+        showPrices,
       });
     } catch (pdfError) {
       logger.error('Workshop job production PDF share failed', pdfError);
@@ -281,6 +286,7 @@ export function WorkshopScreen() {
             group={item}
             stockItems={stockItems}
             rates={rates}
+            showPrices={showPrices}
             updatingId={updatingId}
             onOpenJob={() => {
               if (item.job) {
@@ -347,6 +353,7 @@ function WorkshopJobCard({
   group,
   stockItems,
   rates,
+  showPrices,
   updatingId,
   onOpenJob,
   onShareJobPdf,
@@ -359,6 +366,7 @@ function WorkshopJobCard({
   group: WorkshopJobGroup;
   stockItems: StockItem[];
   rates: PriceEstimateRates | null;
+  showPrices: boolean;
   updatingId: string | null;
   onOpenJob: () => void;
   onShareJobPdf: () => void;
@@ -369,7 +377,7 @@ function WorkshopJobCard({
   onDone: (design: DesignProject) => void;
 }) {
   const totalQuantity = group.designs.reduce((sum, design) => sum + design.quantity, 0);
-  const totalPrice = rates
+  const totalPrice = showPrices && rates
     ? group.designs.reduce((sum, design) => sum + calculateDesignPriceEstimate(design, rates).total, 0)
     : 0;
   const missingNeedCount = rates
@@ -392,7 +400,7 @@ function WorkshopJobCard({
         label="Toplu stok"
         value={missingNeedCount > 0 ? `${missingNeedCount} eksik kalem` : 'Yeterli gorunuyor'}
       />
-      <Info label="Toplam ücret" value={formatCurrency(totalPrice)} />
+      {showPrices ? <Info label="Toplam ücret" value={formatCurrency(totalPrice)} /> : null}
       <View style={styles.actions}>
         <AppButton
           label="Is Detayi"
@@ -418,6 +426,7 @@ function WorkshopJobCard({
             design={design}
             stockItems={stockItems}
             rates={rates}
+            showPrices={showPrices}
             isUpdating={updatingId === design.id}
             onOpen={() => onOpenDesign(design)}
             onShareProductionPdf={() => onShareDesignPdf(design)}
@@ -435,6 +444,7 @@ function WorkshopDesignCard({
   design,
   stockItems,
   rates,
+  showPrices,
   isUpdating,
   onOpen,
   onShareProductionPdf,
@@ -445,6 +455,7 @@ function WorkshopDesignCard({
   design: DesignProject;
   stockItems: StockItem[];
   rates: PriceEstimateRates | null;
+  showPrices: boolean;
   isUpdating: boolean;
   onOpen: () => void;
   onShareProductionPdf: () => void;
@@ -454,7 +465,7 @@ function WorkshopDesignCard({
 }) {
   const needs = rates ? calculateDesignStockNeeds(design, stockItems, rates) : [];
   const missingNeeds = needs.filter((need) => need.status === 'missing');
-  const designPrice = rates ? calculateDesignPriceEstimate(design, rates).total : 0;
+  const designPrice = showPrices && rates ? calculateDesignPriceEstimate(design, rates).total : 0;
 
   return (
     <View style={styles.designSubCard}>
@@ -470,7 +481,7 @@ function WorkshopDesignCard({
         </View>
       </View>
       <Info label="Musteri/Is" value={design.jobName ?? 'Belirtilmedi'} />
-      <Info label="Tasarım tutarı" value={formatCurrency(designPrice)} />
+      {showPrices ? <Info label="Tasarım tutarı" value={formatCurrency(designPrice)} /> : null}
       <Info
         label="Stok"
         value={missingNeeds.length > 0 ? `${missingNeeds.length} eksik kalem` : 'Yeterli gorunuyor'}

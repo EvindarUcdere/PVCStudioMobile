@@ -53,6 +53,7 @@ export function PdfPreviewScreen() {
   const [error, setError] = useState<string | null>(null);
   const previewType: PdfPreviewType = type === 'production' ? 'production' : 'quote';
   const canOpenPreview = previewType === 'production' ? access.has('VIEW_WORKSHOP') : access.has('VIEW_QUOTES');
+  const showPrices = !access.isLoading && access.has('VIEW_PRICES');
 
   useEffect(() => {
     let isActive = true;
@@ -120,10 +121,11 @@ export function PdfPreviewScreen() {
               jobName: job?.name ?? design.name,
               customerName: customerName ?? '',
               customerPhone: customerPhone ?? '',
-              quoteTotal: estimates.reduce((sum, item) => sum + item.total, 0),
+              quoteTotal: showPrices ? estimates.reduce((sum, item) => sum + item.total, 0) : null,
               designs: jobDesigns,
               rates: pricingSettings,
               stockItems,
+              showPrices,
             });
 
             if (isActive) {
@@ -161,6 +163,7 @@ export function PdfPreviewScreen() {
           note: note ?? '',
           quotePdfData: preparedPdfData?.quotePdfData,
           workshopPdfData: preparedPdfData?.workshopPdfData,
+          showPrices,
         };
         const nextHtml =
           previewType === 'production'
@@ -188,7 +191,7 @@ export function PdfPreviewScreen() {
     return () => {
       isActive = false;
     };
-  }, [canOpenPreview, customerName, customerPhone, designId, jobId, note, previewType, quoteId]);
+  }, [canOpenPreview, customerName, customerPhone, designId, jobId, note, previewType, quoteId, showPrices]);
 
   async function sharePreviewPdf() {
     if (!html || isSharing) {

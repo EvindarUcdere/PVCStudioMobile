@@ -8,6 +8,13 @@ import { isFirebaseConfigured } from '../../services/firebase/firebaseConfig';
 import { getCurrentCloudUserRole } from '../../services/firebase/licenseService';
 import { logger } from '../../services/logger';
 
+const sensitivePermissions: UserPermission[] = [
+  'VIEW_PRICES',
+  'EDIT_PRICES',
+  'VIEW_COSTS',
+  'VIEW_FINANCE',
+];
+
 export function useCurrentUserAccess() {
   const [role, setRole] = useState<UserRole>('ADMIN');
   const [isLoading, setIsLoading] = useState(true);
@@ -28,7 +35,7 @@ export function useCurrentUserAccess() {
         } catch (error) {
           logger.error('User role load failed', error);
           if (isActive) {
-            setRole('ADMIN');
+            setRole('WORKSHOP');
           }
         } finally {
           if (isActive) {
@@ -51,6 +58,12 @@ export function useCurrentUserAccess() {
     role,
     profile,
     isLoading,
-    has: (permission: UserPermission) => hasPermission(role, permission),
+    has: (permission: UserPermission) => {
+      if (isLoading && sensitivePermissions.includes(permission)) {
+        return false;
+      }
+
+      return hasPermission(role, permission);
+    },
   };
 }
