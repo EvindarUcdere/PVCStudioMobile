@@ -83,13 +83,55 @@ describe('pdfViewModels', () => {
       expect.objectContaining({
         directionLabel: 'Ust egimli kasa profili (21 derece egim)',
         horizontalLengthMm: 1282,
-        angleLabel: '66/24',
+        angleLabel: 'Sol 66 / Sag 24',
       }),
       expect.objectContaining({
         directionLabel: 'Sag kisa dik kasa profili',
         verticalLengthMm: 1350,
       }),
     ]);
+  });
+
+  it('keeps part and angle labels in stock bar plans', () => {
+    const topCut = frameCut({
+      orientation: 'HORIZONTAL',
+      cutLengthMm: 1282,
+      angleStartDeg: 66,
+      angleEndDeg: 24,
+      calculationTrace: [{ label: 'Parca', operation: 'INPUT', value: 'Ust egimli kasa profili (21 derece egim)', unit: 'TEXT' }],
+    });
+    const data = buildWorkshopPdfData({
+      productionResult: productionResult({ frameCuts: [topCut] }),
+      stockOptimizationResults: [
+        {
+          status: 'COMPLETE',
+          profileId: 'FRAME-001',
+          stockLengthMm: 6000,
+          sawKerfMm: 3,
+          kerfStrategy: 'PER_PIECE_CUT',
+          bars: [
+            {
+              barIndex: 1,
+              cuts: [{ cutId: 'top-1', lengthMm: 1282, angleStartDeg: 66, angleEndDeg: 24, partLabel: 'Ust egimli kasa profili (21 derece egim)' }],
+              usedMaterialMm: 1285,
+              kerfLossMm: 3,
+              remainingMm: 4715,
+            },
+          ],
+          totalBars: 1,
+          totalCutLengthMm: 1282,
+          totalKerfLossMm: 3,
+          totalWasteMm: 4715,
+          requiredBars: 1,
+        },
+      ],
+    });
+
+    expect(data.stockPlans[0]?.bars[0]?.cuts[0]).toEqual(expect.objectContaining({
+      lengthMm: 1282,
+      angleLabel: '66 / 24',
+      partLabel: 'Ust egimli kasa profili (21 derece egim)',
+    }));
   });
 
   it('shows arched frame cuts as curved profile rows instead of 45 degree straight cuts', () => {

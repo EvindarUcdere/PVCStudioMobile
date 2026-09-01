@@ -33,7 +33,7 @@ import {
 import { isGlasslessProductionDesign } from '../../../domain/designs/utils/designProductType';
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
 import { StockItem, stockItemTypeLabels, stockUnitLabels } from '../../../domain/inventory/entities/StockItem';
-import { buildQuotePdfData, QuotePdfData, WorkshopPdfData } from '../../../domain/pdf/pdfViewModels';
+import { buildQuotePdfData, QuotePdfData, WorkshopPdfData, WorkshopStockPlanCut } from '../../../domain/pdf/pdfViewModels';
 import { ProductionOrder, ProductionOrderPosition } from '../../../domain/production-orders/entities/ProductionOrder';
 import { Quote } from '../../../domain/quotes/entities/Quote';
 import {
@@ -764,6 +764,7 @@ function jobProfileCutListTable(input: JobProductionPdfInput): string {
   const rows = aggregateJobProfileCutRows(input);
   const warnings = getJobProfileCutListWarnings(input, rows.length);
   let previousGroup = '';
+  let previousProfile = '';
 
   return `
     <div class="list-page page-break-before">
@@ -778,7 +779,8 @@ function jobProfileCutListTable(input: JobProductionPdfInput): string {
         <thead>
           <tr>
             <th>Stok Kodu</th>
-            <th>Aciklama</th>
+            <th>Profil</th>
+            <th>Parca</th>
             <th>Adet</th>
             <th>Yatay</th>
             <th>Dikey</th>
@@ -789,15 +791,22 @@ function jobProfileCutListTable(input: JobProductionPdfInput): string {
         <tbody>${rows.map((row) => {
           const groupRow =
             row.groupLabel !== previousGroup
-              ? `<tr class="cut-group-row"><td colspan="7">${escapeHtml(row.groupLabel)}</td></tr>`
+              ? `<tr class="cut-group-row"><td colspan="8">${escapeHtml(row.groupLabel)}</td></tr>`
               : '';
+          if (groupRow) {
+            previousProfile = '';
+          }
           previousGroup = row.groupLabel;
+          const profileKey = `${row.groupLabel}|${row.stockCode}|${row.description}`;
+          const repeatedProfile = profileKey === previousProfile;
+          previousProfile = profileKey;
 
           return `
             ${groupRow}
             <tr>
-              <td>${escapeHtml(row.stockCode)}</td>
-              <td>${escapeHtml(row.description)}</td>
+              <td>${repeatedProfile ? '' : escapeHtml(row.stockCode)}</td>
+              <td>${repeatedProfile ? '' : escapeHtml(row.description)}</td>
+              <td>${escapeHtml(row.partLabel)}</td>
               <td>${row.quantity}</td>
               <td>${escapeHtml(row.horizontalLabel)}</td>
               <td>${escapeHtml(row.verticalLabel)}</td>
@@ -850,7 +859,7 @@ function aggregateJobProfileCutRows(input: JobProductionPdfInput): AggregatedPro
             verticalLabel: displayRow.verticalLabel,
             lengthLabel: '',
             partLabel: displayRow.directionLabel,
-            angleLabel: row.shapeLabel ?? formatAnglePair(row.horizontalAngle, row.verticalAngle),
+            angleLabel: formatWorkshopCutRowAngle(row, displayRow.directionLabel),
             groupLabel: profileTypeGroupLabel(row.profileType ?? 'CASE'),
             positionNo,
           });
@@ -1216,6 +1225,7 @@ function compactMeasuredSplitLabel(summary: { widthGroups: number[][]; heightGro
 function productionOrderProfileCutListTable(order: ProductionOrder, context: ProductionOrderPdfContext): string {
   const rows = aggregateProductionOrderProfileCutRows(order);
   let previousGroup = '';
+  let previousProfile = '';
 
   return `
     <div class="list-page page-break-before">
@@ -1225,7 +1235,8 @@ function productionOrderProfileCutListTable(order: ProductionOrder, context: Pro
         <thead>
           <tr>
             <th>Stok Kodu</th>
-            <th>Aciklama</th>
+            <th>Profil</th>
+            <th>Parca</th>
             <th>Adet</th>
             <th>Yatay</th>
             <th>Dikey</th>
@@ -1236,15 +1247,22 @@ function productionOrderProfileCutListTable(order: ProductionOrder, context: Pro
         <tbody>${rows.map((row) => {
           const groupRow =
             row.groupLabel !== previousGroup
-              ? `<tr class="cut-group-row"><td colspan="7">${escapeHtml(row.groupLabel)}</td></tr>`
+              ? `<tr class="cut-group-row"><td colspan="8">${escapeHtml(row.groupLabel)}</td></tr>`
               : '';
+          if (groupRow) {
+            previousProfile = '';
+          }
           previousGroup = row.groupLabel;
+          const profileKey = `${row.groupLabel}|${row.stockCode}|${row.description}`;
+          const repeatedProfile = profileKey === previousProfile;
+          previousProfile = profileKey;
 
           return `
             ${groupRow}
             <tr>
-              <td>${escapeHtml(row.stockCode)}</td>
-              <td>${escapeHtml(row.description)}</td>
+              <td>${repeatedProfile ? '' : escapeHtml(row.stockCode)}</td>
+              <td>${repeatedProfile ? '' : escapeHtml(row.description)}</td>
+              <td>${escapeHtml(row.partLabel)}</td>
               <td>${row.quantity}</td>
               <td>${escapeHtml(row.horizontalLabel)}</td>
               <td>${escapeHtml(row.verticalLabel)}</td>
@@ -1275,7 +1293,7 @@ function aggregateProductionOrderProfileCutRows(order: ProductionOrder): Aggrega
             verticalLabel: displayRow.verticalLabel,
             lengthLabel: '',
             partLabel: displayRow.directionLabel,
-            angleLabel: row.shapeLabel ?? formatAnglePair(row.horizontalAngle, row.verticalAngle),
+            angleLabel: formatWorkshopCutRowAngle(row, displayRow.directionLabel),
             groupLabel: profileTypeGroupLabel(row.profileType ?? 'CASE'),
             positionNo: position.positionNo,
           });
@@ -1292,7 +1310,7 @@ function aggregateProductionOrderProfileCutRows(order: ProductionOrder): Aggrega
         horizontalLabel: formatPlainMm(row.horizontalLengthMm),
         verticalLabel: formatPlainMm(row.verticalLengthMm),
         lengthLabel: '',
-        partLabel: '',
+        partLabel: row.directionLabel,
         angleLabel: row.angleLabel,
         groupLabel: profileTypeGroupLabel(row.profileType),
         positionNo: position.positionNo,
@@ -1442,10 +1460,10 @@ function productionOrderStockPlanTable(order: ProductionOrder, context: Producti
     ${productionListHeader(order, 'STOK / CUBUK OPTIMIZASYONU', context)}
     ${rows.length === 0 ? '<p class="muted compact-muted">Cubuk optimizasyon snapshot satiri yok. Eksik.</p>' : `
       <table class="compact-table repeating-table">
-        <thead><tr><th>Profil</th><th>Durum</th><th>Cubuk</th><th>Stok Boyu</th><th>Kesimler</th><th>Kalan</th><th>Poz No</th></tr></thead>
+        <thead><tr><th>Profil</th><th>Durum</th><th>Cubuk</th><th>Stok Boyu</th><th>Kesimler ve Acilar</th><th>Kalan</th><th>Poz No</th></tr></thead>
         <tbody>${rows.map(({ position, plan }) => {
           const cuts = plan.status === 'COMPLETE'
-            ? plan.bars.map((bar) => `C${bar.barIndex}: ${bar.cuts.map((cut) => formatPlainMm(cut)).join(', ')}`).join(' | ')
+            ? plan.bars.map((bar) => `C${bar.barIndex}: ${bar.cuts.map((cut) => formatStockPlanCut(cut)).join(', ')}`).join(' | ')
             : plan.warnings.join(' | ');
           return `
             <tr>
@@ -1567,7 +1585,7 @@ function getProductionCutDisplayRows(row: WorkshopPdfData['cutRows'][number]): {
         : [sourceLabel || (isHorizontal ? 'Yatay' : 'Dikey')];
 
   return directions.map((directionLabel) => ({
-    description: `${baseDescription} - ${directionLabel}`,
+    description: baseDescription,
     quantity: directions.length > 1 ? row.quantity / directions.length : row.quantity,
     horizontalLabel: isHorizontal ? formatPlainMm(row.cutLengthMm) : '',
     verticalLabel: isVertical ? formatPlainMm(row.cutLengthMm) : '',
@@ -4346,6 +4364,7 @@ function workshopCutTable(data: WorkshopPdfData, title = 'Profil Kesim Listesi',
       (second.verticalLengthMm ?? 0) - (first.verticalLengthMm ?? 0),
   );
   let previousGroup = '';
+  let previousProfile = '';
 
   return `
     <h2>${escapeHtml(title)}</h2>
@@ -4353,7 +4372,8 @@ function workshopCutTable(data: WorkshopPdfData, title = 'Profil Kesim Listesi',
       <thead>
         <tr>
           <th>Stok Kodu</th>
-          <th>Aciklama</th>
+          <th>Profil</th>
+          <th>Parca</th>
           <th>Adet</th>
           <th>Yatay</th>
           <th>Dikey</th>
@@ -4367,15 +4387,22 @@ function workshopCutTable(data: WorkshopPdfData, title = 'Profil Kesim Listesi',
             const group = profileTypeGroupLabel(row.profileType);
             const groupRow =
               group !== previousGroup
-                ? `<tr class="cut-group-row"><td colspan="7">${escapeHtml(group)}</td></tr>`
+                ? `<tr class="cut-group-row"><td colspan="8">${escapeHtml(group)}</td></tr>`
                 : '';
+            if (groupRow) {
+              previousProfile = '';
+            }
             previousGroup = group;
+            const profileKey = `${group}|${row.stockCode}|${row.description}`;
+            const repeatedProfile = profileKey === previousProfile;
+            previousProfile = profileKey;
 
             return `
               ${groupRow}
               <tr>
-                <td>${escapeHtml(row.stockCode)}</td>
-                <td><span class="direction-symbol">${escapeHtml(row.directionSymbol)}</span>${escapeHtml(row.description)}<br /><span class="muted">${escapeHtml(row.directionLabel)}</span></td>
+                <td>${repeatedProfile ? '' : escapeHtml(row.stockCode)}</td>
+                <td>${repeatedProfile ? '' : escapeHtml(row.description)}</td>
+                <td><span class="direction-symbol">${escapeHtml(row.directionSymbol)}</span>${escapeHtml(row.directionLabel)}</td>
                 <td>${row.quantity}</td>
                 <td class="num">${formatPlainMm(row.horizontalLengthMm)}</td>
                 <td class="num">${formatPlainMm(row.verticalLengthMm)}</td>
@@ -4437,7 +4464,7 @@ function workshopStockPlanSection(data: WorkshopPdfData): string {
                 (bar) => `
                   <div class="bar-row">
                     <strong>Cubuk ${bar.barIndex}</strong>
-                    <span>${bar.cuts.map((cut) => formatMm(cut)).join(', ')}</span>
+                    <span>${escapeHtml(bar.cuts.map((cut) => formatStockPlanCut(cut)).join(', '))}</span>
                     <span>Kalan: ${formatMm(bar.remainingMm)}</span>
                   </div>
                 `,
@@ -4712,12 +4739,52 @@ function getStockAvailabilityLabel(status: string): string {
   return labels[status] ?? status;
 }
 
+function formatWorkshopCutRowAngle(row: WorkshopPdfData['cutRows'][number], partLabel: string): string {
+  if (row.shapeLabel) {
+    return row.shapeLabel;
+  }
+
+  const normalizedPart = partLabel.toLocaleLowerCase('tr-TR');
+  const pair = formatAnglePair(row.horizontalAngle, row.verticalAngle);
+  if (pair === '-') {
+    return '-';
+  }
+
+  if (normalizedPart.includes('yatay') || normalizedPart.includes('egimli') || normalizedPart.includes('kemer')) {
+    return `Sol/Sag ${pair}`;
+  }
+
+  if (normalizedPart.includes('dikey') || normalizedPart.includes('dik')) {
+    return `Alt/Ust ${pair}`;
+  }
+
+  return pair;
+}
+
+function formatStockPlanCut(cut: WorkshopStockPlanCut): string {
+  if (typeof cut === 'number') {
+    return formatMm(cut);
+  }
+
+  const angle = cut.angleLabel ?? formatAnglePair(cut.angleStartDeg, cut.angleEndDeg);
+  const label = [cut.partLabel, angle !== '-' ? angle : null].filter(Boolean).join('; ');
+  return label ? `${formatMm(cut.lengthMm)} (${label})` : formatMm(cut.lengthMm);
+}
+
 function formatAnglePair(first: number | null | undefined, second: number | null | undefined): string {
   if (typeof first !== 'number' && typeof second !== 'number') {
     return '-';
   }
 
-  return `${formatPlainMm(first ?? undefined)} / ${formatPlainMm(second ?? undefined)}`;
+  return `${formatAngleValue(first)} / ${formatAngleValue(second)}`;
+}
+
+function formatAngleValue(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return '-';
+  }
+
+  return value.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 }
 
 function roundQuantityForPdf(value: number): number {

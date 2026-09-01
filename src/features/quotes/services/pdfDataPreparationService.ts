@@ -957,6 +957,9 @@ function createOptimizationInputsFromMaterialSummary(
       profileId: row.stockCode ?? row.profileId ?? String(row.profileType),
       profileType: String(row.profileType),
       lengthMm: row.cutLengthMm,
+      angleStartDeg: row.angleStartDeg,
+      angleEndDeg: row.angleEndDeg,
+      partLabel: row.sourceIds.join(', ') || String(row.profileType),
     })),
   );
 

@@ -7,11 +7,17 @@ export type ProfileCutForOptimization = {
   color?: string | null | undefined;
   variant?: string | null | undefined;
   lengthMm: number;
+  angleStartDeg?: number | null | undefined;
+  angleEndDeg?: number | null | undefined;
+  partLabel?: string | undefined;
 };
 
 export type OptimizedStockCut = {
   cutId: string;
   lengthMm: number;
+  angleStartDeg?: number | null | undefined;
+  angleEndDeg?: number | null | undefined;
+  partLabel?: string | undefined;
 };
 
 export type StockOptimizationBar = {
@@ -120,7 +126,13 @@ export function optimizeProfileCuts(input: OptimizeProfileCutsInput): StockOptim
     }
 
     const kerfForCut = targetConsumption - cut.lengthMm;
-    targetBar.cuts.push({ cutId: cut.cutId, lengthMm: cut.lengthMm });
+    targetBar.cuts.push({
+      cutId: cut.cutId,
+      lengthMm: cut.lengthMm,
+      angleStartDeg: cut.angleStartDeg,
+      angleEndDeg: cut.angleEndDeg,
+      partLabel: cut.partLabel,
+    });
     targetBar.usedMaterialMm += targetConsumption;
     targetBar.kerfLossMm += kerfForCut;
     targetBar.remainingMm = stockLengthMm - targetBar.usedMaterialMm;
@@ -178,6 +190,9 @@ export function cutsFromCalculationResults(results: CalculatedCutResult[]): Prof
       profileId: result.profileId ?? result.profileType,
       profileType: result.profileType,
       lengthMm: result.finalCutLengthMm,
+      angleStartDeg: result.horizontalCutAngleDeg,
+      angleEndDeg: result.verticalCutAngleDeg,
+      partLabel: result.referenceContext,
     }));
 }
 
@@ -193,8 +208,28 @@ export function cutsFromFramePieces(frameCuts: FrameCutPiece[]): ProfileCutForOp
       profileId: cutResult.profileId ?? cutResult.profileType,
       profileType: cutResult.profileType,
       lengthMm: cutResult.finalCutLengthMm,
+      angleStartDeg: piece.angleStartDeg,
+      angleEndDeg: piece.angleEndDeg,
+      partLabel: getFramePiecePartLabel(piece, quantityIndex),
     }));
   });
+}
+
+function getFramePiecePartLabel(piece: FrameCutPiece, quantityIndex: number): string | undefined {
+  const label = piece.calculationTrace.find((item) => item.label === 'Parca')?.value;
+  if (typeof label === 'string') {
+    if (piece.quantity === 2 && label.includes('Yan dik')) {
+      return quantityIndex === 0 ? 'Sol yan dik kasa profili' : 'Sag yan dik kasa profili';
+    }
+
+    return piece.quantity > 1 ? `${label} ${quantityIndex + 1}` : label;
+  }
+
+  if (piece.orientation === 'HORIZONTAL') {
+    return quantityIndex === 0 ? 'Ust yatay' : 'Alt yatay';
+  }
+
+  return quantityIndex === 0 ? 'Sol dikey' : 'Sag dikey';
 }
 
 function validateOptimizationInput(input: OptimizeProfileCutsInput): StockOptimizationIssue[] {

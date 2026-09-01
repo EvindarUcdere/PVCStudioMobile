@@ -77,7 +77,8 @@ describe('production order snapshot PDF', () => {
     expect(html).not.toContain('POZ 3 Malzeme Listesi');
     expect(html).toContain('PROFIL KESIM LISTESI');
     expect(html).toContain('<th>Stok Kodu</th>');
-    expect(html).toContain('<th>Aciklama</th>');
+    expect(html).toContain('<th>Profil</th>');
+    expect(html).toContain('<th>Parca</th>');
     expect(html).toContain('<th>Yatay</th>');
     expect(html).toContain('<th>Dikey</th>');
     expect(html).toContain('<th>K. Acisi</th>');
@@ -227,7 +228,7 @@ describe('production order snapshot PDF', () => {
 
     const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
 
-    expect(html).toMatch(/PVC-ODD[\s\S]*Kasa - Dikey[\s\S]*<td>3<\/td>[\s\S]*1\.180/);
+    expect(html).toMatch(/PVC-ODD[\s\S]*<td>Kasa<\/td>[\s\S]*<td>Dikey<\/td>[\s\S]*<td>3<\/td>[\s\S]*1\.180/);
     expect(html).not.toMatch(/PVC-ODD[\s\S]*<td>1<\/td>[\s\S]*PVC-ODD[\s\S]*<td>1<\/td>/);
   });
 
@@ -251,8 +252,46 @@ describe('production order snapshot PDF', () => {
 
     const html = buildProductionOrderProfileCutListHtmlForTest(order, defaultCompanyProfile);
 
-    expect(html).toMatch(/PVC-QTY[\s\S]*Kasa - Sag dikey[\s\S]*<td>3<\/td>/);
-    expect(html).toMatch(/PVC-QTY[\s\S]*Kasa - Sol dikey[\s\S]*<td>3<\/td>/);
+    expect(html).toMatch(/PVC-QTY[\s\S]*<td>Kasa<\/td>[\s\S]*<td>Sag dikey<\/td>[\s\S]*<td>3<\/td>/);
+    expect(html).toMatch(/PVC-QTY[\s\S]*<td>Kasa<\/td>[\s\S]*<td>Sol dikey<\/td>[\s\S]*<td>3<\/td>/);
+  });
+
+  it('prints cut angles inside stock bar plans', async () => {
+    vi.stubGlobal('__DEV__', false);
+    const { buildProductionOrderSnapshotHtmlForTest } = await import('../pdfService');
+    const position = positionFixture(1, 'design-stock-angles', 'Egimli Kesim');
+    position.productionOutputs.stockOptimization = [
+      {
+        status: 'COMPLETE',
+        profileId: 'PVC-EGIM',
+        stockLengthMm: 6000,
+        sawKerfMm: 3,
+        requiredBars: 1,
+        totalCutLengthMm: 2460,
+        totalKerfLossMm: 3,
+        totalRemainingMm: 3537,
+        bars: [
+          {
+            barIndex: 1,
+            cuts: [
+              { cutId: 'top-1', lengthMm: 1360, angleLabel: 'Sol 58 / Sag 32', partLabel: 'Ust egimli kasa profili' },
+              { cutId: 'side-1', lengthMm: 1100, angleLabel: 'Alt 45 / Ust 45', partLabel: 'Sol dikey' },
+            ],
+            usedMaterialMm: 2463,
+            kerfLossMm: 3,
+            remainingMm: 3537,
+          },
+        ],
+        warnings: [],
+      },
+    ];
+    const order = orderFixture([position]);
+
+    const html = buildProductionOrderSnapshotHtmlForTest(order, defaultCompanyProfile);
+
+    expect(html).toContain('Kesimler ve Acilar');
+    expect(html).toContain('1.360 mm (Ust egimli kasa profili; Sol 58 / Sag 32)');
+    expect(html).toContain('1.100 mm (Sol dikey; Alt 45 / Ust 45)');
   });
 
   it('renders profile-cut-only PDFs from the production order snapshot', async () => {

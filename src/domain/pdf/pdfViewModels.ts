@@ -52,9 +52,18 @@ export type WorkshopProfileCutListRow = {
   profileType: string;
 };
 
+export type WorkshopStockPlanCut = number | {
+  cutId?: string | undefined;
+  lengthMm: number;
+  angleStartDeg?: number | null | undefined;
+  angleEndDeg?: number | null | undefined;
+  angleLabel?: string | undefined;
+  partLabel?: string | undefined;
+};
+
 export type WorkshopStockPlanBar = {
   barIndex: number;
-  cuts: number[];
+  cuts: WorkshopStockPlanCut[];
   usedMaterialMm: number;
   kerfLossMm: number;
   remainingMm: number;
@@ -283,8 +292,7 @@ function cutListRowsFromFramePiece(piece: FrameCutPiece): WorkshopProfileCutList
   const readyCut = piece.cutResult?.status === 'SUCCESS' ? piece.cutResult : null;
   const cutLengthMm = readyCut?.finalCutLengthMm ?? piece.cutLengthMm;
   const positionNo = 1;
-  const angleLabel =
-    piece.shapeLabel ?? `${formatAngleValue(piece.angleStartDeg)}/${formatAngleValue(piece.angleEndDeg)}`;
+  const angleLabel = formatCutAngleLabel(piece);
   const pieceLabel = piece.calculationTrace.find((item) => item.label === 'Parca')?.value;
   const base = {
     stockCode: piece.profileCode || readyCut?.profileId || '-',
@@ -390,6 +398,21 @@ function formatAngleValue(value: number | null | undefined): string {
   return value.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 }
 
+function formatAnglePair(first: number | null | undefined, second: number | null | undefined): string {
+  return `${formatAngleValue(first)} / ${formatAngleValue(second)}`;
+}
+
+function formatCutAngleLabel(piece: FrameCutPiece): string {
+  if (piece.shapeLabel) {
+    return piece.shapeLabel;
+  }
+
+  const pair = formatAnglePair(piece.angleStartDeg, piece.angleEndDeg);
+  return piece.orientation === 'HORIZONTAL'
+    ? `Sol ${pair.split(' / ')[0]} / Sag ${pair.split(' / ')[1]}`
+    : `Alt ${pair.split(' / ')[0]} / Ust ${pair.split(' / ')[1]}`;
+}
+
 function mergeCutRows(rows: WorkshopCutRow[]): WorkshopCutRow[] {
   const map = new Map<string, WorkshopCutRow>();
 
@@ -444,7 +467,14 @@ function stockPlanFromOptimization(result: StockOptimizationResult): WorkshopSto
     totalRemainingMm: result.totalWasteMm,
     bars: result.bars.map((bar) => ({
       barIndex: bar.barIndex,
-      cuts: bar.cuts.map((cut) => cut.lengthMm),
+      cuts: bar.cuts.map((cut) => ({
+        cutId: cut.cutId,
+        lengthMm: cut.lengthMm,
+        angleStartDeg: cut.angleStartDeg,
+        angleEndDeg: cut.angleEndDeg,
+        angleLabel: formatAnglePair(cut.angleStartDeg, cut.angleEndDeg),
+        partLabel: cut.partLabel,
+      })),
       usedMaterialMm: bar.usedMaterialMm,
       kerfLossMm: bar.kerfLossMm,
       remainingMm: bar.remainingMm,
