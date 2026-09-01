@@ -75,6 +75,8 @@ type PaymentTracker = {
   nextInstallment: PaymentInstallment | null;
 };
 
+type PaymentFilter = 'active' | 'due' | 'completed' | 'all';
+
 type BusinessFinanceSummary = {
   totalSales: number;
   totalCollections: number;
@@ -117,6 +119,7 @@ export function FinanceScreen() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [designs, setDesigns] = useState<DesignProject[]>([]);
   const [pricingRates, setPricingRates] = useState<PriceEstimateRates>(defaultPriceEstimateRates);
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('active');
   const [form, setForm] = useState<FinanceForm>(defaultForm);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -144,6 +147,10 @@ export function FinanceScreen() {
       transactions,
     }),
     [designs, paymentTrackers, pricingRates, quotes, transactions],
+  );
+  const filteredPaymentTrackers = useMemo(
+    () => filterPaymentTrackers(paymentTrackers, paymentFilter),
+    [paymentFilter, paymentTrackers],
   );
 
   const loadFinance = useCallback(async () => {
@@ -356,7 +363,7 @@ export function FinanceScreen() {
             data={transactions}
             keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={transactions.length === 0 ? styles.emptyList : styles.list}
+            contentContainerStyle={styles.list}
             ListHeaderComponent={
               <View style={styles.headerContent}>
                 <SummaryCard
@@ -364,22 +371,41 @@ export function FinanceScreen() {
                   monthlyCashSummary={monthSummary}
                   receivable={receivableSummary}
                 />
-                <AppCard style={styles.infoCard}>
-                  <Text style={styles.sectionTitle}>Kasa mantigi</Text>
-                  <Text style={styles.caption}>
-                    Musteriden alinan toplam satis bedeli gelir olarak tutulur. Hizmet payi teklifin icindedir,
-                    gider degildir.
-                  </Text>
-                  <Text style={styles.caption}>
-                    Gider sadece profil, cam, aksesuar, nakliye veya disariya yaptirilan ekstra is gibi gercek
-                    odemeler icin eklenir.
-                  </Text>
-                </AppCard>
                 {paymentTrackers.length > 0 ? (
                   <AppCard style={styles.formCard}>
-                    <Text style={styles.sectionTitle}>Odeme takip</Text>
-                    <Text style={styles.caption}>Pesinat, odenen taksitler, kalan borc ve yaklasan vadeler.</Text>
-                    {paymentTrackers.map((tracker) => (
+                    <View style={styles.listSectionHeader}>
+                      <View>
+                        <Text style={styles.sectionTitle}>Odeme takip</Text>
+                        <Text style={styles.caption}>Pesinat, odenen taksitler, kalan borc ve yaklasan vadeler.</Text>
+                      </View>
+                      <Text style={styles.listCount}>{filteredPaymentTrackers.length}</Text>
+                    </View>
+                    <View style={styles.filterRow}>
+                      <FilterChip
+                        label="Devam"
+                        selected={paymentFilter === 'active'}
+                        onPress={() => setPaymentFilter('active')}
+                      />
+                      <FilterChip
+                        label="Bugun"
+                        selected={paymentFilter === 'due'}
+                        onPress={() => setPaymentFilter('due')}
+                      />
+                      <FilterChip
+                        label="Biten"
+                        selected={paymentFilter === 'completed'}
+                        onPress={() => setPaymentFilter('completed')}
+                      />
+                      <FilterChip
+                        label="Tumu"
+                        selected={paymentFilter === 'all'}
+                        onPress={() => setPaymentFilter('all')}
+                      />
+                    </View>
+                    {filteredPaymentTrackers.length === 0 ? (
+                      <Text style={styles.caption}>Bu filtrede odeme plani yok.</Text>
+                    ) : null}
+                    {filteredPaymentTrackers.map((tracker) => (
                       <PaymentTrackerCard
                         key={tracker.plan.id}
                         disabled={isSaving}
@@ -564,23 +590,24 @@ function PaymentTrackerCard({
   onPayDue: () => void;
   onPayAll: () => void;
 }) {
-  const visibleInstallments = [
-    ...tracker.installments.filter((installment) => installment.status === 'paid').slice(-2),
-    ...tracker.pendingInstallments.slice(0, 4),
-  ];
+  const statusTone = tracker.pendingAmount <= 0 ? styles.success : tracker.dueAmount > 0 ? styles.expenseText : styles.incomeText;
+  const statusLabel =
+    tracker.pendingAmount <= 0
+      ? 'Bitti'
+      : tracker.dueAmount > 0
+        ? `${formatCurrency(tracker.dueAmount)} vadesi geldi`
+        : 'Devam ediyor';
 
   return (
     <View style={styles.paymentPlanCard}>
       <View style={styles.paymentHeader}>
         <View style={styles.transactionTitleColumn}>
           <Text style={styles.transactionTitle}>{tracker.plan.customerName ?? 'Musteri'}</Text>
-          <Text style={styles.caption}>{tracker.plan.installmentCount} taksitli odeme plani</Text>
-        </View>
-        <View style={styles.paymentStatusPill}>
-          <Text style={styles.paymentStatusText}>
-            {tracker.dueAmount > 0 ? `${formatCurrency(tracker.dueAmount)} vadesi geldi` : 'Guncel'}
+          <Text style={styles.caption}>
+            Pesin {formatCurrency(tracker.plan.paidNowAmount)} - {tracker.plan.installmentCount} taksit
           </Text>
         </View>
+        <Text style={[styles.paymentStatusText, statusTone]}>{statusLabel}</Text>
       </View>
       <View style={styles.paymentTotals}>
         <PaymentTotalItem label="Toplam" value={tracker.plan.totalAmount} />
@@ -595,71 +622,81 @@ function PaymentTrackerCard({
       ) : (
         <Text style={styles.success}>Bu odeme plani tamamen kapanmis.</Text>
       )}
-      {visibleInstallments.map((installment) => (
-        <View key={installment.id} style={styles.installmentTrackRow}>
-          <View style={styles.installmentTrackInfo}>
-            <Text style={styles.transactionTitle}>
-              {installment.sequence}. taksit - {formatCurrency(installment.amount)}
-            </Text>
-            <Text style={styles.caption}>
-              {formatDate(installment.dueDate)} | {installment.status === 'paid' ? `Odendi ${installment.paidAt ? formatDate(installment.paidAt.slice(0, 10)) : ''}` : dueLabel(installment.dueDate)}
-            </Text>
-          </View>
-          {installment.status === 'pending' ? (
-            <View style={styles.installmentActions}>
-              <AppButton
-                label="Ode"
-                variant="secondary"
-                size="small"
-                disabled={disabled}
-                onPress={() => void onMarkPaid(installment)}
-                style={styles.paidButton}
-              />
-              <View style={styles.postponeActions}>
-                <AppButton
-                  label="+3"
-                  variant="ghost"
-                  size="small"
-                  disabled={disabled}
-                  onPress={() => void onPostpone(installment, 3)}
-                  style={styles.postponeButton}
-                />
-                <AppButton
-                  label="+7"
-                  variant="ghost"
-                  size="small"
-                  disabled={disabled}
-                  onPress={() => void onPostpone(installment, 7)}
-                  style={styles.postponeButton}
-                />
-              </View>
-            </View>
-          ) : (
-            <Text style={styles.success}>Odendi</Text>
-          )}
-        </View>
-      ))}
       {tracker.pendingInstallments.length > 0 ? (
         <View style={styles.bulkPaymentActions}>
+          {tracker.nextInstallment ? (
+            <AppButton
+              label="Siradaki Ode"
+              variant="secondary"
+              size="small"
+              disabled={disabled}
+              onPress={() => void onMarkPaid(tracker.nextInstallment!)}
+              style={styles.bulkButton}
+            />
+          ) : null}
           <AppButton
-            label="Vadesi gelenleri ode"
-            variant="secondary"
+            label="Vadesi Gelen"
+            variant="ghost"
             size="small"
             disabled={disabled || tracker.dueInstallments.length === 0}
             onPress={onPayDue}
             style={styles.bulkButton}
           />
           <AppButton
-            label="Tum kalani ode"
+            label="Tum Kalan"
             variant="ghost"
             size="small"
             disabled={disabled}
             onPress={onPayAll}
             style={styles.bulkButton}
           />
+          {tracker.nextInstallment ? (
+            <View style={styles.postponeActions}>
+              <AppButton
+                label="+3"
+                variant="ghost"
+                size="small"
+                disabled={disabled}
+                onPress={() => void onPostpone(tracker.nextInstallment!, 3)}
+                style={styles.postponeButton}
+              />
+              <AppButton
+                label="+7"
+                variant="ghost"
+                size="small"
+                disabled={disabled}
+                onPress={() => void onPostpone(tracker.nextInstallment!, 7)}
+                style={styles.postponeButton}
+              />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
+  );
+}
+
+function FilterChip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.filterChip,
+        selected ? styles.filterChipSelected : null,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <Text style={[styles.filterChipText, selected ? styles.filterChipTextSelected : null]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -796,6 +833,22 @@ function buildPaymentTracker(plan: PaymentPlan, installments: PaymentInstallment
     dueInstallments,
     nextInstallment: pendingInstallments[0] ?? null,
   };
+}
+
+function filterPaymentTrackers(trackers: PaymentTracker[], filter: PaymentFilter): PaymentTracker[] {
+  if (filter === 'all') {
+    return trackers;
+  }
+
+  if (filter === 'completed') {
+    return trackers.filter((tracker) => tracker.pendingAmount <= 0);
+  }
+
+  if (filter === 'due') {
+    return trackers.filter((tracker) => tracker.dueInstallments.length > 0);
+  }
+
+  return trackers.filter((tracker) => tracker.pendingAmount > 0);
 }
 
 function buildBusinessFinanceSummary({
@@ -941,20 +994,6 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleDateString('tr-TR');
 }
 
-function dueLabel(dueDate: string): string {
-  const today = getLocalDateString();
-
-  if (dueDate < today) {
-    return 'Gecikti';
-  }
-
-  if (dueDate === today) {
-    return 'Bugun';
-  }
-
-  return 'Bekliyor';
-}
-
 function addDays(dateString: string, days: number): string {
   const [year, month, day] = dateString.split('-').map(Number);
   const date = new Date(year ?? 0, (month ?? 1) - 1, day ?? 1);
@@ -1017,6 +1056,50 @@ const styles = StyleSheet.create({
   },
   formCard: {
     gap: spacing.sm,
+  },
+  listSectionHeader: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+  },
+  listCount: {
+    ...typography.caption,
+    backgroundColor: '#E9F6F0',
+    borderRadius: radius.full,
+    color: colors.primary,
+    fontWeight: '800',
+    minWidth: 30,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    textAlign: 'center',
+  },
+  filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  filterChip: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    minHeight: controlSizes.small,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  filterChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterChipText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  filterChipTextSelected: {
+    color: colors.surface,
   },
   infoCard: {
     gap: spacing.xs,
@@ -1132,11 +1215,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
-    gap: spacing.sm,
+    gap: spacing.xs,
     padding: spacing.sm,
   },
   paymentHeader: {
-    alignItems: 'flex-start',
+    alignItems: 'center',
     flexDirection: 'row',
     gap: spacing.sm,
     justifyContent: 'space-between',
@@ -1152,9 +1235,9 @@ const styles = StyleSheet.create({
   },
   paymentStatusText: {
     ...typography.caption,
-    color: colors.primary,
     fontWeight: '800',
-    textAlign: 'center',
+    maxWidth: 130,
+    textAlign: 'right',
   },
   paymentTotals: {
     flexDirection: 'row',
@@ -1186,11 +1269,12 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   bulkPaymentActions: {
+    alignItems: 'center',
     flexDirection: 'row',
-    gap: spacing.sm,
+    flexWrap: 'wrap',
+    gap: spacing.xs,
   },
   bulkButton: {
-    flex: 1,
     minHeight: controlSizes.small,
     paddingHorizontal: spacing.xs,
   },
