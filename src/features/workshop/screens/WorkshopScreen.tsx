@@ -183,7 +183,7 @@ export function WorkshopScreen() {
         group.designs.map((design) =>
           design.jobStatus === jobStatus || design.jobStatus === 'done'
             ? Promise.resolve(design)
-            : repository.update({ ...design, jobStatus, jobName: design.jobName ?? group.title }),
+            : repository.update({ ...design, jobStatus }),
         ),
       );
 

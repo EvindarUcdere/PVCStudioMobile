@@ -57,7 +57,7 @@ const roleDefinitions: Record<UserRole, Omit<UserAccessProfile, 'permissions'> &
     role: 'WORKSHOP',
     label: 'Atolye',
     description: 'Atolyeye gonderilen uretim kayitlarini, imalat recetesini ve uretim asamasini kullanir.',
-    permissions: ['VIEW_WORKSHOP', 'MANAGE_PRODUCTION', 'VIEW_JOBS'],
+    permissions: ['VIEW_WORKSHOP', 'MANAGE_PRODUCTION', 'VIEW_JOBS', 'VIEW_STOCK'],
   },
   DESIGNER: {
     role: 'DESIGNER',

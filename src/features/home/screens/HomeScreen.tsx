@@ -18,6 +18,7 @@ import {
 import { RepositoryError } from '../../../domain/designs/errors';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, spacing, typography } from '../../../theme';
+import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
 type HomeStats = {
   openJobs: number;
@@ -36,11 +37,16 @@ const initialStats: HomeStats = {
 };
 
 export function HomeScreen() {
+  const access = useCurrentUserAccess();
   const [stats, setStats] = useState<HomeStats>(initialStats);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [statsError, setStatsError] = useState<string | null>(null);
 
   const loadStats = useCallback(async () => {
+    if (access.isLoading) {
+      return;
+    }
+
     setIsLoadingStats(true);
     setStatsError(null);
 
@@ -91,13 +97,58 @@ export function HomeScreen() {
     } finally {
       setIsLoadingStats(false);
     }
-  }, []);
+  }, [access.isLoading]);
 
   useFocusEffect(
     useCallback(() => {
       void loadStats();
     }, [loadStats]),
   );
+
+  const summaryItems = [
+    access.has('VIEW_JOBS')
+      ? {
+          label: 'Açık iş',
+          value: stats.openJobs,
+          icon: 'briefcase-outline' as const,
+          onPress: () => router.push(routes.jobs),
+        }
+      : null,
+    access.has('VIEW_QUOTES')
+      ? {
+          label: 'Teklif bekliyor',
+          value: stats.pendingQuotes,
+          icon: 'document-text-outline' as const,
+          onPress: () => router.push(routes.quotes),
+        }
+      : null,
+    access.has('VIEW_FINANCE')
+      ? {
+          label: 'Ödeme bekliyor',
+          value: stats.duePayments,
+          icon: 'cash-outline' as const,
+          warning: true,
+          onPress: () => router.push(routes.finance),
+        }
+      : null,
+    access.has('VIEW_WORKSHOP')
+      ? {
+          label: 'Atölyede',
+          value: stats.workshopDesigns,
+          icon: 'construct-outline' as const,
+          onPress: () => router.push(routes.workshop),
+        }
+      : null,
+    access.has('VIEW_STOCK')
+      ? {
+          label: 'Düşük stok',
+          value: stats.lowStockItems,
+          icon: 'alert-circle-outline' as const,
+          warning: true,
+          onPress: () => router.push(routes.stock),
+        }
+      : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
 
   return (
     <AppScreen contentStyle={styles.screenContent}>
@@ -126,38 +177,16 @@ export function HomeScreen() {
         </View>
         {statsError ? <Text style={styles.errorText}>{statsError}</Text> : null}
         <View style={styles.summaryGrid}>
-          <SummaryItem
-            label="Açık iş"
-            value={stats.openJobs}
-            icon="briefcase-outline"
-            onPress={() => router.push(routes.jobs)}
-          />
-          <SummaryItem
-            label="Teklif bekliyor"
-            value={stats.pendingQuotes}
-            icon="document-text-outline"
-            onPress={() => router.push(routes.quotes)}
-          />
-          <SummaryItem
-            label="Ödeme bekliyor"
-            value={stats.duePayments}
-            icon="cash-outline"
-            warning
-            onPress={() => router.push(routes.finance)}
-          />
-          <SummaryItem
-            label="Atölyede"
-            value={stats.workshopDesigns}
-            icon="construct-outline"
-            onPress={() => router.push(routes.workshop)}
-          />
-          <SummaryItem
-            label="Düşük stok"
-            value={stats.lowStockItems}
-            icon="alert-circle-outline"
-            warning
-            onPress={() => router.push(routes.stock)}
-          />
+          {summaryItems.map((item) => (
+            <SummaryItem
+              key={item.label}
+              label={item.label}
+              value={item.value}
+              icon={item.icon}
+              warning={item.warning ?? false}
+              onPress={item.onPress}
+            />
+          ))}
         </View>
       </AppCard>
 

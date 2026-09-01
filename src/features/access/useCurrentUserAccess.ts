@@ -1,7 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
-import { getLocalUserRole } from '../../database/repositories/LocalUserSettingsRepository';
+import {
+  getLocalUserRole,
+  isLocalUserRoleAuthenticated,
+} from '../../database/repositories/LocalUserSettingsRepository';
 import { getUserAccessProfile, hasPermission, UserPermission, UserRole } from '../../domain/access/userAccess';
 import { getActiveCompanyId } from '../../services/firebase/companyWorkspaceService';
 import { isFirebaseConfigured } from '../../services/firebase/firebaseConfig';
@@ -17,6 +20,8 @@ const sensitivePermissions: UserPermission[] = [
 
 export function useCurrentUserAccess() {
   const [role, setRole] = useState<UserRole>('ADMIN');
+  const [hasAuthenticatedRole, setHasAuthenticatedRole] = useState(false);
+  const [hasCompany, setHasCompany] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useFocusEffect(
@@ -27,14 +32,19 @@ export function useCurrentUserAccess() {
         setIsLoading(true);
         try {
           const savedRole = await getLocalUserRole();
+          const roleAuthenticated = await isLocalUserRoleAuthenticated();
           const companyId = isFirebaseConfigured() ? await getActiveCompanyId() : null;
-          const cloudRole = companyId ? await getCurrentCloudUserRole(companyId) : null;
+          const cloudRole = companyId && roleAuthenticated ? await getCurrentCloudUserRole(companyId) : null;
           if (isActive) {
-            setRole(cloudRole ?? (companyId ? 'WORKSHOP' : savedRole));
+            setHasCompany(Boolean(companyId));
+            setHasAuthenticatedRole(!companyId || roleAuthenticated);
+            setRole(cloudRole ?? savedRole);
           }
         } catch (error) {
           logger.error('User role load failed', error);
           if (isActive) {
+            setHasCompany(true);
+            setHasAuthenticatedRole(false);
             setRole('WORKSHOP');
           }
         } finally {
@@ -59,6 +69,10 @@ export function useCurrentUserAccess() {
     profile,
     isLoading,
     has: (permission: UserPermission) => {
+      if (hasCompany && !hasAuthenticatedRole) {
+        return false;
+      }
+
       if (isLoading && sensitivePermissions.includes(permission)) {
         return false;
       }

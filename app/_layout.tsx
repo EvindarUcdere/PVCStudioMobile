@@ -65,13 +65,20 @@ export default function RootLayout() {
       return;
     }
 
-    if (verifiedCompanyIdRef.current) {
-      setIsCheckingCompanyAccess(false);
-      return;
-    }
-
     setIsCheckingCompanyAccess(true);
     try {
+      const roleAuthenticated = await isLocalUserRoleAuthenticated();
+      if (!roleAuthenticated) {
+        verifiedCompanyIdRef.current = null;
+        router.replace(routes.companyProfile);
+        return;
+      }
+
+      if (verifiedCompanyIdRef.current) {
+        setIsCheckingCompanyAccess(false);
+        return;
+      }
+
       const license = await verifyActiveCompanyLicense();
       if (!license.ok) {
         verifiedCompanyIdRef.current = null;
@@ -86,13 +93,6 @@ export default function RootLayout() {
           router.replace(routes.companyProfile);
           return;
         }
-      }
-
-      const roleAuthenticated = await isLocalUserRoleAuthenticated();
-      if (!roleAuthenticated) {
-        verifiedCompanyIdRef.current = null;
-        router.replace(routes.companyProfile);
-        return;
       }
 
       verifiedCompanyIdRef.current = license.companyId;

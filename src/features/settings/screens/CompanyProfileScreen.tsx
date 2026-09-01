@@ -221,7 +221,11 @@ export function CompanyProfileScreen() {
         return;
       }
 
+      await saveLocalUserRoleAuthenticated(false);
+      setIsRoleAuthenticated(false);
+      setRolePassword('');
       await loadLicenseSummary(companyId);
+      router.replace(routes.companyProfile);
       setMessage('Bu cihaz lisans koltuğundan çıkarıldı. Firma verileri silinmedi.');
     } finally {
       setIsLicenseBusy(false);

@@ -55,6 +55,7 @@ export function AppSettingsScreen() {
   const [selectedRole, setSelectedRole] = useState<UserRole>(access.role);
   const [rolePassword, setRolePassword] = useState('');
   const [roleMessage, setRoleMessage] = useState<string | null>(null);
+  const [roleMessageType, setRoleMessageType] = useState<'success' | 'error'>('success');
   const visibleShortcuts = shortcuts.filter((shortcut) => access.has(shortcut.permission));
 
   useEffect(() => {
@@ -66,12 +67,20 @@ export function AppSettingsScreen() {
   async function changeRole(role: UserRole) {
     const companyId = await getActiveCompanyId();
     if (!companyId) {
+      setRoleMessageType('error');
       setRoleMessage('Firma kodu bulunamadi.');
+      return;
+    }
+
+    if (!rolePassword.trim()) {
+      setRoleMessageType('error');
+      setRoleMessage('Yetki sifresini girin.');
       return;
     }
 
     const roleValidation = await validateLicenseRolePassword(companyId, role, rolePassword);
     if (!roleValidation.ok) {
+      setRoleMessageType('error');
       setRoleMessage(roleValidation.message);
       return;
     }
@@ -80,7 +89,8 @@ export function AppSettingsScreen() {
     await saveLocalUserRoleAuthenticated(true);
     setSelectedRole(savedRole);
     setRolePassword('');
-    setRoleMessage('Rol kaydedildi. Menuler bu role gore guncellendi.');
+    setRoleMessageType('success');
+    setRoleMessage('Giris basarili. Menuler bu role gore guncellendi.');
   }
 
   return (
@@ -143,7 +153,9 @@ export function AppSettingsScreen() {
             );
           })}
         </View>
-        {roleMessage ? <Text style={styles.success}>{roleMessage}</Text> : null}
+        {roleMessage ? (
+          <Text style={roleMessageType === 'success' ? styles.success : styles.error}>{roleMessage}</Text>
+        ) : null}
       </AppCard>
       <View style={styles.list}>
         {visibleShortcuts.map((shortcut) => (
@@ -235,6 +247,10 @@ const styles = StyleSheet.create({
   success: {
     ...typography.caption,
     color: colors.success,
+  },
+  error: {
+    ...typography.caption,
+    color: colors.error,
   },
   row: {
     alignItems: 'center',
