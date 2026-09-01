@@ -23,9 +23,15 @@ import {
   createCustomerRepository,
   createDesignRepository,
   createPaymentRepository,
+  createQuoteRepository,
 } from '../../../database/repositories/createRepositories';
 import { Customer } from '../../../domain/customers/entities/Customer';
 import { DesignProject } from '../../../domain/designs/entities/DesignProject';
+import {
+  calculateDesignPriceEstimate,
+  defaultPriceEstimateRates,
+  PriceEstimateRates,
+} from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import {
   CashTransaction,
   CashTransactionCategory,
@@ -33,10 +39,12 @@ import {
   cashTransactionCategoryLabels,
 } from '../../../domain/finance/entities/CashTransaction';
 import { PaymentInstallment, PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
+import { Quote } from '../../../domain/quotes/entities/Quote';
 import { backupCashTransactionToCloud } from '../../../services/firebase/fullSyncService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
 import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
+import { getPricingSettings } from '../../../database/repositories/PricingSettingsRepository';
 import {
   isValidDateInput,
   maxMoneyAmount,
@@ -65,6 +73,15 @@ type PaymentTracker = {
   pendingInstallments: PaymentInstallment[];
   dueInstallments: PaymentInstallment[];
   nextInstallment: PaymentInstallment | null;
+};
+
+type BusinessFinanceSummary = {
+  totalSales: number;
+  totalCollections: number;
+  totalCost: number;
+  expectedGrossProfit: number;
+  remainingReceivable: number;
+  manualExpenses: number;
 };
 
 const defaultForm: FinanceForm = {
@@ -96,8 +113,10 @@ const expenseCategoryOptions: CashTransactionCategory[] = [
 export function FinanceScreen() {
   const [transactions, setTransactions] = useState<CashTransaction[]>([]);
   const [paymentTrackers, setPaymentTrackers] = useState<PaymentTracker[]>([]);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [designs, setDesigns] = useState<DesignProject[]>([]);
+  const [pricingRates, setPricingRates] = useState<PriceEstimateRates>(defaultPriceEstimateRates);
   const [form, setForm] = useState<FinanceForm>(defaultForm);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -116,6 +135,16 @@ export function FinanceScreen() {
     }),
     [paymentTrackers],
   );
+  const businessSummary = useMemo(
+    () => buildBusinessFinanceSummary({
+      designs,
+      paymentTrackers,
+      pricingRates,
+      quotes,
+      transactions,
+    }),
+    [designs, paymentTrackers, pricingRates, quotes, transactions],
+  );
 
   const loadFinance = useCallback(async () => {
     setIsLoading(true);
@@ -125,11 +154,21 @@ export function FinanceScreen() {
       const customerRepository = await createCustomerRepository();
       const designRepository = await createDesignRepository();
       const paymentRepository = await createPaymentRepository();
-      const [loadedTransactions, loadedCustomers, loadedDesigns, loadedPaymentPlans] = await Promise.all([
+      const quoteRepository = await createQuoteRepository();
+      const [
+        loadedTransactions,
+        loadedCustomers,
+        loadedDesigns,
+        loadedPaymentPlans,
+        loadedQuotes,
+        loadedPricingRates,
+      ] = await Promise.all([
         transactionRepository.list({ limit: 200 }),
         customerRepository.list({ limit: 100 }),
         designRepository.list({ limit: 100 }),
         paymentRepository.listPlans({ limit: 100 }),
+        quoteRepository.list({ limit: 500 }),
+        getPricingSettings(),
       ]);
       const trackerInstallments = await Promise.all(
         loadedPaymentPlans.map(async (plan) => paymentRepository.listInstallmentsByPlan(plan.id)),
@@ -137,6 +176,8 @@ export function FinanceScreen() {
       setTransactions(loadedTransactions);
       setCustomers(loadedCustomers);
       setDesigns(loadedDesigns);
+      setQuotes(loadedQuotes);
+      setPricingRates(loadedPricingRates);
       setPaymentTrackers(
         loadedPaymentPlans
           .map((plan, index) => buildPaymentTracker(plan, trackerInstallments[index] ?? []))
@@ -318,7 +359,11 @@ export function FinanceScreen() {
             contentContainerStyle={transactions.length === 0 ? styles.emptyList : styles.list}
             ListHeaderComponent={
               <View style={styles.headerContent}>
-                <SummaryCard summary={monthSummary} receivable={receivableSummary} />
+                <SummaryCard
+                  businessSummary={businessSummary}
+                  monthlyCashSummary={monthSummary}
+                  receivable={receivableSummary}
+                />
                 <AppCard style={styles.infoCard}>
                   <Text style={styles.sectionTitle}>Kasa mantigi</Text>
                   <Text style={styles.caption}>
@@ -453,24 +498,34 @@ export function FinanceScreen() {
 }
 
 function SummaryCard({
-  summary,
+  businessSummary,
+  monthlyCashSummary,
   receivable,
 }: {
-  summary: { income: number; expense: number; net: number };
+  businessSummary: BusinessFinanceSummary;
+  monthlyCashSummary: { income: number; expense: number; net: number };
   receivable: { pending: number; due: number };
 }) {
   return (
     <AppCard style={styles.summaryCard}>
-      <Text style={styles.sectionTitle}>Bu ay</Text>
+      <Text style={styles.sectionTitle}>Finans ozeti</Text>
       <View style={styles.summaryGrid}>
-        <SummaryItem label="Gelir" value={summary.income} tone="income" />
-        <SummaryItem label="Gider" value={summary.expense} tone="expense" />
-        <SummaryItem label="Net" value={summary.net} tone={summary.net >= 0 ? 'income' : 'expense'} />
+        <SummaryItem label="Toplam Satis" value={businessSummary.totalSales} tone="income" />
+        <SummaryItem label="Toplam Tahsilat" value={businessSummary.totalCollections} tone="income" />
+        <SummaryItem label="Kalan Alacak" value={businessSummary.remainingReceivable} tone={businessSummary.remainingReceivable > 0 ? 'expense' : 'income'} />
+      </View>
+      <View style={styles.summaryGrid}>
+        <SummaryItem label="Toplam Maliyet" value={businessSummary.totalCost} tone="expense" />
+        <SummaryItem label="Beklenen Brut Kar" value={businessSummary.expectedGrossProfit} tone={businessSummary.expectedGrossProfit >= 0 ? 'income' : 'expense'} />
+        <SummaryItem label="Manuel Giderler" value={businessSummary.manualExpenses} tone={businessSummary.manualExpenses > 0 ? 'expense' : 'income'} />
       </View>
       <View style={styles.receivableBox}>
         <SummaryItem label="Bekleyen alacak" value={receivable.pending} tone="income" />
         <SummaryItem label="Vadesi gelen" value={receivable.due} tone={receivable.due > 0 ? 'expense' : 'income'} />
       </View>
+      <Text style={styles.caption}>
+        Bu ay manuel kasa: {formatCurrency(monthlyCashSummary.income)} gelir, {formatCurrency(monthlyCashSummary.expense)} gider.
+      </Text>
     </AppCard>
   );
 }
@@ -741,6 +796,86 @@ function buildPaymentTracker(plan: PaymentPlan, installments: PaymentInstallment
     dueInstallments,
     nextInstallment: pendingInstallments[0] ?? null,
   };
+}
+
+function buildBusinessFinanceSummary({
+  designs,
+  paymentTrackers,
+  pricingRates,
+  quotes,
+  transactions,
+}: {
+  designs: DesignProject[];
+  paymentTrackers: PaymentTracker[];
+  pricingRates: PriceEstimateRates;
+  quotes: Quote[];
+  transactions: CashTransaction[];
+}): BusinessFinanceSummary {
+  const designById = new Map(designs.map((design) => [design.id, design]));
+  const trackedQuoteIds = new Set(paymentTrackers.map((tracker) => tracker.plan.quoteId));
+  const totalSalesFromPlans = paymentTrackers.reduce((total, tracker) => total + tracker.plan.totalAmount, 0);
+  const totalSalesWithoutPlan = quotes
+    .filter((quote) => !trackedQuoteIds.has(quote.id))
+    .reduce((total, quote) => total + quote.total, 0);
+  const totalSales = roundMoney(totalSalesFromPlans + totalSalesWithoutPlan);
+  const totalCollections = roundMoney(
+    paymentTrackers.reduce((total, tracker) => total + tracker.paidAmount, 0),
+  );
+  const totalCost = roundMoney(
+    quotes.reduce((total, quote) => total + estimateQuoteMaterialCost(quote, designById, pricingRates), 0),
+  );
+  const manualExpenses = roundMoney(
+    transactions
+      .filter((transaction) => transaction.type === 'expense')
+      .reduce((total, transaction) => total + transaction.amount, 0),
+  );
+
+  return {
+    totalSales,
+    totalCollections,
+    totalCost,
+    expectedGrossProfit: roundMoney(totalSales - totalCost),
+    remainingReceivable: roundMoney(Math.max(0, totalSales - totalCollections)),
+    manualExpenses,
+  };
+}
+
+function estimateQuoteMaterialCost(
+  quote: Quote,
+  designById: Map<string, DesignProject>,
+  pricingRates: PriceEstimateRates,
+): number {
+  const items = quote.items.length > 0 ? quote.items : [{
+    id: `legacy-${quote.designId}`,
+    designId: quote.designId,
+    designName: quote.designName,
+    width: quote.width,
+    height: quote.height,
+    quantity: quote.quantity,
+    profileSystemName: quote.profileSystemName,
+    colorName: quote.colorName,
+    glassTypeName: quote.glassTypeName,
+    unitTotal: quote.unitTotal,
+    lineTotal: quote.total,
+  }];
+
+  return roundMoney(
+    items.reduce((total, item) => {
+      const design = designById.get(item.designId);
+      if (!design) {
+        return total;
+      }
+
+      const estimate = calculateDesignPriceEstimate(
+        {
+          ...design,
+          quantity: item.quantity,
+        },
+        pricingRates,
+      );
+      return total + estimate.materialSubtotal * item.quantity;
+    }, 0),
+  );
 }
 
 function summarize(transactions: CashTransaction[]): { income: number; expense: number; net: number } {

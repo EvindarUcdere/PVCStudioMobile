@@ -476,7 +476,7 @@ service cloud.firestore {
       }
 
       match /cashTransactions/{transactionId} {
-        allow read: if hasCompanyRole(companyId, ['ADMIN', 'SALES']);
+        allow read: if canWriteSales(companyId);
         allow create, update: if canWriteSales(companyId);
         allow delete: if false;
       }

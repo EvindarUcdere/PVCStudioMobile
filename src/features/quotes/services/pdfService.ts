@@ -2111,7 +2111,7 @@ function buildDesignSvg(design: DesignProject): string {
         <circle cx="${round(x + width / 2)}" cy="${round(y + height / 2)}" r="2.5" fill="#16211d" />
         <text x="${round(x + width / 2)}" y="${round(y + height / 2 - 8)}" text-anchor="middle" font-size="10" font-weight="700" fill="#16211d">${escapeHtml(glassLabel)}</text>
         <text x="${round(x + 8)}" y="${round(y + 14)}" font-size="10" font-weight="700" fill="#16211d">P${panelLabel}</text>
-        ${buildHorizontalDimension(panel.x, panel.x + panel.width, frame.y + frame.height + 42 + index * 4, `${Math.round(panel.realWidth)}`)}
+        ${buildHorizontalDimension(panel.x, panel.x + panel.width, frame.y + frame.height + 42 + index * 4, `${Math.round(panel.realWidth)} mm`)}
       `;
         })
         .join('');
@@ -2859,7 +2859,7 @@ function buildRectPanelForPdf({
     ${withLabels ? `<circle cx="${round(x + width / 2)}" cy="${round(y + height / 2)}" r="2.5" fill="#16211d" />
     <text x="${round(x + width / 2)}" y="${round(y + height / 2 - 8)}" text-anchor="middle" font-size="10" font-weight="700" fill="#16211d">${escapeHtml(glassLabel)}</text>
     <text x="${round(x + 8)}" y="${round(y + 14)}" font-size="10" font-weight="700" fill="#16211d">P${index + 1}</text>
-    ${buildHorizontalDimension(panel.x, panel.x + panel.width, frame.y + frame.height + 42 + index * 4, `${Math.round(panel.realWidth)}`)}` : ''}
+    ${buildHorizontalDimension(panel.x, panel.x + panel.width, frame.y + frame.height + 42 + index * 4, `${Math.round(panel.realWidth)} mm`)}` : ''}
   `;
 }
 
@@ -3855,7 +3855,7 @@ function buildPanelHeightDimensions(panels: PanelBounds[], x: number): string {
         x - (index % 3) * 12,
         panel.y,
         panel.y + panel.height,
-        String(Math.round(panel.realHeight)),
+        `${Math.round(panel.realHeight)} mm`,
       ),
     )
     .join('');

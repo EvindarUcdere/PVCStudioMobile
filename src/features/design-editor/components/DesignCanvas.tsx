@@ -806,6 +806,21 @@ export const DesignCanvas = memo(function DesignCanvas({
                 label={`${design.height} mm`}
               />
             )}
+            {layoutState.layout.panelBounds.length > 1
+              ? layoutState.layout.panelBounds
+                  .filter((panel) => panel.nodeId !== selectedNodeId)
+                  .map((panel, index) => (
+                    <DimensionLine
+                      key={`${panel.nodeId}-width-dimension`}
+                      orientation="horizontal"
+                      x1={panel.x}
+                      y1={Math.min(panel.y + panel.height + 12 + index * 6, canvasSize.height - 14)}
+                      x2={panel.x + panel.width}
+                      y2={Math.min(panel.y + panel.height + 12 + index * 6, canvasSize.height - 14)}
+                      label={`${Math.round(panel.realWidth)} mm`}
+                    />
+                  ))
+              : null}
             {selectedPanel ? (
               <>
                 <DimensionLine

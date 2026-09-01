@@ -125,6 +125,7 @@ export function DesignEditorScreen() {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const sidePanelRef = useRef<ScrollView>(null);
+  const sidePanelScrollYRef = useRef(0);
   const canAdjustArch = design?.rootNode.type === 'frame' && isArchTopFrame(design.rootNode);
   const designIdForQuantity = design?.id ?? null;
   const designQuantity = design?.quantity ?? null;
@@ -220,11 +221,13 @@ export function DesignEditorScreen() {
     setTimeout(() => setInputFocused(false), 120);
   }
 
-  function exitEditorInputMode() {
+  function exitEditorInputMode(scrollTarget: number | 'keep' = 0) {
     Keyboard.dismiss();
     setKeyboardVisible(false);
     setInputFocused(false);
-    setTimeout(() => sidePanelRef.current?.scrollTo({ y: 0, animated: true }), 80);
+    if (scrollTarget !== 'keep') {
+      setTimeout(() => sidePanelRef.current?.scrollTo({ y: scrollTarget, animated: true }), 80);
+    }
   }
 
   function handleBack() {
@@ -348,7 +351,7 @@ export function DesignEditorScreen() {
       return;
     }
 
-    exitEditorInputMode();
+    exitEditorInputMode('keep');
     splitSelectedPanelByMeasurements(
       splitDirection,
       buildEqualMeasuredSplitSizes(Math.round(selectedSplitSize), parsedSplitPieceCount),
@@ -373,14 +376,14 @@ export function DesignEditorScreen() {
       return;
     }
 
-    exitEditorInputMode();
+    exitEditorInputMode('keep');
     setSplitDirection(smartDirection);
     splitSelectedPanelByMeasurements(smartDirection, sizes);
   }
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.keyboard}
     >
       <AppScreen scroll={false} contentStyle={styles.content}>
@@ -444,15 +447,19 @@ export function DesignEditorScreen() {
               </View>
             </View>
           ) : null}
-          <ScrollView
-            ref={sidePanelRef}
-            automaticallyAdjustKeyboardInsets
-            keyboardDismissMode="interactive"
-            style={styles.sidePanel}
-            contentContainerStyle={styles.sidePanelContent}
-            keyboardShouldPersistTaps="always"
-            showsVerticalScrollIndicator={false}
-          >
+            <ScrollView
+              ref={sidePanelRef}
+              automaticallyAdjustKeyboardInsets
+              keyboardDismissMode="interactive"
+              style={styles.sidePanel}
+              contentContainerStyle={styles.sidePanelContent}
+              keyboardShouldPersistTaps="always"
+              onScroll={(event) => {
+                sidePanelScrollYRef.current = event.nativeEvent.contentOffset.y;
+              }}
+              scrollEventThrottle={16}
+              showsVerticalScrollIndicator={false}
+            >
             {keyboardMode ? (
               <AppButton label="Cizime Don" variant="secondary" onPress={exitEditorInputMode} />
             ) : null}
@@ -504,7 +511,7 @@ export function DesignEditorScreen() {
                 <TextInput
                   accessibilityLabel="Adet"
                   keyboardType="numeric"
-                  onFocus={() => enterEditorInputMode(0)}
+                  onFocus={() => enterEditorInputMode(220)}
                   onBlur={() => {
                     leaveEditorInputMode();
                     setQuantityText(String(design.quantity));
@@ -668,7 +675,11 @@ export function DesignEditorScreen() {
                       variant="danger"
                       disabled={!selectedNodeId}
                       compact
-                      onPress={removeSelectedPanel}
+                      onPress={() => {
+                        const currentY = sidePanelScrollYRef.current;
+                        removeSelectedPanel();
+                        setTimeout(() => sidePanelRef.current?.scrollTo({ y: currentY, animated: false }), 60);
+                      }}
                       style={styles.flexButton}
                     />
                   </View>
