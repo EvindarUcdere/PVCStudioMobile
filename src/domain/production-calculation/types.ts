@@ -161,6 +161,7 @@ export type AccessoryTargetContext =
   | 'TILT_SASH'
   | 'TURN_SASH'
   | 'TILT_AND_TURN_SASH'
+  | 'SLIDING_SASH'
   | 'MULLION'
   | 'OTHER';
 

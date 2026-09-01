@@ -12,6 +12,7 @@ import {
   createCustomerRepository,
   createDesignRepository,
   createJobRepository,
+  createPaymentRepository,
   createQuoteRepository,
   createStockRepository,
 } from '../../../database/repositories/createRepositories';
@@ -24,15 +25,15 @@ import {
   PriceEstimateRates,
 } from '../../../domain/designs/pricing/calculateDesignPriceEstimate';
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
-import { StockItem, stockUnitLabels } from '../../../domain/inventory/entities/StockItem';
+import { StockItem } from '../../../domain/inventory/entities/StockItem';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
+import { PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
+import { Quote } from '../../../domain/quotes/entities/Quote';
 import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebase/fullSyncService';
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
-import { WorkshopProductionRecipeCard } from '../../design-editor/components/WorkshopProductionRecipeCard';
-import { preparePdfDataForDesign } from '../../quotes/services/pdfDataPreparationService';
-import { shareJobProductionPdf, shareProductionPdf } from '../../quotes/services/pdfService';
+import { shareJobProductionPdf } from '../../quotes/services/pdfService';
 import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
@@ -43,20 +44,34 @@ type WorkshopJobGroup = {
   title: string;
   job: JobProject | null;
   customer: Customer | null;
+  quote: Quote | null;
+  paymentPlan: PaymentPlan | null;
   designs: DesignProject[];
 };
+
+type WorkshopStatusFilter = 'active' | 'approved' | 'production' | 'done';
+
+const workshopFilterOptions: { value: WorkshopStatusFilter; label: string }[] = [
+  { value: 'active', label: 'Aktif' },
+  { value: 'approved', label: 'Başlamadı' },
+  { value: 'production', label: 'Üretimde' },
+  { value: 'done', label: 'Biten' },
+];
 
 export function WorkshopScreen() {
   const access = useCurrentUserAccess();
   const [designs, setDesigns] = useState<DesignProject[]>([]);
   const [jobs, setJobs] = useState<JobProject[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [rates, setRates] = useState<PriceEstimateRates | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<WorkshopStatusFilter>('active');
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -66,12 +81,17 @@ export function WorkshopScreen() {
       const designRepository = await createDesignRepository();
       const jobRepository = await createJobRepository();
       const quoteRepository = await createQuoteRepository();
+      const paymentRepository = await createPaymentRepository();
       const customerRepository = await createCustomerRepository();
       const stockRepository = await createStockRepository();
-      const [loadedDesigns, loadedJobs, loadedQuotes, loadedCustomers, loadedStockItems, loadedRates] = await Promise.all([
+      const [loadedDesigns, loadedJobs, loadedQuotes, loadedPaymentPlans, loadedCustomers, loadedStockItems, loadedRates] = await Promise.all([
         designRepository.list({ limit: 500 }),
         jobRepository.list({ limit: 500 }),
         quoteRepository.list({ limit: 500 }),
+        paymentRepository.listPlans({ limit: 500 }).catch((paymentLoadError) => {
+          logger.info('Workshop payment plans could not be loaded.', { error: paymentLoadError });
+          return [] as PaymentPlan[];
+        }),
         customerRepository.list({ limit: 500 }),
         stockRepository.list({ includeInactive: false, limit: 500 }),
         getPricingSettings(),
@@ -106,6 +126,8 @@ export function WorkshopScreen() {
       setDesigns(syncedDesigns.filter((design) => workshopStatuses.includes(design.jobStatus)));
       setJobs(loadedJobs);
       setCustomers(loadedCustomers);
+      setQuotes(loadedQuotes);
+      setPaymentPlans(loadedPaymentPlans);
       setStockItems(loadedStockItems);
       setRates(loadedRates);
     } catch (loadError) {
@@ -137,75 +159,55 @@ export function WorkshopScreen() {
     jobs,
     search,
   ]);
+  const statusFilteredDesigns = useMemo(
+    () => filteredDesigns.filter((design) => matchesWorkshopStatusFilter(design, statusFilter)),
+    [filteredDesigns, statusFilter],
+  );
   const jobGroups = useMemo(
-    () => buildWorkshopJobGroups(filteredDesigns, jobs, customers),
-    [customers, filteredDesigns, jobs],
+    () => buildWorkshopJobGroups(statusFilteredDesigns, jobs, customers, quotes, paymentPlans),
+    [customers, statusFilteredDesigns, jobs, paymentPlans, quotes],
   );
   const showPrices = !access.isLoading && access.has('VIEW_PRICES');
 
-  async function updateDesignStatus(design: DesignProject, jobStatus: JobStatus) {
-    setUpdatingId(design.id);
-    setError(null);
-
-    try {
-      const repository = await createDesignRepository();
-      const jobRepository = await createJobRepository();
-      const updated = await repository.update({ ...design, jobStatus });
-      void backupDesignToCloud(updated);
-      void recordActivity({
-        type: 'workshop_status_changed',
-        title: `${updated.name} durumu ${jobStatusLabels[jobStatus]} yapildi`,
-        description: `${updated.width} x ${updated.height} mm - ${updated.quantity} adet`,
-        entityType: 'design',
-        entityId: updated.id,
-        customerName: updated.jobName,
-      });
-
-      if (updated.jobId) {
-        const jobDesigns = await repository.list({ jobId: updated.jobId, limit: 500 });
-        const nextJobStatus = getNextJobStatus(
-          jobDesigns.map((item) => (item.id === updated.id ? updated : item)),
-        );
-        const updatedJob = await jobRepository.updateStatus(updated.jobId, nextJobStatus);
-        void backupJobToCloud(updatedJob);
-      }
-
-      await load();
-    } catch (statusError) {
-      logger.error('Workshop status update failed', statusError);
-      setError('Durum guncellenemedi.');
-    } finally {
-      setUpdatingId(null);
-    }
-  }
-
-  async function shareProductionForm(design: DesignProject) {
-    if (!rates) {
-      setError('Fiyat ayarlari yuklenmeden imalat PDF olusturulamaz.');
+  async function updateGroupStatus(group: WorkshopJobGroup, jobStatus: JobStatus) {
+    if (group.designs.length === 0) {
       return;
     }
 
-    setUpdatingId(design.id);
+    setUpdatingId(group.id);
     setError(null);
     try {
-      const preparedPdfData = await preparePdfDataForDesign(design);
-      if (preparedPdfData?.productionSafety.canCreateProductionPdf === false) {
-        setError(preparedPdfData.productionSafety.issues[0]?.message ?? 'Imalat PDF icin dogrulanmis uretim verisi gerekli.');
-        return;
+      const repository = await createDesignRepository();
+      const jobRepository = await createJobRepository();
+      const updatedDesigns = await Promise.all(
+        group.designs.map((design) =>
+          design.jobStatus === jobStatus || design.jobStatus === 'done'
+            ? Promise.resolve(design)
+            : repository.update({ ...design, jobStatus, jobName: design.jobName ?? group.title }),
+        ),
+      );
+
+      updatedDesigns.forEach((updated) => void backupDesignToCloud(updated));
+
+      if (group.job) {
+        const nextJobStatus = getNextJobStatus(updatedDesigns);
+        const updatedJob = await jobRepository.updateStatus(group.job.id, nextJobStatus);
+        void backupJobToCloud(updatedJob);
       }
 
-      await shareProductionPdf({
-        design,
-        estimate: calculateDesignPriceEstimate(design, rates),
-        customerName: '',
-        customerPhone: '',
-        note: design.jobName ?? '',
-        workshopPdfData: preparedPdfData?.workshopPdfData,
-        showPrices,
+      void recordActivity({
+        type: 'workshop_status_changed',
+        title: `${group.title} durumu ${jobStatusLabels[jobStatus]} yapildi`,
+        description: `${updatedDesigns.length} tasarim toplu guncellendi.`,
+        entityType: group.job ? 'job' : 'design',
+        entityId: group.job?.id ?? group.designs[0]!.id,
+        customerName: group.customer?.fullName ?? null,
       });
-    } catch (pdfError) {
-      logger.error('Workshop production PDF share failed', pdfError);
-      setError('Imalat PDF paylasilamadi.');
+
+      await load();
+    } catch (statusError) {
+      logger.error('Workshop group status update failed', statusError);
+      setError('Toplu durum guncellenemedi.');
     } finally {
       setUpdatingId(null);
     }
@@ -273,6 +275,18 @@ export function WorkshopScreen() {
               <SummaryBox label="Montaj" value={grouped.installation.length} />
               <SummaryBox label="Bitti" value={grouped.done.length} />
             </View>
+            <View style={styles.filterRow}>
+              {workshopFilterOptions.map((option) => (
+                <AppButton
+                  key={option.value}
+                  label={option.label}
+                  size="small"
+                  variant={statusFilter === option.value ? 'primary' : 'secondary'}
+                  onPress={() => setStatusFilter(option.value)}
+                  style={styles.filterButton}
+                />
+              ))}
+            </View>
             <AppButton
               label="Yeni Tasarim"
               variant="secondary"
@@ -291,14 +305,15 @@ export function WorkshopScreen() {
             onOpenJob={() => {
               if (item.job) {
                 router.push(routes.jobDetails(item.job.id));
+                return;
+              }
+              const firstDesign = item.designs[0];
+              if (firstDesign) {
+                router.push(routes.designEditor(firstDesign.id));
               }
             }}
             onShareJobPdf={() => void shareJobProductionForm(item)}
-            onOpenDesign={(design) => router.push(routes.designEditor(design.id))}
-            onShareDesignPdf={(design) => void shareProductionForm(design)}
-            onProduction={(design) => void updateDesignStatus(design, 'production')}
-            onInstallation={(design) => void updateDesignStatus(design, 'installation')}
-            onDone={(design) => void updateDesignStatus(design, 'done')}
+            onAdvanceGroup={(status) => void updateGroupStatus(item, status)}
           />
         )}
         ListEmptyComponent={
@@ -357,11 +372,7 @@ function WorkshopJobCard({
   updatingId,
   onOpenJob,
   onShareJobPdf,
-  onOpenDesign,
-  onShareDesignPdf,
-  onProduction,
-  onInstallation,
-  onDone,
+  onAdvanceGroup,
 }: {
   group: WorkshopJobGroup;
   stockItems: StockItem[];
@@ -370,11 +381,7 @@ function WorkshopJobCard({
   updatingId: string | null;
   onOpenJob: () => void;
   onShareJobPdf: () => void;
-  onOpenDesign: (design: DesignProject) => void;
-  onShareDesignPdf: (design: DesignProject) => void;
-  onProduction: (design: DesignProject) => void;
-  onInstallation: (design: DesignProject) => void;
-  onDone: (design: DesignProject) => void;
+  onAdvanceGroup: (status: JobStatus) => void;
 }) {
   const totalQuantity = group.designs.reduce((sum, design) => sum + design.quantity, 0);
   const totalPrice = showPrices && rates
@@ -385,9 +392,13 @@ function WorkshopJobCard({
         calculateDesignStockNeeds(design, stockItems, rates).filter((need) => need.status === 'missing'),
       ).length
     : 0;
+  const statusSummary = buildGroupStatusSummary(group.designs);
+  const paymentStatus = getPaymentStatusLabel(group.paymentPlan, group.quote);
+  const nextStatus = getGroupNextStatus(group.designs);
+  const firstDesign = group.designs[0] ?? null;
 
   return (
-    <AppCard style={styles.jobGroupCard}>
+    <AppCard style={styles.jobGroupCard} onPress={onOpenJob}>
       <View style={styles.cardHeader}>
         <View style={styles.titleColumn}>
           <Text style={styles.groupTitle}>{group.title}</Text>
@@ -395,7 +406,15 @@ function WorkshopJobCard({
             {group.customer?.fullName ?? 'Musterisiz'} - {group.designs.length} tasarim - {totalQuantity} adet
           </Text>
         </View>
+        <View style={[styles.badge, styles.paymentBadge]}>
+          <Text style={styles.paymentBadgeText}>{paymentStatus}</Text>
+        </View>
       </View>
+      <Text style={styles.caption}>{statusSummary}</Text>
+      <Text numberOfLines={2} style={styles.designNames}>
+        {group.designs.slice(0, 3).map((design) => design.name).join(', ')}
+        {group.designs.length > 3 ? ` +${group.designs.length - 3}` : ''}
+      </Text>
       <Info
         label="Toplu stok"
         value={missingNeedCount > 0 ? `${missingNeedCount} eksik kalem` : 'Yeterli gorunuyor'}
@@ -403,43 +422,35 @@ function WorkshopJobCard({
       {showPrices ? <Info label="Toplam ücret" value={formatCurrency(totalPrice)} /> : null}
       <View style={styles.actions}>
         <AppButton
-          label="Is Detayi"
+          label={group.job ? 'Detay' : 'Tasarim'}
           variant="secondary"
           size="medium"
-          disabled={!group.job}
+          disabled={!group.job && !firstDesign}
           onPress={onOpenJob}
           style={styles.actionButton}
         />
         <AppButton
-          label="Toplu PDF"
+          label="PDF"
           size="medium"
           disabled={updatingId === group.id}
           loading={updatingId === group.id}
           onPress={onShareJobPdf}
           style={styles.actionButton}
         />
-      </View>
-      <View style={styles.designList}>
-        {group.designs.map((design) => (
-          <WorkshopDesignCard
-            key={design.id}
-            design={design}
-            stockItems={stockItems}
-            rates={rates}
-            showPrices={showPrices}
-            isUpdating={updatingId === design.id}
-            onOpen={() => onOpenDesign(design)}
-            onShareProductionPdf={() => onShareDesignPdf(design)}
-            onProduction={() => onProduction(design)}
-            onInstallation={() => onInstallation(design)}
-            onDone={() => onDone(design)}
-          />
-        ))}
+        <AppButton
+          label={nextStatus.label}
+          size="medium"
+          variant={nextStatus.status === null ? 'secondary' : 'primary'}
+          disabled={nextStatus.status === null || updatingId === group.id}
+          onPress={() => (nextStatus.status ? onAdvanceGroup(nextStatus.status) : undefined)}
+          style={styles.actionButton}
+        />
       </View>
     </AppCard>
   );
 }
 
+/*
 function WorkshopDesignCard({
   design,
   stockItems,
@@ -539,23 +550,33 @@ function WorkshopDesignCard({
   );
 }
 
+*/
 function buildWorkshopJobGroups(
   designs: DesignProject[],
   jobs: JobProject[],
   customers: Customer[],
+  quotes: Quote[],
+  paymentPlans: PaymentPlan[],
 ): WorkshopJobGroup[] {
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+  const paymentPlanByQuoteId = new Map(paymentPlans.map((paymentPlan) => [paymentPlan.quoteId, paymentPlan]));
   const groups = new Map<string, WorkshopJobGroup>();
 
   designs.forEach((design) => {
     const job = design.jobId ? jobById.get(design.jobId) ?? null : null;
     const customer = job?.customerId ? customerById.get(job.customerId) ?? null : null;
+    const quote = findQuoteForWorkshopGroup(quotes, job?.id ?? null, design.id);
+    const paymentPlan = quote ? paymentPlanByQuoteId.get(quote.id) ?? null : null;
     const groupId = job?.id ?? `single:${design.id}`;
     const existing = groups.get(groupId);
 
     if (existing) {
       existing.designs.push(design);
+      if (!existing.quote && quote) {
+        existing.quote = quote;
+        existing.paymentPlan = paymentPlan;
+      }
       return;
     }
 
@@ -564,6 +585,8 @@ function buildWorkshopJobGroups(
       title: job?.name ?? design.jobName ?? design.name,
       job,
       customer,
+      quote,
+      paymentPlan,
       designs: [design],
     });
   });
@@ -571,6 +594,84 @@ function buildWorkshopJobGroups(
   return Array.from(groups.values()).sort(
     (first, second) => second.designs.length - first.designs.length,
   );
+}
+
+function matchesWorkshopStatusFilter(design: DesignProject, filter: WorkshopStatusFilter): boolean {
+  if (filter === 'active') {
+    return design.jobStatus !== 'done';
+  }
+
+  if (filter === 'production') {
+    return design.jobStatus === 'production' || design.jobStatus === 'installation';
+  }
+
+  return design.jobStatus === filter;
+}
+
+function findQuoteForWorkshopGroup(quotes: Quote[], jobId: string | null, designId: string): Quote | null {
+  return (
+    quotes.find(
+      (quote) =>
+        (jobId ? quote.jobId === jobId : false) ||
+        quote.designId === designId ||
+        quote.items.some((item) => item.designId === designId),
+    ) ?? null
+  );
+}
+
+function getPaymentStatusLabel(paymentPlan: PaymentPlan | null, quote: Quote | null): string {
+  if (!quote) {
+    return 'Teklif yok';
+  }
+
+  if (!paymentPlan) {
+    return 'Plan yok';
+  }
+
+  if (paymentPlan.remainingAmount <= 0) {
+    return 'Ödendi';
+  }
+
+  if (paymentPlan.paidNowAmount > 0) {
+    return 'Kısmi ödendi';
+  }
+
+  return 'Planlandı';
+}
+
+function buildGroupStatusSummary(designs: DesignProject[]): string {
+  const counts = designs.reduce(
+    (totals, design) => ({
+      approved: totals.approved + (design.jobStatus === 'approved' ? 1 : 0),
+      production: totals.production + (design.jobStatus === 'production' ? 1 : 0),
+      installation: totals.installation + (design.jobStatus === 'installation' ? 1 : 0),
+      done: totals.done + (design.jobStatus === 'done' ? 1 : 0),
+    }),
+    { approved: 0, production: 0, installation: 0, done: 0 },
+  );
+
+  return [
+    counts.approved ? `${counts.approved} başlamadı` : null,
+    counts.production ? `${counts.production} üretimde` : null,
+    counts.installation ? `${counts.installation} montajda` : null,
+    counts.done ? `${counts.done} bitti` : null,
+  ].filter(Boolean).join(' / ');
+}
+
+function getGroupNextStatus(designs: DesignProject[]): { label: string; status: JobStatus | null } {
+  if (designs.every((design) => design.jobStatus === 'done')) {
+    return { label: 'Bitti', status: null };
+  }
+
+  if (designs.some((design) => design.jobStatus === 'installation')) {
+    return { label: 'Bitir', status: 'done' };
+  }
+
+  if (designs.some((design) => design.jobStatus === 'production')) {
+    return { label: 'Montaja Al', status: 'installation' };
+  }
+
+  return { label: 'Üretime Al', status: 'production' };
 }
 
 function filterWorkshopDesigns(
@@ -619,22 +720,6 @@ function formatCurrency(value: number): string {
   return `${Math.round(value).toLocaleString('tr-TR')} TL`;
 }
 
-function getStatusStyle(status: JobStatus) {
-  if (status === 'production') {
-    return styles.badgeProduction;
-  }
-
-  if (status === 'installation') {
-    return styles.badgeInstallation;
-  }
-
-  if (status === 'done') {
-    return styles.badgeDone;
-  }
-
-  return styles.badgeApproved;
-}
-
 const styles = StyleSheet.create({
   emptyList: {
     flexGrow: 1,
@@ -664,6 +749,14 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
+  filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  filterButton: {
+    minHeight: controlSizes.small,
+  },
   summaryBox: {
     gap: spacing.xs,
     padding: spacing.sm,
@@ -686,7 +779,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   jobGroupCard: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   designList: {
     gap: spacing.sm,
@@ -724,6 +817,11 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
   },
+  designNames: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '700',
+  },
   badge: {
     borderRadius: radius.full,
     paddingHorizontal: spacing.sm,
@@ -745,6 +843,18 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.surface,
     fontWeight: '700',
+  },
+  paymentBadge: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderWidth: 1,
+    maxWidth: 128,
+  },
+  paymentBadgeText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   infoRow: {
     flexDirection: 'row',

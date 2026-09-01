@@ -41,6 +41,10 @@ function getAccessoryContextsForOpening(openingType: string): AccessoryTargetCon
     return ['TILT_AND_TURN_SASH', 'SASH'];
   }
 
+  if (primary === 'SLIDING_SASH') {
+    return ['SLIDING_SASH', 'SASH'];
+  }
+
   if (primary === 'FIXED_WINDOW') {
     return ['FIXED_WINDOW'];
   }

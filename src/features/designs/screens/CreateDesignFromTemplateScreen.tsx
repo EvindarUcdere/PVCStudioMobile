@@ -22,6 +22,7 @@ import { routes } from '../../../constants/routes';
 import {
   createCustomerRepository,
   createDesignRepository,
+  createJobRepository,
   createTemplateRepository,
 } from '../../../database/repositories/createRepositories';
 import { getCompanyProfile } from '../../../database/repositories/CompanyProfileRepository';
@@ -83,6 +84,7 @@ export function CreateDesignFromTemplateScreen() {
   const [selectedRollerShutterColorId, setSelectedRollerShutterColorId] = useState('white');
   const [selectedRollerShutterQualityId, setSelectedRollerShutterQualityId] = useState('standard');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [linkedJobName, setLinkedJobName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,8 +116,10 @@ export function CreateDesignFromTemplateScreen() {
       try {
         const repository = await createTemplateRepository();
         const customerRepository = await createCustomerRepository();
+        const jobRepository = await createJobRepository();
         const companyProfile = await getCompanyProfile();
         const selectedTemplate = await repository.getById(templateId);
+        const linkedJob = jobId ? await jobRepository.getById(jobId) : null;
         const shutterOnly = selectedTemplate ? isTemplateRollerShutterOnly(selectedTemplate) : false;
         const normalizedCompanyId = normalizeCompanyId(companyProfile.companyId);
         let savedProfileSystems: ProductionProfileSystem[] = [];
@@ -137,12 +141,13 @@ export function CreateDesignFromTemplateScreen() {
         setCustomers(await customerRepository.list({ limit: 100 }));
         setProfileSystems(selectableProfileSystems);
         setSelectedProfileSystemId(shutterOnly ? null : selectableProfileSystems[0]?.id ?? null);
-        setSelectedCustomerId(customerId ?? null);
+        setLinkedJobName(linkedJob?.name ?? null);
+        setSelectedCustomerId(customerId ?? linkedJob?.customerId ?? null);
         setTemplate(selectedTemplate);
         if (selectedTemplate) {
           reset({
             name: selectedTemplate.name,
-            jobName: '',
+            jobName: linkedJob?.name ?? '',
             width: String(selectedTemplate.defaultWidth),
             height: String(selectedTemplate.defaultHeight),
             shortHeight: getSlopedTemplateShortHeight(selectedTemplate),
@@ -158,7 +163,7 @@ export function CreateDesignFromTemplateScreen() {
     }
 
     void loadTemplate();
-  }, [customerId, reset, templateId]);
+  }, [customerId, jobId, reset, templateId]);
 
   async function submit(values: FormValues) {
     if (!template || saveInFlightRef.current || isSaving) {
@@ -172,7 +177,7 @@ export function CreateDesignFromTemplateScreen() {
 
     const parsed = createDesignFromTemplateInputSchema.safeParse({
       name: values.name.trim(),
-      jobName: nullableTrim(values.jobName),
+      jobName: nullableTrim(values.jobName) ?? (jobId ? linkedJobName : null),
       width: Number(values.width),
       height: Number(values.height),
       quantity: Number(values.quantity),

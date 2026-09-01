@@ -170,6 +170,7 @@ export function ProductionProfileSettingsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
+  const [isProfileGuideVisible, setIsProfileGuideVisible] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
@@ -1028,6 +1029,48 @@ export function ProductionProfileSettingsScreen() {
             disabled={isSeedingDemo || isSaving}
             onPress={() => void seedDemoProductionProfiles()}
           />
+          <View style={styles.profileHelpRow}>
+            <Text style={styles.profileHelpLabel}>Profil bilgisi girerken yardım</Text>
+            <Pressable
+              accessibilityLabel="Profil bilgisi yardımı"
+              accessibilityRole="button"
+              onPress={() => setIsProfileGuideVisible(true)}
+              style={styles.profileHelpIcon}
+            >
+              <Ionicons name="alert-circle-outline" size={22} color={colors.primary} />
+            </Pressable>
+          </View>
+          <Modal
+            animationType="fade"
+            transparent
+            visible={isProfileGuideVisible}
+            onRequestClose={() => setIsProfileGuideVisible(false)}
+          >
+            <View style={styles.modalBackdrop}>
+              <View style={styles.profileGuideSheet}>
+                <View style={styles.profilePickerHeader}>
+                  <Text style={styles.sectionTitle}>Profil Bilgisi Yardımı</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setIsProfileGuideVisible(false)}
+                    style={styles.headerIconButton}
+                  >
+                    <Ionicons name="close" size={20} color={colors.textPrimary} />
+                  </Pressable>
+                </View>
+                <ProfileEntryGuide />
+              </View>
+            </View>
+          </Modal>
+          {selectedProfile?.id.startsWith('demo-') && selectedProfile.status !== 'ARCHIVED' ? (
+            <AppButton
+              label="Secili Demo Profili Kaldir"
+              variant="secondary"
+              loading={isSaving}
+              disabled={isSaving}
+              onPress={() => void archiveSelectedProfile()}
+            />
+          ) : null}
           {profiles.length === 0 ? <EmptyProfileState onCreate={startNewProfile} /> : null}
           {message ? <Text style={styles.success}>{message}</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -1756,6 +1799,7 @@ const accessoryTargetContextOptions: { value: AccessoryTargetContext; label: str
   { value: 'TILT_SASH', label: 'Vasistas kanat' },
   { value: 'TURN_SASH', label: 'Tek acilim kanat' },
   { value: 'TILT_AND_TURN_SASH', label: 'Cift acilim kanat' },
+  { value: 'SLIDING_SASH', label: 'Surme kanat' },
   { value: 'MULLION', label: 'Orta kayit' },
   { value: 'OTHER', label: 'Diger' },
 ];
@@ -5477,6 +5521,38 @@ const styles = StyleSheet.create({
   },
   emptyProfileText: {
     gap: 4,
+  },
+  profileHelpRow: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: controlSizes.medium,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  profileHelpLabel: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  profileHelpIcon: {
+    alignItems: 'center',
+    borderRadius: radius.full,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  profileGuideSheet: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    gap: spacing.md,
+    maxHeight: '82%',
+    padding: spacing.md,
+    width: '92%',
   },
   guideCard: {
     backgroundColor: '#F7FBFA',

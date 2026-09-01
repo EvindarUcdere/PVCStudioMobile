@@ -344,20 +344,11 @@ export function QuotePreviewScreen() {
         return;
       }
 
+      const planFirstDueDate = count > 0 ? firstDueDate : getLocalDateString();
+      let approvalFailed = false;
+
       if (count === 0) {
-        const transactionRepository = await createCashTransactionRepository();
         const paymentRepository = await createPaymentRepository();
-        const savedTransaction = await transactionRepository.save({
-          id: `cash-payment-${quote.id}`,
-          type: 'income',
-          category: 'job_payment',
-          title: `${customerName || 'Musteri'} pesin odeme`,
-          amount: paidNow,
-          transactionDate: getLocalDateString(),
-          customerId: quote.customerId,
-          designId: design.id,
-          notes: nullableTrim(note) ?? 'Teklif pesin odendi.',
-        });
         const savedPlan = await paymentRepository.savePlan({
           quoteId: quote.id,
           designId: design.id,
@@ -365,10 +356,26 @@ export function QuotePreviewScreen() {
           totalAmount: displayedTotal,
           paidNowAmount: paidNow,
           installmentCount: 0,
-          firstDueDate,
+          firstDueDate: planFirstDueDate,
           notes: nullableTrim(note) ?? 'Tamami pesin odendi.',
         });
-        void backupCashTransactionToCloud(savedTransaction);
+        try {
+          const transactionRepository = await createCashTransactionRepository();
+          const savedTransaction = await transactionRepository.save({
+            id: `cash-payment-${quote.id}`,
+            type: 'income',
+            category: 'job_payment',
+            title: `${customerName || 'Musteri'} pesin odeme`,
+            amount: paidNow,
+            transactionDate: getLocalDateString(),
+            customerId: quote.customerId,
+            designId: design.id,
+            notes: nullableTrim(note) ?? 'Teklif pesin odendi.',
+          });
+          void backupCashTransactionToCloud(savedTransaction);
+        } catch (transactionError) {
+          logger.error('Cash payment transaction save failed after plan save', transactionError);
+        }
         void recordActivity({
           type: 'payment_saved',
           title: `${customerName || 'Musteri'} pesin odeme kaydedildi`,
@@ -377,10 +384,19 @@ export function QuotePreviewScreen() {
           entityId: design.id,
           customerName: nullableTrim(customerName),
         });
-        await approvePaidQuote(quote);
+        try {
+          await approvePaidQuote(quote);
+        } catch (approvalError) {
+          approvalFailed = true;
+          logger.error('Paid quote approval after cash payment failed', approvalError);
+        }
         setPaymentPlan(savedPlan);
         setPaymentInstallments([]);
-        setSaveMessage('Pesin odeme kaydedildi ve is Atolye onay adimina alindi.');
+        setSaveMessage(
+          approvalFailed
+            ? 'Pesin odeme kaydedildi. Is durumunu Atolye onay adimina alirken sorun olustu.'
+            : 'Pesin odeme kaydedildi ve is Atolye onay adimina alindi.',
+        );
         setError(null);
         return;
       }
@@ -393,23 +409,27 @@ export function QuotePreviewScreen() {
         totalAmount: displayedTotal,
         paidNowAmount: paidNow,
         installmentCount: count,
-        firstDueDate,
+        firstDueDate: planFirstDueDate,
         notes: nullableTrim(note),
       });
       if (paidNow > 0) {
-        const transactionRepository = await createCashTransactionRepository();
-        const savedTransaction = await transactionRepository.save({
-          id: `cash-down-payment-${quote.id}`,
-          type: 'income',
-          category: 'job_payment',
-          title: `${customerName || 'Musteri'} pesinat odemesi`,
-          amount: paidNow,
-          transactionDate: getLocalDateString(),
-          customerId: quote.customerId,
-          designId: design.id,
-          notes: nullableTrim(note) ?? 'Taksitli teklif pesinati.',
-        });
-        void backupCashTransactionToCloud(savedTransaction);
+        try {
+          const transactionRepository = await createCashTransactionRepository();
+          const savedTransaction = await transactionRepository.save({
+            id: `cash-down-payment-${quote.id}`,
+            type: 'income',
+            category: 'job_payment',
+            title: `${customerName || 'Musteri'} pesinat odemesi`,
+            amount: paidNow,
+            transactionDate: getLocalDateString(),
+            customerId: quote.customerId,
+            designId: design.id,
+            notes: nullableTrim(note) ?? 'Taksitli teklif pesinati.',
+          });
+          void backupCashTransactionToCloud(savedTransaction);
+        } catch (transactionError) {
+          logger.error('Down payment transaction save failed after plan save', transactionError);
+        }
       }
       void recordActivity({
         type: 'payment_saved',
@@ -419,10 +439,19 @@ export function QuotePreviewScreen() {
         entityId: design.id,
         customerName: nullableTrim(customerName),
       });
-      await approvePaidQuote(quote);
+      try {
+        await approvePaidQuote(quote);
+      } catch (approvalError) {
+        approvalFailed = true;
+        logger.error('Paid quote approval after payment plan save failed', approvalError);
+      }
       setPaymentPlan(savedPlan);
       setPaymentInstallments(await paymentRepository.listInstallmentsByPlan(savedPlan.id));
-      setSaveMessage('Odeme plani kaydedildi ve is Atolye onay adimina alindi.');
+      setSaveMessage(
+        approvalFailed
+          ? 'Odeme plani kaydedildi. Is durumunu Atolye onay adimina alirken sorun olustu.'
+          : 'Odeme plani kaydedildi ve is Atolye onay adimina alindi.',
+      );
       setError(null);
     } catch (planError) {
       logger.error('Payment plan save failed', planError);

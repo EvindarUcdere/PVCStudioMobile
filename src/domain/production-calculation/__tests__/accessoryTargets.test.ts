@@ -48,6 +48,32 @@ describe('accessoryTargets', () => {
 
     expect(targets).toEqual([]);
   });
+
+  it('creates sliding sash targets for sliding openings', () => {
+    const targets = createAccessoryTargetsFromMaterialSummary(
+      {
+        panels: [
+          {
+            panelId: 'sliding-1',
+            openingType: 'sliding-left',
+            panelWidth: 800,
+            panelHeight: 1400,
+          },
+        ],
+      } as never,
+      [accessoryRule({ accessoryTargetContext: 'SLIDING_SASH' })],
+    );
+
+    expect(targets).toEqual([
+      expect.objectContaining({
+        targetId: 'sliding-1:SLIDING_SASH',
+        context: 'SLIDING_SASH',
+        openingType: 'sliding-left',
+        widthMm: 800,
+        heightMm: 1400,
+      }),
+    ]);
+  });
 });
 
 function accessoryRule(overrides: Partial<CompanyProductionRule> = {}): CompanyProductionRule {

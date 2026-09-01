@@ -375,6 +375,9 @@ export function mapOpeningTypeToAccessoryContext(openingType: string | null | un
     case 'open-left':
     case 'open-right':
       return 'TURN_SASH';
+    case 'sliding-left':
+    case 'sliding-right':
+      return 'SLIDING_SASH';
     default:
       return 'OTHER';
   }

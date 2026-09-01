@@ -237,6 +237,7 @@ export const companyProductionRuleSchema: z.ZodType<CompanyProductionRule> = z.o
     'TILT_SASH',
     'TURN_SASH',
     'TILT_AND_TURN_SASH',
+    'SLIDING_SASH',
     'MULLION',
     'OTHER',
   ]).nullable().optional(),
