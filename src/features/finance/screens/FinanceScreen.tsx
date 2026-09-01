@@ -109,6 +109,13 @@ export function FinanceScreen() {
     () => summarize(transactions.filter((item) => isInRange(item.transactionDate, thisMonthRange))),
     [thisMonthRange, transactions],
   );
+  const receivableSummary = useMemo(
+    () => ({
+      pending: roundMoney(paymentTrackers.reduce((total, tracker) => total + tracker.pendingAmount, 0)),
+      due: roundMoney(paymentTrackers.reduce((total, tracker) => total + tracker.dueAmount, 0)),
+    }),
+    [paymentTrackers],
+  );
 
   const loadFinance = useCallback(async () => {
     setIsLoading(true);
@@ -311,7 +318,7 @@ export function FinanceScreen() {
             contentContainerStyle={transactions.length === 0 ? styles.emptyList : styles.list}
             ListHeaderComponent={
               <View style={styles.headerContent}>
-                <SummaryCard summary={monthSummary} />
+                <SummaryCard summary={monthSummary} receivable={receivableSummary} />
                 <AppCard style={styles.infoCard}>
                   <Text style={styles.sectionTitle}>Kasa mantigi</Text>
                   <Text style={styles.caption}>
@@ -445,7 +452,13 @@ export function FinanceScreen() {
   );
 }
 
-function SummaryCard({ summary }: { summary: { income: number; expense: number; net: number } }) {
+function SummaryCard({
+  summary,
+  receivable,
+}: {
+  summary: { income: number; expense: number; net: number };
+  receivable: { pending: number; due: number };
+}) {
   return (
     <AppCard style={styles.summaryCard}>
       <Text style={styles.sectionTitle}>Bu ay</Text>
@@ -453,6 +466,10 @@ function SummaryCard({ summary }: { summary: { income: number; expense: number; 
         <SummaryItem label="Gelir" value={summary.income} tone="income" />
         <SummaryItem label="Gider" value={summary.expense} tone="expense" />
         <SummaryItem label="Net" value={summary.net} tone={summary.net >= 0 ? 'income' : 'expense'} />
+      </View>
+      <View style={styles.receivableBox}>
+        <SummaryItem label="Bekleyen alacak" value={receivable.pending} tone="income" />
+        <SummaryItem label="Vadesi gelen" value={receivable.due} tone={receivable.due > 0 ? 'expense' : 'income'} />
       </View>
     </AppCard>
   );
@@ -839,6 +856,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   summaryGrid: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  receivableBox: {
     flexDirection: 'row',
     gap: spacing.sm,
   },

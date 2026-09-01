@@ -396,6 +396,21 @@ export function QuotePreviewScreen() {
         firstDueDate,
         notes: nullableTrim(note),
       });
+      if (paidNow > 0) {
+        const transactionRepository = await createCashTransactionRepository();
+        const savedTransaction = await transactionRepository.save({
+          id: `cash-down-payment-${quote.id}`,
+          type: 'income',
+          category: 'job_payment',
+          title: `${customerName || 'Musteri'} pesinat odemesi`,
+          amount: paidNow,
+          transactionDate: getLocalDateString(),
+          customerId: quote.customerId,
+          designId: design.id,
+          notes: nullableTrim(note) ?? 'Taksitli teklif pesinati.',
+        });
+        void backupCashTransactionToCloud(savedTransaction);
+      }
       void recordActivity({
         type: 'payment_saved',
         title: `${customerName || 'Musteri'} odeme plani kaydedildi`,

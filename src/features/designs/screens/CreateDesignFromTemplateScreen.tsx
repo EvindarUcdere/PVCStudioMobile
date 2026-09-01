@@ -731,6 +731,7 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: spacing.md,
+    paddingBottom: spacing.xxl,
   },
   field: {
     gap: spacing.xs,

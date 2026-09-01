@@ -121,10 +121,13 @@ export function DesignEditorScreen() {
   const [splitPieceCount, setSplitPieceCount] = useState('2');
   const [splitSizesText, setSplitSizesText] = useState('');
   const [jobSectionExpanded, setJobSectionExpanded] = useState(false);
+  const [quantityText, setQuantityText] = useState('');
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const sidePanelRef = useRef<ScrollView>(null);
   const canAdjustArch = design?.rootNode.type === 'frame' && isArchTopFrame(design.rootNode);
+  const designIdForQuantity = design?.id ?? null;
+  const designQuantity = design?.quantity ?? null;
   const parsedAddPanelSize = parseOptionalPositiveNumber(addPanelSize);
 
   useFocusEffect(
@@ -169,6 +172,15 @@ export function DesignEditorScreen() {
       hideSubscription.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (designIdForQuantity === null || designQuantity === null) {
+      setQuantityText('');
+      return;
+    }
+
+    setQuantityText(String(designQuantity));
+  }, [designIdForQuantity, designQuantity]);
 
   async function openQuote() {
     if (!design || isSaving) {
@@ -493,9 +505,14 @@ export function DesignEditorScreen() {
                   accessibilityLabel="Adet"
                   keyboardType="numeric"
                   onFocus={() => enterEditorInputMode(0)}
-                  onBlur={leaveEditorInputMode}
+                  onBlur={() => {
+                    leaveEditorInputMode();
+                    setQuantityText(String(design.quantity));
+                  }}
                   onChangeText={(value) => {
-                    const parsed = Number(sanitizeIntegerInput(value));
+                    const sanitized = sanitizeIntegerInput(value);
+                    setQuantityText(sanitized);
+                    const parsed = Number(sanitized);
                     if (Number.isInteger(parsed) && parsed > 0 && parsed <= maxDesignQuantity) {
                       updateQuantity(parsed);
                     }
@@ -503,20 +520,13 @@ export function DesignEditorScreen() {
                   placeholder="Adet"
                   placeholderTextColor={colors.textSecondary}
                   style={styles.jobNameInput}
-                  value={String(design.quantity)}
+                  value={quantityText}
                 />
                 <Text style={styles.caption}>
                   Ayni tasarimdan kac adet uretilecekse buraya yazin. Ornek: bu pencereden 5 tane
                   varsa adet 5.
                 </Text>
                 <JobStatusSelector value={design.jobStatus} onChange={handleJobStatusChange} />
-                {!shutterOnly ? (
-                  <AppButton
-                    label={hasRollerShutter ? 'Panjur alanini kaldir' : 'Panjur alani ekle'}
-                    variant="secondary"
-                    onPress={toggleDesignRollerShutter}
-                  />
-                ) : null}
                 <EditorActionButton
                   label="Ileri al"
                   icon="arrow-redo-outline"
@@ -573,7 +583,17 @@ export function DesignEditorScreen() {
               ) : null}
               {!shutterOnly ? (
                 <>
-              <ToolSection step="3" icon="git-branch-outline" title="Bol ve kaldir">
+              <ToolSection step="3" icon="albums-outline" title="Panjur">
+                <Text style={styles.caption}>
+                  Panjur pencere/kapinin ustune teknik alan olarak eklenir; is ve musteri bilgisinden bagimsizdir.
+                </Text>
+                <AppButton
+                  label={hasRollerShutter ? 'Panjur alanini kaldir' : 'Panjur alani ekle'}
+                  variant="secondary"
+                  onPress={toggleDesignRollerShutter}
+                />
+              </ToolSection>
+              <ToolSection step="4" icon="git-branch-outline" title="Bol ve kaldir">
                 <View style={styles.row}>
                   <EditorActionButton
                     label="Dikey"
@@ -654,7 +674,7 @@ export function DesignEditorScreen() {
                   </View>
                 </View>
               </ToolSection>
-              <ToolSection step="4" icon="contract-outline" title="Birlestir">
+              <ToolSection step="5" icon="contract-outline" title="Birlestir">
                 <View style={styles.row}>
                   <EditorActionButton
                     label="Solla"
@@ -688,7 +708,7 @@ export function DesignEditorScreen() {
                   />
                 </View>
               </ToolSection>
-              <ToolSection step="5" icon="add-circle-outline" title="Alan ekle">
+              <ToolSection step="6" icon="add-circle-outline" title="Alan ekle">
                 <View style={styles.addSizeRow}>
                   <TextInput
                     accessibilityLabel="Eklenecek alan olcusu"
@@ -756,7 +776,7 @@ export function DesignEditorScreen() {
                 </View>
               </ToolSection>
               {canAdjustArch ? (
-                <ToolSection step="6" icon="ellipse-outline" title="Kavis">
+                <ToolSection step="7" icon="ellipse-outline" title="Kavis">
                   <View style={styles.row}>
                     <AppButton
                       label="Kavis -150"
@@ -773,7 +793,7 @@ export function DesignEditorScreen() {
                   </View>
                 </ToolSection>
               ) : null}
-              <ToolSection step={canAdjustArch ? '7' : '6'} icon="grid-outline" title="Sineklik">
+              <ToolSection step={canAdjustArch ? '8' : '7'} icon="grid-outline" title="Sineklik">
                 <Text style={styles.caption}>
                   {selectedIsPvcPanel
                     ? 'PVC dolgu alanina sineklik takilmaz. Sineklik icin camli/acilir panel secin.'
@@ -1192,9 +1212,7 @@ function getOpeningOptionsForDesign(design: DesignProject) {
   return openingOptions.filter(
     (option) =>
       option.value !== 'door-left' &&
-      option.value !== 'door-right' &&
-      option.value !== 'sliding-left' &&
-      option.value !== 'sliding-right',
+      option.value !== 'door-right',
   );
 }
 

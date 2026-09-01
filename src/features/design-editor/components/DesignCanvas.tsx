@@ -501,16 +501,19 @@ export const DesignCanvas = memo(function DesignCanvas({
             {frameIsArch || frameIsTriangle || frameIsGable || frameIsSloped ? (
               <>
                 <Path
-                  d={framePath}
+                  d={`${framePath} ${innerFramePath}`}
                   fill={profilePalette.mid}
+                  fillRule="evenodd"
                   stroke={colors.textPrimary}
                   strokeWidth={2.4}
+                  strokeLinejoin="round"
                 />
                 <Path
                   d={innerFramePath}
-                  fill={colors.surface}
+                  fill="none"
                   stroke={profilePalette.stroke}
                   strokeWidth={2.4}
+                  strokeLinejoin="round"
                 />
                 {frameIsArch ? (
                   <Circle
@@ -758,14 +761,51 @@ export const DesignCanvas = memo(function DesignCanvas({
               )}
               label={`${design.width} mm`}
             />
-            <DimensionLine
-              orientation="vertical"
-              x1={layoutState.layout.frameBounds.x - 12}
-              y1={layoutState.layout.frameBounds.y}
-              x2={layoutState.layout.frameBounds.x - 12}
-              y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
-              label={`${design.height} mm`}
-            />
+            {frameIsSloped ? (
+              <>
+                <DimensionLine
+                  orientation="vertical"
+                  x1={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x - 12
+                      : layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                  }
+                  y1={layoutState.layout.frameBounds.y}
+                  x2={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x - 12
+                      : layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                  }
+                  y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+                  label={`Uzun ${design.height} mm`}
+                />
+                <DimensionLine
+                  orientation="vertical"
+                  x1={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                      : layoutState.layout.frameBounds.x - 12
+                  }
+                  y1={layoutState.layout.frameBounds.y + slopedDropPx}
+                  x2={
+                    slopedHighSide === 'left'
+                      ? layoutState.layout.frameBounds.x + layoutState.layout.frameBounds.width + 12
+                      : layoutState.layout.frameBounds.x - 12
+                  }
+                  y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+                  label={`Kisa ${slopedShortSideMm} mm`}
+                />
+              </>
+            ) : (
+              <DimensionLine
+                orientation="vertical"
+                x1={layoutState.layout.frameBounds.x - 12}
+                y1={layoutState.layout.frameBounds.y}
+                x2={layoutState.layout.frameBounds.x - 12}
+                y2={layoutState.layout.frameBounds.y + layoutState.layout.frameBounds.height}
+                label={`${design.height} mm`}
+              />
+            )}
             {selectedPanel ? (
               <>
                 <DimensionLine
