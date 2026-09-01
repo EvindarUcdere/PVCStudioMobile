@@ -195,6 +195,14 @@ service cloud.firestore {
         && roleSeatUnchangedOrOwn('DESIGNER');
     }
 
+    function existingActiveUserIds() {
+      return 'activeUserIds' in resource.data ? resource.data.activeUserIds : {};
+    }
+
+    function requestedActiveUserIds() {
+      return 'activeUserIds' in request.resource.data ? request.resource.data.activeUserIds : {};
+    }
+
     function licenseUpdateOnlyOwnSeat() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'activeUserIds',
@@ -202,16 +210,16 @@ service cloud.firestore {
           'lastJoinedAt',
           'updatedAt'
         ])
-        && request.resource.data.activeUserIds.diff(resource.data.activeUserIds).affectedKeys().hasOnly([request.auth.uid])
+        && requestedActiveUserIds().diff(existingActiveUserIds()).affectedKeys().hasOnly([request.auth.uid])
         && roleSeatUpdateOnlyOwnSeat()
         && (
-          !(request.auth.uid in request.resource.data.activeUserIds)
-          || request.resource.data.activeUserIds[request.auth.uid] in [true, false]
+          !(request.auth.uid in requestedActiveUserIds())
+          || requestedActiveUserIds()[request.auth.uid] in [true, false]
         )
         && (
           !('maxUsers' in resource.data)
           || resource.data.maxUsers == null
-          || request.resource.data.activeUserIds.keys().size() <= resource.data.maxUsers
+          || requestedActiveUserIds().keys().size() <= resource.data.maxUsers
         );
     }
 
