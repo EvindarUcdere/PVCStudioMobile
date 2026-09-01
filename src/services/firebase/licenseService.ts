@@ -5,6 +5,7 @@ import { UserRole } from '../../domain/access/userAccess';
 import { logger } from '../logger';
 import { ensureFirebaseUser } from './firebaseAuthService';
 import { getFirebaseServices } from './firebaseConfig';
+import { isFirebasePermissionError } from './firebaseErrorUtils';
 import { FIRESTORE_ROOT_COLLECTIONS } from './firestoreSchema';
 
 export type LicenseValidationResult =
@@ -19,7 +20,16 @@ export type LicenseValidationResult =
     }
   | {
       ok: false;
-      reason: 'firebase-not-configured' | 'not-found' | 'inactive' | 'expired' | 'user-limit' | 'unknown';
+      reason:
+        | 'firebase-not-configured'
+        | 'not-found'
+        | 'inactive'
+        | 'expired'
+        | 'user-limit'
+        | 'permission-denied'
+        | 'auth-disabled'
+        | 'network'
+        | 'unknown';
       message: string;
     };
 
@@ -65,6 +75,8 @@ export type RolePasswordValidationResult =
         | 'passwords-not-configured'
         | 'invalid-password'
         | 'role-in-use'
+        | 'permission-denied'
+        | 'network'
         | 'unknown';
       message: string;
     };
@@ -206,11 +218,7 @@ export async function validateAndJoinLicense(companyId: string): Promise<License
     };
   } catch (error) {
     logger.error('License validation failed', error);
-    return {
-      ok: false,
-      reason: 'unknown',
-      message: 'Lisans kontrolu sirasinda hata olustu.',
-    };
+    return getLicenseFailureResult(error);
   }
 }
 
@@ -444,11 +452,7 @@ export async function validateLicenseRolePassword(
     });
   } catch (error) {
     logger.error('License role password validation failed', error);
-    return {
-      ok: false,
-      reason: 'unknown',
-      message: 'Kullanici rolu sifresi kontrol edilirken hata olustu.',
-    };
+    return getRolePasswordFailureResult(error);
   }
 }
 
@@ -468,6 +472,74 @@ function isExpired(expiresAt: string | null | undefined): boolean {
 
   const time = new Date(expiresAt).getTime();
   return Number.isFinite(time) && time < Date.now();
+}
+
+function getLicenseFailureResult(error: unknown): Extract<LicenseValidationResult, { ok: false }> {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+  const message = error instanceof Error ? error.message : String(error ?? '');
+
+  if (isFirebasePermissionError(error)) {
+    return {
+      ok: false,
+      reason: 'permission-denied',
+      message:
+        'Firebase lisans yazma izni reddedildi. En olasi sebep Firestore rules canliya deploy edilmemis veya lisans dokuman alanlari hatali.',
+    };
+  }
+
+  if (code.includes('auth/') || message.includes('auth/')) {
+    return {
+      ok: false,
+      reason: 'auth-disabled',
+      message: 'Firebase girisi baslatilamadi. Firebase Authentication icinde Anonymous oturum acma aktif olmali.',
+    };
+  }
+
+  if (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    message.toLowerCase().includes('network') ||
+    message.toLowerCase().includes('offline')
+  ) {
+    return {
+      ok: false,
+      reason: 'network',
+      message: 'Firebase lisans sunucusuna ulasilamadi. Internet baglantisini kontrol edip tekrar deneyin.',
+    };
+  }
+
+  return {
+    ok: false,
+    reason: 'unknown',
+    message: `Lisans kontrolu sirasinda hata olustu.${code ? ` Kod: ${code}` : ''}`,
+  };
+}
+
+function getRolePasswordFailureResult(error: unknown): Extract<RolePasswordValidationResult, { ok: false }> {
+  const failure = getLicenseFailureResult(error);
+
+  if (failure.reason === 'permission-denied') {
+    return {
+      ok: false,
+      reason: 'permission-denied',
+      message:
+        'Yetki sifresi dogru olsa bile Firebase yazma izni reddedildi. Firestore rules deploy edilmis mi kontrol edin.',
+    };
+  }
+
+  if (failure.reason === 'network' || failure.reason === 'firebase-not-configured') {
+    return {
+      ok: false,
+      reason: failure.reason,
+      message: failure.message,
+    };
+  }
+
+  return {
+    ok: false,
+    reason: 'unknown',
+    message: failure.message,
+  };
 }
 
 function getOfflinePolicy(license: LicenseDocument): {
