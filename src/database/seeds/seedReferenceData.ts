@@ -14,6 +14,15 @@ const profileBrands: ReferenceRow[] = [
 
 const profileSeries = [
   {
+    id: 'economy-60',
+    brandId: 'sample-brand-a',
+    name: 'Ekonomik 60',
+    profileWidth: 60,
+    chamberCount: 4,
+    wallClass: 'C',
+    gasketCount: 2,
+  },
+  {
     id: 'standard-70',
     brandId: 'sample-brand-a',
     name: 'Standart 70',
@@ -21,6 +30,15 @@ const profileSeries = [
     chamberCount: 5,
     wallClass: 'B',
     gasketCount: 2,
+  },
+  {
+    id: 'premium-75',
+    brandId: 'sample-brand-b',
+    name: 'Premium 75',
+    profileWidth: 75,
+    chamberCount: 6,
+    wallClass: 'A',
+    gasketCount: 3,
   },
   {
     id: 'premium-80',

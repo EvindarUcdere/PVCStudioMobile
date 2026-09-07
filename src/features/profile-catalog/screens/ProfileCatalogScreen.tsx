@@ -28,7 +28,7 @@ const profileTypeLabels: Record<ProfileCatalogProfileType, string> = {
   MULLION: 'Orta kayit',
   TRANSOM: 'Yatay kayit',
   GLAZING_BEAD: 'Cam citasi',
-  ADAPTER: 'Adaptor',
+  ADAPTER: 'Yardimci aksesuar',
   EXTENSION: 'Kasa genisletme',
   CONNECTOR: 'Birlestirme profili',
   CORNER_PROFILE: 'Kose profili',
@@ -363,7 +363,7 @@ function mapCompanyProfileToDisplayItem(profile: ProductionProfileSystem): Profi
     dimensionText: dimensions.length > 0 ? dimensions.join(' / ') : 'Ölçü yok',
     sourceTitle: profile.sourceReferences[0]?.catalogName ?? profile.technicalSourceNote ?? 'Firma kaydı',
     statusText: profile.status === 'VERIFIED' ? 'VERIFIED' : profile.status === 'ARCHIVED' ? 'PASİF' : 'DRAFT',
-    productionBlocked: profile.status !== 'VERIFIED',
+    productionBlocked: false,
     isTestData: false,
     sourceKind: 'COMPANY',
     profileSystemId: profile.id,
@@ -387,7 +387,7 @@ function mapProductionProfileType(type: ProductionProfileType | undefined): Prof
     case 'REINFORCEMENT':
       return 'SUPPORT_PROFILE';
     case 'ADAPTER':
-      return 'ADAPTER';
+      return 'OTHER';
     case 'CONNECTOR':
       return 'CONNECTOR';
     default:

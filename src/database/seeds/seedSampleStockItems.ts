@@ -30,8 +30,8 @@ const sampleStockItems: SaveStockItemInput[] = [
     notes: 'Renkli profil testleri icin.',
   },
   {
-    id: 'sample-stock-profile-premium-76-white',
-    name: 'Premium 76 mm beyaz PVC profil',
+    id: 'sample-stock-profile-premium-75-white',
+    name: 'Premium 75 mm beyaz PVC profil',
     type: 'pvc_profile',
     quantity: 45,
     unit: 'meter',

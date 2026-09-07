@@ -107,6 +107,32 @@ describe('calculateFullDesignProduction', () => {
     }
   });
 
+  it('cuts mullion and T profiles straight', () => {
+    const result = calculateFullDesignProduction(design(split('horizontal', panel('fixed'), panel('fixed'))), profileSystem());
+
+    expect(result.productionResult.ok).toBe(true);
+    if (!result.productionResult.ok) {
+      return;
+    }
+
+    const mullionCuts = result.productionResult.frameCuts.filter((piece) => piece.component === 'MULLION');
+    expect(mullionCuts).toHaveLength(1);
+    expect(mullionCuts[0]).toMatchObject({ angleStartDeg: 90, angleEndDeg: 90 });
+  });
+
+  it('uses the door sash profile code for door leaf cuts', () => {
+    const result = calculateFullDesignProduction(design(panel('door-right')), profileSystem());
+
+    expect(result.productionResult.ok).toBe(true);
+    if (!result.productionResult.ok) {
+      return;
+    }
+
+    const doorCuts = result.productionResult.frameCuts.filter((piece) => piece.component === 'DOOR_SASH');
+    expect(doorCuts).toHaveLength(2);
+    expect(doorCuts.every((piece) => piece.profileCode === 'DOOR_SASH')).toBe(true);
+  });
+
   it('keeps profile production but skips glazing for glassless production designs', () => {
     const glassless = {
       ...design(split('vertical', panel('fixed'), panel('open-right'))),
@@ -349,7 +375,7 @@ function panel(openingType: DesignProject['rootNode'] extends never ? never : 'f
 }
 
 function profileSystem(
-  options: { withoutSashRule?: boolean } & Partial<Pick<ProductionProfileSystem, 'sashProfileCode' | 'mullionProfileCode'>> = {},
+  options: { withoutSashRule?: boolean } & Partial<Pick<ProductionProfileSystem, 'sashProfileCode' | 'doorSashProfileCode' | 'mullionProfileCode'>> = {},
 ): ProductionProfileSystem {
   return {
     id: 'system-1',
@@ -365,6 +391,7 @@ function profileSystem(
     profileCatalog: [],
     frameProfileCode: 'CASE',
     sashProfileCode: options.sashProfileCode ?? 'SASH',
+    doorSashProfileCode: options.doorSashProfileCode ?? 'DOOR_SASH',
     mullionProfileCode: options.mullionProfileCode ?? 'MULLION',
     glazingBeadProfileCode: 'BEAD',
     weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
@@ -381,7 +408,7 @@ function profileSystem(
     companyProductionRules: [
       cutRule('case-cut', 'CASE', 'case-1', 'OUTER_DIMENSION', 64),
       ...(options.withoutSashRule ? [] : [cutRule('sash-cut', 'SASH', 'SASH', 'SASH', 120)]),
-      cutRule('door-cut', 'DOOR_SASH', 'SASH', 'DOOR_SASH', 140),
+      cutRule('door-cut', 'DOOR_SASH', 'DOOR_SASH', 'DOOR_SASH', 140),
       cutRule('mullion-cut', 'MULLION', 'MULLION', 'MULLION', 80),
       glazingRule('fixed-glass', 'FIXED_GLAZING_OPENING', 100),
       glazingRule('sash-glass', 'SASH_INNER_OPENING', 150),

@@ -442,6 +442,7 @@ export const productionProfileSystemSchema: z.ZodType<ProductionProfileSystem> =
   profileCatalog: z.array(profileCatalogItemSchema).default([]),
   frameProfileCode: z.string(),
   sashProfileCode: z.string().optional(),
+  doorSashProfileCode: z.string().optional(),
   mullionProfileCode: z.string().optional(),
   transomProfileCode: z.string().optional(),
   glazingBeadProfileCode: z.string().optional(),

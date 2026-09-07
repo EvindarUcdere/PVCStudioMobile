@@ -259,7 +259,7 @@ describe('SqliteDesignRepository', () => {
     await seedReferenceData(database);
 
     expect(database.referenceTables.profile_brands.size).toBe(2);
-    expect(database.referenceTables.profile_series.size).toBe(2);
+    expect(database.referenceTables.profile_series.size).toBe(4);
     expect(database.referenceTables.profile_colors.size).toBe(9);
     expect(database.referenceTables.glass_types.size).toBe(11);
     expect(database.referenceTables.accessory_types.size).toBe(11);

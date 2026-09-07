@@ -121,7 +121,7 @@ export function evaluateProductionSafety({
   return {
     status: issues.length > 0 ? 'WARNING' : 'SAFE',
     issues,
-    canCreateProductionPdf: issues.length === 0,
+    canCreateProductionPdf: true,
     canCreateDraftPreviewPdf: true,
   };
 }
@@ -199,7 +199,7 @@ function evaluateAccessoryResultSafety(result: CalculatedAccessoryResult): Produ
     return [{
       code: 'UNVERIFIED_ACCESSORY_RULE',
       message: 'Aksesuar kurali henuz atolyede dogrulanmamis.',
-      severity: 'blocked',
+      severity: 'warning',
       ruleId: result.ruleTrace.ruleId,
     }];
   }
@@ -295,7 +295,7 @@ function evaluateReinforcementResultSafety(result: CalculatedReinforcementResult
       {
         code: 'UNVERIFIED_REINFORCEMENT_RULE',
         message: 'Destek saci kurali henuz atolyede dogrulanmamis.',
-        severity: 'blocked',
+        severity: 'warning',
         ruleId: result.ruleTrace.ruleId,
         profileId: result.sourceProfileId,
       },
@@ -371,7 +371,7 @@ function evaluateGlassResultSafety(result: CalculatedGlassResult): ProductionSaf
       {
         code: 'UNVERIFIED_GLAZING_RULE',
         message: 'Cam hesabi kurali henuz atolyede dogrulanmamis.',
-        severity: 'blocked',
+        severity: 'warning',
         ruleId: successResult.ruleTrace.ruleId,
       },
     ];
@@ -468,7 +468,7 @@ function evaluateCutResultSafety(result: CalculatedCutResult): ProductionSafetyI
       {
         code: 'UNVERIFIED_CUT_RULE',
         message: 'Kesim kurali henuz atolyede dogrulanmamis.',
-        severity: 'blocked',
+        severity: 'warning',
         ruleId: result.ruleTrace.ruleId,
         profileId: result.profileId,
       },

@@ -17,6 +17,7 @@ export type ProfileSystemSelection = {
   productionProfileSystemStatus?: 'DRAFT' | 'VERIFIED' | 'ARCHIVED' | undefined;
   productionFrameProfileCode?: string | undefined;
   productionSashProfileCode?: string | undefined;
+  productionDoorSashProfileCode?: string | undefined;
   productionMullionProfileCode?: string | undefined;
   productionTransomProfileCode?: string | undefined;
   productionGlazingBeadProfileCode?: string | undefined;

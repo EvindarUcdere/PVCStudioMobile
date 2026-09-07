@@ -310,6 +310,7 @@ export type ProductionProfileSystem = {
   profileCatalog: ProfileCatalogItem[];
   frameProfileCode: string;
   sashProfileCode?: string | undefined;
+  doorSashProfileCode?: string | undefined;
   mullionProfileCode?: string | undefined;
   transomProfileCode?: string | undefined;
   glazingBeadProfileCode?: string | undefined;
@@ -363,7 +364,7 @@ export type ProductionCalculationErrorCode =
 export type ProductionCalculationIssue = {
   code: ProductionCalculationErrorCode;
   message: string;
-  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode' | 'sashProfileCode' | 'mullionProfileCode';
+  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode' | 'sashProfileCode' | 'doorSashProfileCode' | 'mullionProfileCode';
 };
 
 export type CalculationTraceItem = {
@@ -371,7 +372,7 @@ export type CalculationTraceItem = {
   operation: 'INPUT' | 'ADD' | 'SUBTRACT' | 'CHECK' | 'RESULT';
   value: number | string;
   unit?: TechnicalValueUnit | 'TEXT';
-  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode' | 'sashProfileCode' | 'mullionProfileCode';
+  field?: keyof ProfileSystemTechnicalValues | 'widthMm' | 'heightMm' | 'frameProfileCode' | 'sashProfileCode' | 'doorSashProfileCode' | 'mullionProfileCode';
 };
 
 export type FixedGlassPiece = {

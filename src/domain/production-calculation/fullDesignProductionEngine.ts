@@ -35,6 +35,8 @@ import {
 } from './types';
 import { productionCalculationEngineVersion } from './productionFrameCalculator';
 
+const straightCutAngleDeg = 90;
+
 export type FullDesignProductionResult = {
   productionResult: ProductionCalculationResult;
   glassCalculation: GlazingCalculationResult;
@@ -57,6 +59,7 @@ export function calculateFullDesignProduction(
   design: DesignProject,
   profileSystem: ProductionProfileSystem | null,
   now = new Date(),
+  relatedProfileSystems: ProductionProfileSystem[] = [],
 ): FullDesignProductionResult {
   const calculatedAt = now.toISOString();
   const baseFailure = {
@@ -162,7 +165,7 @@ export function calculateFullDesignProduction(
     requirement: reinforcementRules.length > 0 ? 'REQUIRED' : 'NOT_REQUIRED',
     reinforcementProfileId,
     companyRules: reinforcementRules,
-    reinforcementProfiles: [profileSystem],
+    reinforcementProfiles: [profileSystem, ...relatedProfileSystems],
   });
   const allIssues = [
     ...cutIssues,
@@ -214,10 +217,6 @@ function validateProfileSystem(profileSystem: ProductionProfileSystem | null): P
   }
 
   const issues: ProductionCalculationIssue[] = [];
-  if (profileSystem.status !== 'VERIFIED') {
-    issues.push({ code: 'PROFILE_SYSTEM_NOT_VERIFIED', message: 'Bu profil sistemi dogrulanmamis.' });
-  }
-
   if (!profileSystem.frameProfileCode.trim()) {
     issues.push({ code: 'FRAME_PROFILE_NOT_FOUND', message: 'Kasa profil kodu eksik.', field: 'frameProfileCode' });
   }
@@ -337,12 +336,16 @@ function sashPlans(panel: PanelBounds, profileSystem: ProductionProfileSystem): 
   }
 
   const door = isDoorOpening(panel.openingType);
+  const profileCode = door
+    ? profileSystem.doorSashProfileCode ?? profileSystem.sashProfileCode ?? ''
+    : profileSystem.sashProfileCode ?? '';
+
   return [{
     component: door ? 'DOOR_SASH' : 'SASH',
     sourceNodeId: panel.nodeId,
     profileType: door ? 'DOOR_SASH' : 'SASH',
-    profileId: profileSystem.sashProfileCode ?? '',
-    profileCode: profileSystem.sashProfileCode ?? '',
+    profileId: profileCode,
+    profileCode,
     referenceContext: door ? 'DOOR_SASH' : 'SASH',
     widthMm: panel.realWidth,
     heightMm: panel.realHeight,
@@ -506,6 +509,7 @@ function createCutPiece(
         horizontalCutAngleDeg: profileSystem.productionOverrides?.horizontalCutAngleDeg ?? null,
         verticalCutAngleDeg: profileSystem.productionOverrides?.verticalCutAngleDeg ?? null,
       });
+  const angles = getCutAnglesForPiece(plan, profileSystem, orientation);
 
   return {
     component: plan.component,
@@ -515,15 +519,26 @@ function createCutPiece(
     orientation,
     cutLengthMm: cutResult.status === 'SUCCESS' ? cutResult.finalCutLengthMm : 0,
     quantity,
-    angleStartDeg: orientation === 'HORIZONTAL'
-      ? profileSystem.technicalValues.horizontalCutAngleDeg.value
-      : profileSystem.technicalValues.verticalCutAngleDeg.value,
-    angleEndDeg: orientation === 'HORIZONTAL'
-      ? profileSystem.technicalValues.horizontalCutAngleDeg.value
-      : profileSystem.technicalValues.verticalCutAngleDeg.value,
+    angleStartDeg: angles.start,
+    angleEndDeg: angles.end,
     calculationTrace: traceForCut(referenceMeasurementMm, cutResult),
     cutResult,
   };
+}
+
+function getCutAnglesForPiece(
+  plan: ProfileCutPlan,
+  profileSystem: ProductionProfileSystem,
+  orientation: FrameCutPiece['orientation'],
+): { start: number; end: number } {
+  if (plan.component === 'MULLION') {
+    return { start: straightCutAngleDeg, end: straightCutAngleDeg };
+  }
+
+  const angle = orientation === 'HORIZONTAL'
+    ? profileSystem.technicalValues.horizontalCutAngleDeg.value
+    : profileSystem.technicalValues.verticalCutAngleDeg.value;
+  return { start: angle, end: angle };
 }
 
 function traceForCut(referenceMeasurementMm: number, cutResult: CalculatedCutResult): CalculationTraceItem[] {

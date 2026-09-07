@@ -77,7 +77,10 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
       demoProfileSystems[0] ??
       null;
     const resolvedProfileSystem = profileSystemWithRules
-      ? resolveProfileSystemPartCodesFromCompatibilities(profileSystemWithRules, availableProfileSystems)
+      ? applyDesignProfileSelectionOverrides(
+          resolveProfileSystemPartCodesFromCompatibilities(profileSystemWithRules, availableProfileSystems),
+          profileSelection,
+        )
       : null;
 
     if (!resolvedProfileSystem) {
@@ -91,11 +94,9 @@ export async function preparePdfDataForDesign(design: DesignProject): Promise<Pr
       };
     }
 
-    const fullProduction = calculateFullDesignProduction(design, resolvedProfileSystem);
+    const fullProduction = calculateFullDesignProduction(design, resolvedProfileSystem, new Date(), availableProfileSystems);
     const productionResult = fullProduction.productionResult;
-    const accessoryRules = (resolvedProfileSystem.companyProductionRules ?? []).filter(
-      (rule) => rule.ruleType === 'ACCESSORY' && rule.status === 'ACTIVE',
-    );
+    const accessoryRules = createAccessoryRulesWithDefaults(resolvedProfileSystem, effectiveCompanyId);
     const accessoryTargets = createAccessoryTargetsFromMaterialSummary(materialSummary, accessoryRules);
     const accessoryCalculation = calculateAccessoriesForTargets({
       companyId: effectiveCompanyId,
@@ -296,6 +297,10 @@ function resolveProfileSystemPartCodesFromCompatibilities(
     sashProfileCode:
       getCompatibleProfileStockCode(profileSystem, profilesById, 'SASH') ??
       profileSystem.sashProfileCode,
+    doorSashProfileCode:
+      getCompatibleProfileStockCode(profileSystem, profilesById, 'DOOR_SASH') ??
+      profileSystem.doorSashProfileCode ??
+      profileSystem.sashProfileCode,
     mullionProfileCode:
       getCompatibleProfileStockCode(profileSystem, profilesById, 'MULLION') ??
       profileSystem.mullionProfileCode,
@@ -318,6 +323,60 @@ function getCompatibleProfileStockCode(
   );
   const targetProfile = compatibility ? profilesById.get(compatibility.targetProfileId) : undefined;
   return targetProfile?.stockCode ?? targetProfile?.frameProfileCode;
+}
+
+function applyDesignProfileSelectionOverrides(
+  profileSystem: ProductionProfileSystem,
+  profileSelection: DesignProject['profileSystem'],
+): ProductionProfileSystem {
+  return {
+    ...profileSystem,
+    frameProfileCode: profileSelection?.productionFrameProfileCode ?? profileSystem.frameProfileCode,
+    sashProfileCode: profileSelection?.productionSashProfileCode ?? profileSystem.sashProfileCode,
+    doorSashProfileCode: profileSelection?.productionDoorSashProfileCode ?? profileSystem.doorSashProfileCode,
+    mullionProfileCode: profileSelection?.productionMullionProfileCode ?? profileSystem.mullionProfileCode,
+    transomProfileCode: profileSelection?.productionTransomProfileCode ?? profileSystem.transomProfileCode,
+    glazingBeadProfileCode: profileSelection?.productionGlazingBeadProfileCode ?? profileSystem.glazingBeadProfileCode,
+    gasketCode: profileSelection?.productionGasketCode ?? profileSystem.gasketCode,
+    hardwareSetCode: profileSelection?.productionHardwareSetCode ?? profileSystem.hardwareSetCode,
+  };
+}
+
+function createAccessoryRulesWithDefaults(
+  profileSystem: ProductionProfileSystem,
+  companyId: string,
+): CompanyProductionRule[] {
+  const activeRules = (profileSystem.companyProductionRules ?? []).filter(
+    (rule) => rule.ruleType === 'ACCESSORY' && rule.status === 'ACTIVE',
+  );
+  const now = new Date().toISOString();
+  const defaults: {
+    context: NonNullable<CompanyProductionRule['accessoryTargetContext']>;
+    accessoryId: string;
+    category: NonNullable<CompanyProductionRule['accessoryCategory']>;
+    quantity: number;
+  }[] = [
+    { context: 'TURN_SASH', accessoryId: profileSystem.hardwareSetCode?.trim() || 'STD-PENCERE-KOLU', category: 'HANDLE', quantity: 1 },
+    { context: 'DOOR', accessoryId: 'STD-KAPI-MENTESE', category: 'HINGE', quantity: 3 },
+    { context: 'DOOR_SASH', accessoryId: 'STD-KAPI-KOLU', category: 'HANDLE', quantity: 1 },
+    { context: 'SLIDING_SASH', accessoryId: 'STD-SURME-SET', category: 'MECHANISM', quantity: 1 },
+  ];
+
+  const missingDefaults = defaults
+    .filter((defaultRule) => !activeRules.some((rule) => rule.accessoryTargetContext === defaultRule.context))
+    .map((defaultRule) =>
+      createDefaultAccessoryRule({
+        companyId,
+        now,
+        productionProfileSystemId: profileSystem.id,
+        targetContext: defaultRule.context,
+        accessoryId: defaultRule.accessoryId,
+        category: defaultRule.category,
+        quantity: defaultRule.quantity,
+      }),
+    );
+
+  return [...activeRules, ...missingDefaults];
 }
 
 export function createFallbackDemoProfileSystems(companyId: string): ProductionProfileSystem[] {
@@ -356,6 +415,10 @@ export function createFallbackDemoProfileSystems(companyId: string): ProductionP
         demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR_GLAZING_OPENING', valueMm: 170 }),
         demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'MULLION_OPENING', valueMm: 120 }),
         demoReinforcementRule({ companyId, now, productionProfileSystemId: ids.case, reinforcementProfileId: ids.reinforcement }),
+        demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'TURN_SASH', accessoryId: 'DEMO-KOL', category: 'HANDLE', quantity: 1 }),
+        demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR', accessoryId: 'DEMO-MENTESE', category: 'HINGE', quantity: 3 }),
+        demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR_SASH', accessoryId: 'DEMO-KAPI-KOL', category: 'HANDLE', quantity: 1 }),
+        demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'SLIDING_SASH', accessoryId: 'DEMO-SURME-SET', category: 'MECHANISM', quantity: 1 }),
       ],
     }),
     demoProfile({ id: ids.sash, companyId, now, stockCode: 'DEMO-KANAT-70', displayName: 'Demo 70 Kanat', profileType: 'SASH' }),
@@ -606,6 +669,96 @@ function demoReinforcementRule({
   };
 }
 
+function createDefaultAccessoryRule({
+  companyId,
+  now,
+  productionProfileSystemId,
+  targetContext,
+  accessoryId,
+  category,
+  quantity,
+}: {
+  companyId: string;
+  now: string;
+  productionProfileSystemId: string;
+  targetContext: NonNullable<CompanyProductionRule['accessoryTargetContext']>;
+  accessoryId: string;
+  category: NonNullable<CompanyProductionRule['accessoryCategory']>;
+  quantity: number;
+}): CompanyProductionRule {
+  return {
+    id: `${productionProfileSystemId}-default-accessory-${targetContext}-${accessoryId}`,
+    companyId,
+    productionProfileSystemId,
+    ruleType: 'ACCESSORY',
+    resultProfileType: null,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'OTHER',
+    operation: 'ADD',
+    valueMm: 0,
+    accessoryTargetContext: targetContext,
+    accessoryId,
+    accessoryCategory: category,
+    accessoryUnit: 'PIECE',
+    quantityCalculationType: 'FIXED_PER_TARGET',
+    quantity,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    verifiedAt: now,
+    status: 'ACTIVE',
+    note: 'Otomatik temel aksesuar hesabi',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function demoAccessoryRule({
+  companyId,
+  now,
+  productionProfileSystemId,
+  targetContext,
+  accessoryId,
+  category,
+  quantity,
+}: {
+  companyId: string;
+  now: string;
+  productionProfileSystemId: string;
+  targetContext: NonNullable<CompanyProductionRule['accessoryTargetContext']>;
+  accessoryId: string;
+  category: NonNullable<CompanyProductionRule['accessoryCategory']>;
+  quantity: number;
+}): CompanyProductionRule {
+  return {
+    id: `${productionProfileSystemId}-accessory-${targetContext}-${accessoryId}`,
+    companyId,
+    productionProfileSystemId,
+    ruleType: 'ACCESSORY',
+    resultProfileType: null,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'OTHER',
+    operation: 'ADD',
+    valueMm: 0,
+    accessoryTargetContext: targetContext,
+    accessoryId,
+    accessoryCategory: category,
+    accessoryUnit: 'PIECE',
+    quantityCalculationType: 'FIXED_PER_TARGET',
+    quantity,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    verifiedAt: now,
+    status: 'ACTIVE',
+    note: 'Demo/test aksesuar hesabi',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 function accessoriesFromAccessoryRules(
   companyId: string,
   rules: CompanyProductionRule[],
@@ -621,18 +774,18 @@ function accessoriesFromAccessoryRules(
     const inventoryItem = inventoryItems.find((item) =>
       item.status === 'ACTIVE'
       && item.itemType === 'ACCESSORY'
-      && item.referenceId === rule.accessoryId,
+      && (
+        item.referenceId === rule.accessoryId
+        || item.stockCode === rule.accessoryId
+        || item.id === rule.accessoryId
+      ),
     );
-    if (!inventoryItem) {
-      return;
-    }
-
     if (!map.has(rule.accessoryId)) {
       map.set(rule.accessoryId, {
         id: rule.accessoryId,
         companyId,
-        stockCode: inventoryItem.stockCode ?? rule.accessoryId,
-        name: inventoryItem.name,
+        stockCode: inventoryItem?.stockCode ?? rule.accessoryId,
+        name: inventoryItem?.name ?? rule.note?.trim() ?? rule.accessoryId,
         category: rule.accessoryCategory,
         unit: rule.accessoryUnit,
         isActive: true,
@@ -996,6 +1149,7 @@ function findProductionProfileForStockPlan(
       || profile.stockCode === profileId
       || profile.frameProfileCode === profileId
       || profile.sashProfileCode === profileId
+      || profile.doorSashProfileCode === profileId
       || profile.mullionProfileCode === profileId
       || profile.transomProfileCode === profileId
       || profile.glazingBeadProfileCode === profileId,

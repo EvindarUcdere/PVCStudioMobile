@@ -94,7 +94,6 @@ import {
   parseDecimal,
   ProductionProfileFormValues,
   shouldDowngradeVerifiedEdit,
-  shouldShowWeldingAllowance,
   toProductionProfileFormValues,
   toProductionProfileSystem,
 } from '../utils/productionProfileForm';
@@ -1212,6 +1211,7 @@ export function ProductionProfileSettingsScreen() {
           <Section title="Profil Parcalari">
             <Field label="Ana kasa profil kodu" value={values.frameProfileCode} onChangeText={(value) => updateValue('frameProfileCode', value)} />
             <Field label="Kanat profil kodu" value={values.sashProfileCode} onChangeText={(value) => updateValue('sashProfileCode', value)} />
+            <Field label="Kapi kanadi profil kodu" value={values.doorSashProfileCode} onChangeText={(value) => updateValue('doorSashProfileCode', value)} />
             <Field label="Orta kayit profil kodu" value={values.mullionProfileCode} onChangeText={(value) => updateValue('mullionProfileCode', value)} />
             <Field label="Yatay / T kayit profil kodu" value={values.transomProfileCode} onChangeText={(value) => updateValue('transomProfileCode', value)} />
             <Field label="Cam citasi profil kodu" value={values.glazingBeadProfileCode} onChangeText={(value) => updateValue('glazingBeadProfileCode', value)} />
@@ -1235,27 +1235,13 @@ export function ProductionProfileSettingsScreen() {
                 selected={values.weldingAllowanceMode === 'ADD_TO_CUT_LENGTH'}
                 onPress={() => updateValue('weldingAllowanceMode', 'ADD_TO_CUT_LENGTH')}
               />
-              <ModeButton
-                label="Makine ekliyor"
-                description="Kaynak payını üretim makinesi otomatik uygular."
-                selected={values.weldingAllowanceMode === 'INCLUDED_BY_MACHINE'}
-                onPress={() => updateValue('weldingAllowanceMode', 'INCLUDED_BY_MACHINE')}
-              />
-              <ModeButton
-                label="Uygulanmaz"
-                description="Bu sistemde kaynak payı kullanılmaz."
-                selected={values.weldingAllowanceMode === 'NOT_APPLICABLE'}
-                onPress={() => updateValue('weldingAllowanceMode', 'NOT_APPLICABLE')}
-              />
             </View>
-            {shouldShowWeldingAllowance(values.weldingAllowanceMode) ? (
-              <NumberField
-                label="Her uç için kaynak payı"
-                suffix="mm"
-                value={values.weldingAllowanceMmPerEnd}
-                onChangeText={(value) => updateValue('weldingAllowanceMmPerEnd', value)}
-              />
-            ) : null}
+            <NumberField
+              label="Her uç için kaynak payı"
+              suffix="mm"
+              value={values.weldingAllowanceMmPerEnd}
+              onChangeText={(value) => updateValue('weldingAllowanceMmPerEnd', value)}
+            />
           </Section>
 
           <Pressable style={styles.accordionHeader} onPress={() => setIsAdvancedOpen((current) => !current)}>
@@ -1737,7 +1723,6 @@ const profileTypeOptions: { value: ProductionProfileType; label: string }[] = [
   { value: 'GLAZING_BEAD', label: 'Cam Çıtası' },
   { value: 'TRIM', label: 'Pervaz' },
   { value: 'REINFORCEMENT', label: 'Destek Sacı' },
-  { value: 'ADAPTER', label: 'Adaptör' },
   { value: 'CONNECTOR', label: 'Bağlantı Profili' },
   { value: 'OTHER', label: 'Diğer' },
 ];
@@ -1865,7 +1850,7 @@ const compatibilityGroupsByProfileType: Partial<
     { title: 'Uyumlu Orta Kayıtlar', targetType: 'MULLION' },
     { title: 'Uyumlu Cam Çıtaları', targetType: 'GLAZING_BEAD' },
     { title: 'Uyumlu Destek Sacları', targetType: 'REINFORCEMENT' },
-    { title: 'Uyumlu Pervaz / Adaptörler', targetType: 'TRIM' },
+    { title: 'Uyumlu Pervazlar', targetType: 'TRIM' },
   ],
   SASH: [
     { title: 'Uyumlu Kasalar', targetType: 'CASE' },
@@ -2311,33 +2296,17 @@ function MobileProfileEditor({
             selected={values.weldingAllowanceMethod === 'ADD_TO_CUT'}
             onPress={() => onChange('weldingAllowanceMethod', 'ADD_TO_CUT')}
           />
-          <ProductionModeButton
-            label="Makine otomatik"
-            description="Kaynak payini uretim makinesi uygular."
-            selected={values.weldingAllowanceMethod === 'MACHINE_HANDLES'}
-            onPress={() => onChange('weldingAllowanceMethod', 'MACHINE_HANDLES')}
-          />
-          <ProductionModeButton
-            label="Uygulanmaz"
-            description="Bu profilde kaynak payi kullanilmaz."
-            selected={values.weldingAllowanceMethod === 'NONE'}
-            onPress={() => onChange('weldingAllowanceMethod', 'NONE')}
-          />
         </View>
-        {values.weldingAllowanceMethod === 'ADD_TO_CUT' ? (
-          <>
-            <InfoLine text="Kaynak payi kesim olcusune eklenen uretim payidir. Her uca mi, parca toplamina mi uygulanacagini secin." />
-            <MiniField label="Kaynak Payi" suffix="mm" placeholder="3" value={values.productionWeldingAllowanceMm} onChangeText={(value) => onChange('productionWeldingAllowanceMm', value)} />
-            <ChoiceGrid
-              label="Kaynak Payi Uygulama Sekli"
-              options={weldingAllowanceScopeOptions}
-              value={values.weldingAllowanceScope}
-              onSelect={(value) => onChange('weldingAllowanceScope', value)}
-            />
-            {values.productionWeldingAllowanceMm.trim() && !values.weldingAllowanceScope ? (
-              <Text style={styles.blockedText}>Kaynak payinin nasil uygulanacagini secin.</Text>
-            ) : null}
-          </>
+        <InfoLine text="Kaynak payi kesim olcusune eklenen uretim payidir. Her uca mi, parca toplamina mi uygulanacagini secin." />
+        <MiniField label="Kaynak Payi" suffix="mm" placeholder="3" value={values.productionWeldingAllowanceMm} onChangeText={(value) => onChange('productionWeldingAllowanceMm', value)} />
+        <ChoiceGrid
+          label="Kaynak Payi Uygulama Sekli"
+          options={weldingAllowanceScopeOptions}
+          value={values.weldingAllowanceScope}
+          onSelect={(value) => onChange('weldingAllowanceScope', value)}
+        />
+        {values.productionWeldingAllowanceMm.trim() && !values.weldingAllowanceScope ? (
+          <Text style={styles.blockedText}>Kaynak payinin nasil uygulanacagini secin.</Text>
         ) : null}
         <Text style={styles.subsectionTitle}>Kesim Acilari</Text>
         <InfoLine text="Aciyi bilmiyorsaniz bos birakin. Yeni profiller icin otomatik 45 derece varsayilmaz." />
@@ -3797,6 +3766,10 @@ function createDemoProductionProfiles(companyId: string): ProductionProfileSyste
       demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR_GLAZING_OPENING', valueMm: 170 }),
       demoGlazingRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'MULLION_OPENING', valueMm: 120 }),
       demoReinforcementRule({ companyId, now, productionProfileSystemId: ids.case, reinforcementProfileId: ids.reinforcement }),
+      demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'TURN_SASH', accessoryId: 'DEMO-KOL', category: 'HANDLE', quantity: 1 }),
+      demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR', accessoryId: 'DEMO-MENTESE', category: 'HINGE', quantity: 3 }),
+      demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'DOOR_SASH', accessoryId: 'DEMO-KAPI-KOL', category: 'HANDLE', quantity: 1 }),
+      demoAccessoryRule({ companyId, now, productionProfileSystemId: ids.case, targetContext: 'SLIDING_SASH', accessoryId: 'DEMO-SURME-SET', category: 'MECHANISM', quantity: 1 }),
     ],
   });
 
@@ -4056,6 +4029,51 @@ function demoReinforcementRule({
     verifiedAt: now,
     status: 'ACTIVE',
     note: 'Demo/test destek saci hesabi',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function demoAccessoryRule({
+  companyId,
+  now,
+  productionProfileSystemId,
+  targetContext,
+  accessoryId,
+  category,
+  quantity,
+}: {
+  companyId: string;
+  now: string;
+  productionProfileSystemId: string;
+  targetContext: NonNullable<CompanyProductionRule['accessoryTargetContext']>;
+  accessoryId: string;
+  category: NonNullable<CompanyProductionRule['accessoryCategory']>;
+  quantity: number;
+}): CompanyProductionRule {
+  return {
+    id: `${productionProfileSystemId}-accessory-${targetContext}-${accessoryId}`,
+    companyId,
+    productionProfileSystemId,
+    ruleType: 'ACCESSORY',
+    resultProfileType: null,
+    resultProfileId: null,
+    sourceProfileId: null,
+    targetProfileId: null,
+    referenceContext: 'OTHER',
+    operation: 'ADD',
+    valueMm: 0,
+    accessoryTargetContext: targetContext,
+    accessoryId,
+    accessoryCategory: category,
+    accessoryUnit: 'PIECE',
+    quantityCalculationType: 'FIXED_PER_TARGET',
+    quantity,
+    sourceType: 'WORKSHOP_VERIFIED',
+    verificationStatus: 'VERIFIED',
+    verifiedAt: now,
+    status: 'ACTIVE',
+    note: 'Demo/test aksesuar hesabi',
     createdAt: now,
     updatedAt: now,
   };
@@ -4479,18 +4497,6 @@ function ProfileAddFormCardV2({
             description="Kaynak payi kesim olcusune eklenir."
             selected={values.weldingAllowanceMethod === 'ADD_TO_CUT'}
             onPress={() => onChange('weldingAllowanceMethod', 'ADD_TO_CUT')}
-          />
-          <ProductionModeButton
-            label="Makine uyguluyor"
-            description="Kaynak payini makine uygular."
-            selected={values.weldingAllowanceMethod === 'MACHINE_HANDLES'}
-            onPress={() => onChange('weldingAllowanceMethod', 'MACHINE_HANDLES')}
-          />
-          <ProductionModeButton
-            label="Uygulanmaz"
-            description="Kaynak payi kullanilmaz."
-            selected={values.weldingAllowanceMethod === 'NONE'}
-            onPress={() => onChange('weldingAllowanceMethod', 'NONE')}
           />
         </View>
         <View style={styles.threeColumnGrid}>

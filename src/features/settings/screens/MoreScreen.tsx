@@ -77,13 +77,6 @@ const options: MoreOption[] = [
     onPress: () => router.push(routes.productionProfileSettings),
   },
   {
-    title: 'Cam Kütüphanesi',
-    icon: 'grid-outline',
-    permission: 'VIEW_STOCK',
-    state: 'Liste',
-    onPress: () => router.push(`${routes.stock}?type=glass`),
-  },
-  {
     title: 'Geri Dönüşüm',
     icon: 'refresh-circle-outline',
     permission: 'MANAGE_SETTINGS',

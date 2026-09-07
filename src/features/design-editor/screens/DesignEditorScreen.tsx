@@ -476,6 +476,18 @@ export function DesignEditorScreen() {
                   {profileInfo.frame}
                 </Text>
               </View>
+              <View style={styles.profileInfoRow}>
+                <Text style={styles.profileInfoLabel}>Kanat</Text>
+                <Text numberOfLines={1} style={styles.profileInfoValue}>
+                  {profileInfo.sash}
+                </Text>
+              </View>
+              <View style={styles.profileInfoRow}>
+                <Text style={styles.profileInfoLabel}>Kapi kanadi</Text>
+                <Text numberOfLines={1} style={styles.profileInfoValue}>
+                  {profileInfo.doorSash}
+                </Text>
+              </View>
             </View>
             <View style={styles.tools}>
               <ToolSection
@@ -1336,12 +1348,16 @@ function getEditorProfileInfo(design: NonNullable<ReturnType<typeof useDesignEdi
       }`
     : `${summary.profileName} (yaklasik)`;
   const frameCode = profileSystem?.productionFrameProfileCode?.trim();
+  const sashCode = profileSystem?.productionSashProfileCode?.trim();
+  const doorSashCode = profileSystem?.productionDoorSashProfileCode?.trim();
 
   return {
     system,
     frame: frameCode
       ? `${frameCode} / ${summary.frameWidth} mm`
       : `Kasa ${summary.frameWidth} mm; kod secilmedi`,
+    sash: sashCode ? `${sashCode}` : 'Kanat kodu secilmedi',
+    doorSash: doorSashCode ? `${doorSashCode}` : 'Kapi kanadi kodu secilmedi',
   };
 }
 

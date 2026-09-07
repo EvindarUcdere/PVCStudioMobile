@@ -81,6 +81,8 @@ export function CreateDesignFromTemplateScreen() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [profileSystems, setProfileSystems] = useState<ProductionProfileSystem[]>([]);
   const [selectedProfileSystemId, setSelectedProfileSystemId] = useState<string | null>(null);
+  const [selectedSashProfileSystemId, setSelectedSashProfileSystemId] = useState<string | null>(null);
+  const [selectedDoorSashProfileSystemId, setSelectedDoorSashProfileSystemId] = useState<string | null>(null);
   const [selectedRollerShutterColorId, setSelectedRollerShutterColorId] = useState('white');
   const [selectedRollerShutterQualityId, setSelectedRollerShutterQualityId] = useState('standard');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -138,9 +140,20 @@ export function CreateDesignFromTemplateScreen() {
           activeProfileSystems.length > 0 || shutterOnly
             ? activeProfileSystems
             : createFallbackDemoProfileSystems(normalizedCompanyId || 'demo-pdf-company');
+        const defaultFrameProfileSystem = shutterOnly ? null : findDefaultProfileSystem(selectableProfileSystems, 'CASE');
         setCustomers(await customerRepository.list({ limit: 100 }));
         setProfileSystems(selectableProfileSystems);
-        setSelectedProfileSystemId(shutterOnly ? null : selectableProfileSystems[0]?.id ?? null);
+        setSelectedProfileSystemId(defaultFrameProfileSystem?.id ?? null);
+        setSelectedSashProfileSystemId(
+          defaultFrameProfileSystem
+            ? findDefaultRelatedProfileSystem(selectableProfileSystems, defaultFrameProfileSystem, 'SASH')?.id ?? null
+            : null,
+        );
+        setSelectedDoorSashProfileSystemId(
+          defaultFrameProfileSystem
+            ? findDefaultRelatedProfileSystem(selectableProfileSystems, defaultFrameProfileSystem, 'DOOR_SASH')?.id ?? null
+            : null,
+        );
         setLinkedJobName(linkedJob?.name ?? null);
         setSelectedCustomerId(customerId ?? linkedJob?.customerId ?? null);
         setTemplate(selectedTemplate);
@@ -211,10 +224,20 @@ export function CreateDesignFromTemplateScreen() {
       const selectedProfileSystem = shutterOnly
         ? null
         : profileSystems.find((profileSystem) => profileSystem.id === selectedProfileSystemId) ?? null;
+      const selectedSashProfileSystem = shutterOnly
+        ? null
+        : profileSystems.find((profileSystem) => profileSystem.id === selectedSashProfileSystemId) ?? null;
+      const selectedDoorSashProfileSystem = shutterOnly
+        ? null
+        : profileSystems.find((profileSystem) => profileSystem.id === selectedDoorSashProfileSystemId) ?? null;
       const project = await service.createDesign({
         templateId: template.id,
         ...parsed.data,
-        profileSystem: toDesignProfileSystemSelection(selectedProfileSystem),
+        profileSystem: toDesignProfileSystemSelection({
+          frameProfileSystem: selectedProfileSystem,
+          sashProfileSystem: selectedSashProfileSystem,
+          doorSashProfileSystem: selectedDoorSashProfileSystem,
+        }),
         rootShapeOverride,
         rollerShutterColorId: shutterOnly ? selectedRollerShutterColorId : null,
         rollerShutterQualityId: shutterOnly ? selectedRollerShutterQualityId : null,
@@ -228,6 +251,21 @@ export function CreateDesignFromTemplateScreen() {
       saveInFlightRef.current = false;
       setIsSaving(false);
     }
+  }
+
+  function handleSelectFrameProfileSystem(profileSystemId: string | null) {
+    const frameProfileSystem = profileSystems.find((profileSystem) => profileSystem.id === profileSystemId) ?? null;
+    setSelectedProfileSystemId(profileSystemId);
+    setSelectedSashProfileSystemId(
+      frameProfileSystem
+        ? findDefaultRelatedProfileSystem(profileSystems, frameProfileSystem, 'SASH')?.id ?? null
+        : null,
+    );
+    setSelectedDoorSashProfileSystemId(
+      frameProfileSystem
+        ? findDefaultRelatedProfileSystem(profileSystems, frameProfileSystem, 'DOOR_SASH')?.id ?? null
+        : null,
+    );
   }
 
   if (isLoading) {
@@ -354,7 +392,11 @@ export function CreateDesignFromTemplateScreen() {
             <ProfileSystemSelector
               profileSystems={profileSystems}
               selectedProfileSystemId={selectedProfileSystemId}
-              onSelectProfileSystem={setSelectedProfileSystemId}
+              selectedSashProfileSystemId={selectedSashProfileSystemId}
+              selectedDoorSashProfileSystemId={selectedDoorSashProfileSystemId}
+              onSelectFrameProfileSystem={handleSelectFrameProfileSystem}
+              onSelectSashProfileSystem={setSelectedSashProfileSystemId}
+              onSelectDoorSashProfileSystem={setSelectedDoorSashProfileSystemId}
             />
           ) : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -464,11 +506,19 @@ function RollerShutterSelector({
 function ProfileSystemSelector({
   profileSystems,
   selectedProfileSystemId,
-  onSelectProfileSystem,
+  selectedSashProfileSystemId,
+  selectedDoorSashProfileSystemId,
+  onSelectFrameProfileSystem,
+  onSelectSashProfileSystem,
+  onSelectDoorSashProfileSystem,
 }: {
   profileSystems: ProductionProfileSystem[];
   selectedProfileSystemId: string | null;
-  onSelectProfileSystem: (profileSystemId: string | null) => void;
+  selectedSashProfileSystemId: string | null;
+  selectedDoorSashProfileSystemId: string | null;
+  onSelectFrameProfileSystem: (profileSystemId: string | null) => void;
+  onSelectSashProfileSystem: (profileSystemId: string | null) => void;
+  onSelectDoorSashProfileSystem: (profileSystemId: string | null) => void;
 }) {
   if (profileSystems.length === 0) {
     return (
@@ -484,18 +534,74 @@ function ProfileSystemSelector({
   return (
     <View style={styles.selectorPanel}>
       <View style={styles.selectorHeader}>
-        <Text style={styles.selectorTitle}>Profil sistemi</Text>
-        <Pressable accessibilityRole="button" onPress={() => onSelectProfileSystem(null)}>
+        <Text style={styles.selectorTitle}>Profil secimi</Text>
+        <Pressable accessibilityRole="button" onPress={() => {
+          onSelectFrameProfileSystem(null);
+          onSelectSashProfileSystem(null);
+          onSelectDoorSashProfileSystem(null);
+        }}>
           <Text style={styles.clearSelection}>Secme</Text>
         </Pressable>
       </View>
-      <View style={styles.profileTable}>
-        <View style={styles.profileTableHeader}>
-          <Text style={[styles.profileTableHeadText, styles.profileSystemColumn]}>Sistem</Text>
-          <Text style={[styles.profileTableHeadText, styles.profileSeriesColumn]}>Marka / Seri</Text>
-          <Text style={[styles.profileTableHeadText, styles.profileStatusColumn]}>Durum</Text>
+      <ProfileSelectionGroup
+        title="Ana kasa profili"
+        caption="Dis kasa ve sabit cerceve kesimleri icin kullanilir."
+        options={profileSystems.filter((profileSystem) => (profileSystem.profileType ?? 'CASE') === 'CASE')}
+        selectedProfileSystemId={selectedProfileSystemId}
+        onSelectProfileSystem={onSelectFrameProfileSystem}
+      />
+      <ProfileSelectionGroup
+        title="Kanat profili"
+        caption="Pencere acilir kanat kesimleri icin kullanilir."
+        options={profileSystems.filter((profileSystem) => profileSystem.profileType === 'SASH')}
+        selectedProfileSystemId={selectedSashProfileSystemId}
+        onSelectProfileSystem={onSelectSashProfileSystem}
+        optional
+      />
+      <ProfileSelectionGroup
+        title="Kapi kanadi profili"
+        caption="Kapi kanadi kesimleri icin ayri profil secilir."
+        options={profileSystems.filter((profileSystem) => profileSystem.profileType === 'DOOR_SASH')}
+        selectedProfileSystemId={selectedDoorSashProfileSystemId}
+        onSelectProfileSystem={onSelectDoorSashProfileSystem}
+        optional
+      />
+    </View>
+  );
+}
+
+function ProfileSelectionGroup({
+  title,
+  caption,
+  options,
+  selectedProfileSystemId,
+  onSelectProfileSystem,
+  optional = false,
+}: {
+  title: string;
+  caption: string;
+  options: ProductionProfileSystem[];
+  selectedProfileSystemId: string | null;
+  onSelectProfileSystem: (profileSystemId: string | null) => void;
+  optional?: boolean;
+}) {
+  return (
+    <View style={styles.profileGroup}>
+      <View style={styles.selectorHeader}>
+        <View style={styles.profileGroupTitleBlock}>
+          <Text style={styles.profileGroupTitle}>{title}</Text>
+          <Text style={styles.selectorCaption}>{caption}</Text>
         </View>
-        {profileSystems.map((profileSystem) => {
+        {optional ? (
+          <Pressable accessibilityRole="button" onPress={() => onSelectProfileSystem(null)}>
+            <Text style={styles.clearSelection}>Secme</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={styles.profileTable}>
+        {options.length === 0 ? (
+          <Text style={styles.profileEmptyText}>Bu kategori icin profil yok.</Text>
+        ) : options.map((profileSystem) => {
           const selected = selectedProfileSystemId === profileSystem.id;
           return (
             <Pressable
@@ -512,7 +618,7 @@ function ProfileSystemSelector({
                   {profileSystem.displayName}
                 </Text>
                 <Text numberOfLines={1} style={styles.profileTableCode}>
-                  {profileSystem.frameProfileCode || '-'}
+                  {getProfileStockCode(profileSystem) || '-'}
                 </Text>
               </View>
               <View style={styles.profileSeriesColumn}>
@@ -536,10 +642,16 @@ function ProfileSystemSelector({
   );
 }
 
-function toDesignProfileSystemSelection(
-  profileSystem: ProductionProfileSystem | null,
-): ProfileSystemSelection | null {
-  if (!profileSystem) {
+function toDesignProfileSystemSelection({
+  frameProfileSystem,
+  sashProfileSystem,
+  doorSashProfileSystem,
+}: {
+  frameProfileSystem: ProductionProfileSystem | null;
+  sashProfileSystem: ProductionProfileSystem | null;
+  doorSashProfileSystem: ProductionProfileSystem | null;
+}): ProfileSystemSelection | null {
+  if (!frameProfileSystem) {
     return null;
   }
 
@@ -556,21 +668,56 @@ function toDesignProfileSystemSelection(
     steelThickness: null,
     interiorColorId: defaultProfileColorId,
     exteriorColorId: defaultProfileColorId,
-    productionProfileSystemId: profileSystem.id,
-    productionProfileSystemName: profileSystem.displayName,
-    productionProfileSystemVersion: profileSystem.version,
-    productionProfileSystemStatus: profileSystem.status,
+    productionProfileSystemId: frameProfileSystem.id,
+    productionProfileSystemName: frameProfileSystem.displayName,
+    productionProfileSystemVersion: frameProfileSystem.version,
+    productionProfileSystemStatus: frameProfileSystem.status,
   };
 
-  assignOptionalProfileCode(selection, 'productionFrameProfileCode', profileSystem.frameProfileCode);
-  assignOptionalProfileCode(selection, 'productionSashProfileCode', profileSystem.sashProfileCode);
-  assignOptionalProfileCode(selection, 'productionMullionProfileCode', profileSystem.mullionProfileCode);
-  assignOptionalProfileCode(selection, 'productionTransomProfileCode', profileSystem.transomProfileCode);
-  assignOptionalProfileCode(selection, 'productionGlazingBeadProfileCode', profileSystem.glazingBeadProfileCode);
-  assignOptionalProfileCode(selection, 'productionGasketCode', profileSystem.gasketCode);
-  assignOptionalProfileCode(selection, 'productionHardwareSetCode', profileSystem.hardwareSetCode);
+  assignOptionalProfileCode(selection, 'productionFrameProfileCode', getProfileStockCode(frameProfileSystem));
+  assignOptionalProfileCode(selection, 'productionSashProfileCode', getProfileStockCode(sashProfileSystem) ?? frameProfileSystem.sashProfileCode);
+  assignOptionalProfileCode(
+    selection,
+    'productionDoorSashProfileCode',
+    getProfileStockCode(doorSashProfileSystem) ?? frameProfileSystem.doorSashProfileCode ?? frameProfileSystem.sashProfileCode,
+  );
+  assignOptionalProfileCode(selection, 'productionMullionProfileCode', frameProfileSystem.mullionProfileCode);
+  assignOptionalProfileCode(selection, 'productionTransomProfileCode', frameProfileSystem.transomProfileCode);
+  assignOptionalProfileCode(selection, 'productionGlazingBeadProfileCode', frameProfileSystem.glazingBeadProfileCode);
+  assignOptionalProfileCode(selection, 'productionGasketCode', frameProfileSystem.gasketCode);
+  assignOptionalProfileCode(selection, 'productionHardwareSetCode', frameProfileSystem.hardwareSetCode);
 
   return selection;
+}
+
+function findDefaultProfileSystem(
+  profileSystems: ProductionProfileSystem[],
+  profileType: NonNullable<ProductionProfileSystem['profileType']>,
+): ProductionProfileSystem | null {
+  return (
+    profileSystems.find((profileSystem) => (profileSystem.profileType ?? 'CASE') === profileType) ??
+    profileSystems[0] ??
+    null
+  );
+}
+
+function findDefaultRelatedProfileSystem(
+  profileSystems: ProductionProfileSystem[],
+  frameProfileSystem: ProductionProfileSystem,
+  profileType: NonNullable<ProductionProfileSystem['profileType']>,
+): ProductionProfileSystem | null {
+  const compatible = frameProfileSystem.companyCompatibilities?.find(
+    (compatibility) => compatibility.status === 'ACTIVE' && compatibility.compatibilityType === profileType,
+  );
+  return (
+    (compatible ? profileSystems.find((profileSystem) => profileSystem.id === compatible.targetProfileId) : null) ??
+    profileSystems.find((profileSystem) => profileSystem.profileType === profileType) ??
+    null
+  );
+}
+
+function getProfileStockCode(profileSystem: ProductionProfileSystem | null | undefined): string | undefined {
+  return profileSystem?.stockCode?.trim() || profileSystem?.frameProfileCode?.trim() || undefined;
 }
 
 function assignOptionalProfileCode(
@@ -578,6 +725,7 @@ function assignOptionalProfileCode(
   key:
     | 'productionFrameProfileCode'
     | 'productionSashProfileCode'
+    | 'productionDoorSashProfileCode'
     | 'productionMullionProfileCode'
     | 'productionTransomProfileCode'
     | 'productionGlazingBeadProfileCode'
@@ -799,6 +947,24 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     overflow: 'hidden',
+  },
+  profileGroup: {
+    gap: spacing.xs,
+  },
+  profileGroupTitleBlock: {
+    flex: 1,
+    gap: 2,
+    minWidth: 0,
+  },
+  profileGroupTitle: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '800',
+  },
+  profileEmptyText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    padding: spacing.sm,
   },
   profileTableHeader: {
     alignItems: 'center',

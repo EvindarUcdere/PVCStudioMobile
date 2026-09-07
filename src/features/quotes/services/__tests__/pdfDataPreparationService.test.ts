@@ -141,12 +141,18 @@ describe('preparePdfDataForDesign', () => {
       expect.arrayContaining([
         expect.objectContaining({ stockCode: 'REAL-KASA-70', profileType: 'CASE' }),
         expect.objectContaining({ stockCode: 'REAL-KANAT-70', profileType: 'SASH' }),
+        expect.objectContaining({ stockCode: 'REAL-KAPI-KANAT-70', profileType: 'DOOR_SASH' }),
         expect.objectContaining({ stockCode: 'REAL-ORTA-70', profileType: 'MULLION' }),
         expect.objectContaining({ stockCode: 'REAL-CITA-24', profileType: 'GLAZING_BEAD' }),
       ]),
     );
     expect(summary?.glassRows.length).toBeGreaterThan(0);
     expect(summary?.reinforcementRows.length).toBeGreaterThan(0);
+    expect(summary?.reinforcementRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ stockCode: 'REAL-SAC-70' }),
+      ]),
+    );
     expect(summary?.accessoryRows).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ stockCode: 'REAL-HINGE', quantity: 2 }),
@@ -314,6 +320,7 @@ function realProfileSystem(overrides: Partial<ProductionProfileSystem> = {}): Pr
     profileCatalog: [],
     frameProfileCode: 'REAL-KASA-70',
     sashProfileCode: 'REAL-KANAT-70',
+    doorSashProfileCode: 'REAL-KAPI-KANAT-70',
     mullionProfileCode: 'REAL-ORTA-70',
     glazingBeadProfileCode: 'REAL-CITA-24',
     hardwareSetCode: 'REAL-VIDA',
@@ -370,6 +377,7 @@ function childProfile(
     profileType,
     frameProfileCode: stockCode,
     sashProfileCode: undefined,
+    doorSashProfileCode: undefined,
     mullionProfileCode: undefined,
     glazingBeadProfileCode: undefined,
     createdAt: now,

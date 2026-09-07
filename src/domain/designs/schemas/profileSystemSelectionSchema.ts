@@ -19,6 +19,7 @@ export const profileSystemSelectionSchema: z.ZodType<ProfileSystemSelection> = z
   productionProfileSystemStatus: z.enum(['DRAFT', 'VERIFIED', 'ARCHIVED']).optional(),
   productionFrameProfileCode: z.string().min(1).optional(),
   productionSashProfileCode: z.string().min(1).optional(),
+  productionDoorSashProfileCode: z.string().min(1).optional(),
   productionMullionProfileCode: z.string().min(1).optional(),
   productionTransomProfileCode: z.string().min(1).optional(),
   productionGlazingBeadProfileCode: z.string().min(1).optional(),

@@ -35,6 +35,7 @@ export type ProductionProfileFormValues = {
   color: string;
   frameProfileCode: string;
   sashProfileCode: string;
+  doorSashProfileCode: string;
   mullionProfileCode: string;
   transomProfileCode: string;
   glazingBeadProfileCode: string;
@@ -121,6 +122,7 @@ export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
   color: '',
   frameProfileCode: '',
   sashProfileCode: '',
+  doorSashProfileCode: '',
   mullionProfileCode: '',
   transomProfileCode: '',
   glazingBeadProfileCode: '',
@@ -143,8 +145,8 @@ export const emptyProductionProfileFormValues: ProductionProfileFormValues = {
   trimmingAllowanceMm: '',
   productionHorizontalCutAngleDeg: '',
   productionVerticalCutAngleDeg: '',
-  weldingAllowanceMode: 'INCLUDED_BY_MACHINE',
-  weldingAllowanceMethod: '',
+  weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
+  weldingAllowanceMethod: 'ADD_TO_CUT',
   weldingAllowanceScope: '',
   weldingAllowanceMmPerEnd: '',
   productionWeldingAllowanceMm: '',
@@ -476,6 +478,7 @@ export function toProductionProfileSystem(
     profileCatalog: values.profileCatalog,
     frameProfileCode: stockCode,
     sashProfileCode: optionalTrim(values.sashProfileCode),
+    doorSashProfileCode: optionalTrim(values.doorSashProfileCode),
     mullionProfileCode: optionalTrim(values.mullionProfileCode),
     transomProfileCode: optionalTrim(values.transomProfileCode),
     glazingBeadProfileCode: optionalTrim(values.glazingBeadProfileCode),
@@ -514,7 +517,7 @@ export function toProductionProfileSystem(
       productionProfileSystemId: id,
       updatedAt: now,
     })),
-    weldingAllowanceMode: values.weldingAllowanceMode,
+    weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
     technicalValues: {
       stockLengthMm: createTechnicalValue(stockLengthMm, 'MM', status, source, note, now),
       horizontalFrameAdjustmentMm: createTechnicalValue(horizontalAdjustment, 'MM', status, source, note, now),
@@ -652,6 +655,7 @@ export function toProductionProfileFormValues(
     color: profileSystem.color ?? '',
     frameProfileCode: profileSystem.frameProfileCode,
     sashProfileCode: profileSystem.sashProfileCode ?? '',
+    doorSashProfileCode: profileSystem.doorSashProfileCode ?? '',
     mullionProfileCode: profileSystem.mullionProfileCode ?? '',
     transomProfileCode: profileSystem.transomProfileCode ?? '',
     glazingBeadProfileCode: profileSystem.glazingBeadProfileCode ?? '',
@@ -674,8 +678,8 @@ export function toProductionProfileFormValues(
     trimmingAllowanceMm: nullableNumberToString(profileSystem.productionOverrides?.trimmingAllowanceMm),
     productionHorizontalCutAngleDeg: nullableNumberToString(profileSystem.productionOverrides?.horizontalCutAngleDeg),
     productionVerticalCutAngleDeg: nullableNumberToString(profileSystem.productionOverrides?.verticalCutAngleDeg),
-    weldingAllowanceMode: profileSystem.weldingAllowanceMode,
-    weldingAllowanceMethod: profileSystem.productionOverrides?.weldingAllowanceMethod ?? '',
+    weldingAllowanceMode: 'ADD_TO_CUT_LENGTH',
+    weldingAllowanceMethod: 'ADD_TO_CUT',
     weldingAllowanceScope: profileSystem.productionOverrides?.weldingAllowanceScope ?? '',
     weldingAllowanceMmPerEnd: String(technicalValues.weldingAllowanceMmPerEnd.value),
     productionWeldingAllowanceMm: nullableNumberToString(profileSystem.productionOverrides?.weldingAllowanceMm),

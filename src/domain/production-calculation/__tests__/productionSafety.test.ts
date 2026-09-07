@@ -31,13 +31,13 @@ describe('productionSafety', () => {
     expect(safety.canCreateProductionPdf).toBe(true);
   });
 
-  it('blocks production pdf when a draft cut rule is used', () => {
+  it('allows production pdf with a warning when a draft cut rule is used', () => {
     const safety = evaluateProductionSafety({
       productionResult: productionResult(cutResult({ verificationStatus: 'DRAFT' })),
     });
 
-    expect(safety.status).toBe('BLOCKED');
-    expect(safety.canCreateProductionPdf).toBe(false);
+    expect(safety.status).toBe('WARNING');
+    expect(safety.canCreateProductionPdf).toBe(true);
     expect(safety.issues[0]?.code).toBe('UNVERIFIED_CUT_RULE');
   });
 
@@ -63,17 +63,17 @@ describe('productionSafety', () => {
     });
 
     expect(safety.status).toBe('WARNING');
-    expect(safety.canCreateProductionPdf).toBe(false);
+    expect(safety.canCreateProductionPdf).toBe(true);
   });
 
-  it('blocks production pdf when a draft glazing rule is used', () => {
+  it('allows production pdf with a warning when a draft glazing rule is used', () => {
     const safety = evaluateProductionSafety({
       productionResult: productionResult(cutResult({ verificationStatus: 'VERIFIED' })),
       glassResults: [glassResult({ verificationStatus: 'DRAFT' })],
     });
 
-    expect(safety.status).toBe('BLOCKED');
-    expect(safety.canCreateProductionPdf).toBe(false);
+    expect(safety.status).toBe('WARNING');
+    expect(safety.canCreateProductionPdf).toBe(true);
     expect(safety.issues.some((issue) => issue.code === 'UNVERIFIED_GLAZING_RULE')).toBe(true);
   });
 
@@ -106,13 +106,14 @@ describe('productionSafety', () => {
     expect(safety.canCreateProductionPdf).toBe(true);
   });
 
-  it('blocks production pdf when a draft reinforcement rule is used', () => {
+  it('allows production pdf with a warning when a draft reinforcement rule is used', () => {
     const safety = evaluateProductionSafety({
       productionResult: productionResult(cutResult({ verificationStatus: 'VERIFIED' })),
       reinforcementResults: [reinforcementResult({ verificationStatus: 'DRAFT' })],
     });
 
-    expect(safety.status).toBe('BLOCKED');
+    expect(safety.status).toBe('WARNING');
+    expect(safety.canCreateProductionPdf).toBe(true);
     expect(safety.issues.some((issue) => issue.code === 'UNVERIFIED_REINFORCEMENT_RULE')).toBe(true);
   });
 
@@ -135,13 +136,14 @@ describe('productionSafety', () => {
     expect(safety.status).toBe('SAFE');
   });
 
-  it('blocks production pdf when a draft accessory rule is used', () => {
+  it('allows production pdf with a warning when a draft accessory rule is used', () => {
     const safety = evaluateProductionSafety({
       productionResult: productionResult(cutResult({ verificationStatus: 'VERIFIED' })),
       accessoryResults: [accessoryResult({ verificationStatus: 'DRAFT' })],
     });
 
-    expect(safety.status).toBe('BLOCKED');
+    expect(safety.status).toBe('WARNING');
+    expect(safety.canCreateProductionPdf).toBe(true);
     expect(safety.issues.some((issue) => issue.code === 'UNVERIFIED_ACCESSORY_RULE')).toBe(true);
   });
 
