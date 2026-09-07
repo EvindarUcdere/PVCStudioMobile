@@ -272,20 +272,19 @@ export async function getCurrentCloudUserRole(companyId: string): Promise<UserRo
   }
 
   try {
-    const companySnapshot = await getDoc(doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, companyId));
-    const companyRole = normalizeUserRoleOrNull(
-      (companySnapshot.data() as CompanyRoleDocument | undefined)?.memberRoles?.[user.uid],
-    );
-    if (companyRole) {
-      return companyRole;
-    }
-
     const licenseSnapshot = await getLicenseSnapshot(companyId);
     const roleSeats = licenseSnapshot?.data.activeRoleSeats ?? {};
-    return (
+    const roleSeat =
       (roleSeats.ADMIN === user.uid ? 'ADMIN' : null) ??
       (roleSeats.DESIGNER === user.uid ? 'DESIGNER' : null) ??
-      (roleSeats.WORKSHOP === user.uid ? 'WORKSHOP' : null)
+      (roleSeats.WORKSHOP === user.uid ? 'WORKSHOP' : null);
+    if (roleSeat) {
+      return roleSeat;
+    }
+
+    const companySnapshot = await getDoc(doc(services.firestore, FIRESTORE_ROOT_COLLECTIONS.companies, companyId));
+    return normalizeUserRoleOrNull(
+      (companySnapshot.data() as CompanyRoleDocument | undefined)?.memberRoles?.[user.uid],
     );
   } catch (error) {
     logger.error('Current cloud user role lookup failed', error);
@@ -433,20 +432,20 @@ export async function validateLicenseRolePassword(
         };
       }
 
-      transaction.set(
-        licenseRef,
-        {
-          activeUserIds: {
-            [user.uid]: true,
-          },
-          activeRoleSeats: {
-            [role]: user.uid,
-          },
-          lastJoinedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
+      const updates: Record<string, unknown> = {
+        [`activeUserIds.${user.uid}`]: true,
+        [`activeRoleSeats.${role}`]: user.uid,
+        lastJoinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      Object.entries(license.activeRoleSeats ?? {}).forEach(([activeRole, roleUserId]) => {
+        if (activeRole !== role && roleUserId === user.uid) {
+          updates[`activeRoleSeats.${activeRole}`] = deleteField();
+        }
+      });
+
+      transaction.update(licenseRef, updates);
 
       return { ok: true as const };
     });

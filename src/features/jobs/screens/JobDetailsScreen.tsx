@@ -407,6 +407,11 @@ export function JobDetailsScreen() {
       return;
     }
 
+    if (!access.has('MANAGE_PRODUCTION')) {
+      setError('Bu rolde uretim emri olusturma yetkisi yok. Tam Yetkili veya Atolye roluyle giris yapin.');
+      return;
+    }
+
     setIsCreatingProductionOrder(true);
     setError(null);
     try {
@@ -432,6 +437,9 @@ export function JobDetailsScreen() {
             : `1 üretim emri / ${created.positions.length} poz snapshot olarak oluşturuldu.`
           : 'Üretim emri oluşturulamadı.',
       );
+      if (!created) {
+        setError('Uretim emri olusturulamadi. Yetki veya uretim kurallarini kontrol edin.');
+      }
     } catch (createError) {
       logger.error('Production order create from job failed', createError);
       setError('Üretim emri oluşturulamadı. Firma yetkisi, internet ve iş tasarımlarını kontrol edin.');

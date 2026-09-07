@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
@@ -9,7 +9,7 @@ import { AppHeader } from '../../../components/ui/AppHeader';
 import { AppScreen } from '../../../components/ui/AppScreen';
 import { routes } from '../../../constants/routes';
 import { saveLocalUserRole, saveLocalUserRoleAuthenticated } from '../../../database/repositories/LocalUserSettingsRepository';
-import { UserPermission, UserRole, userRoleOptions } from '../../../domain/access/userAccess';
+import { getUserAccessProfile, UserPermission, UserRole, userRoleOptions } from '../../../domain/access/userAccess';
 import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { isFirebaseConfigured } from '../../../services/firebase/firebaseConfig';
 import { validateLicenseRolePassword } from '../../../services/firebase/licenseService';
@@ -54,9 +54,15 @@ export function AppSettingsScreen() {
   const access = useCurrentUserAccess();
   const [selectedRole, setSelectedRole] = useState<UserRole>(access.role);
   const [rolePassword, setRolePassword] = useState('');
+  const [rolePasswordVisible, setRolePasswordVisible] = useState(false);
   const [roleMessage, setRoleMessage] = useState<string | null>(null);
   const [roleMessageType, setRoleMessageType] = useState<'success' | 'error'>('success');
-  const visibleShortcuts = shortcuts.filter((shortcut) => access.has(shortcut.permission));
+  const selectedAccessProfile = useMemo(() => getUserAccessProfile(selectedRole), [selectedRole]);
+  const visibleShortcuts = shortcuts.filter(
+    (shortcut) =>
+      selectedAccessProfile.permissions.has('VIEW_ALL') ||
+      selectedAccessProfile.permissions.has(shortcut.permission),
+  );
 
   useEffect(() => {
     if (!access.isLoading) {
@@ -89,6 +95,7 @@ export function AppSettingsScreen() {
     await saveLocalUserRoleAuthenticated(true);
     setSelectedRole(savedRole);
     setRolePassword('');
+    setRolePasswordVisible(false);
     setRoleMessageType('success');
     setRoleMessage('Giris basarili. Menuler bu role gore guncellendi.');
   }
@@ -120,20 +127,34 @@ export function AppSettingsScreen() {
         <Text style={styles.description}>
           Bu cihazdaki kullanicinin gorecegi ekranlari belirler. Fiyat, maliyet, stok ve ayar alanlari role gore gizlenir.
         </Text>
-        <TextInput
-          accessibilityLabel="Rol sifresi"
-          autoCapitalize="none"
-          autoCorrect={false}
-          onChangeText={(value) => {
-            setRolePassword(value);
-            setRoleMessage(null);
-          }}
-          placeholder="Degistirmek istediginiz rolun sifresi"
-          placeholderTextColor={colors.textSecondary}
-          secureTextEntry
-          style={styles.input}
-          value={rolePassword}
-        />
+        <View style={styles.passwordField}>
+          <TextInput
+            accessibilityLabel="Rol sifresi"
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={(value) => {
+              setRolePassword(value);
+              setRoleMessage(null);
+            }}
+            placeholder="Degistirmek istediginiz rolun sifresi"
+            placeholderTextColor={colors.textSecondary}
+            secureTextEntry={!rolePasswordVisible}
+            style={[styles.input, styles.passwordInput]}
+            value={rolePassword}
+          />
+          <Pressable
+            accessibilityLabel={rolePasswordVisible ? 'Sifreyi gizle' : 'Sifreyi goster'}
+            accessibilityRole="button"
+            onPress={() => setRolePasswordVisible((value) => !value)}
+            style={styles.passwordToggle}
+          >
+            <Ionicons
+              name={rolePasswordVisible ? 'eye-off-outline' : 'eye-outline'}
+              size={21}
+              color={colors.textSecondary}
+            />
+          </Pressable>
+        </View>
         <View style={styles.roleOptions}>
           {userRoleOptions.map((option) => {
             const selected = selectedRole === option.value;
@@ -216,6 +237,21 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
+  },
+  passwordField: {
+    position: 'relative',
+  },
+  passwordInput: {
+    paddingRight: controlSizes.medium,
+  },
+  passwordToggle: {
+    alignItems: 'center',
+    bottom: 0,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: controlSizes.medium,
   },
   roleOptions: {
     gap: spacing.sm,

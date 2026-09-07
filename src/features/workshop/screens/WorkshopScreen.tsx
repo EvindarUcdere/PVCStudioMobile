@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppCard } from '../../../components/ui/AppCard';
@@ -49,12 +49,13 @@ type WorkshopJobGroup = {
   designs: DesignProject[];
 };
 
-type WorkshopStatusFilter = 'active' | 'approved' | 'production' | 'done';
+type WorkshopStatusFilter = 'active' | 'approved' | 'production' | 'installation' | 'done';
 
 const workshopFilterOptions: { value: WorkshopStatusFilter; label: string }[] = [
   { value: 'active', label: 'Aktif' },
   { value: 'approved', label: 'Başlamadı' },
-  { value: 'production', label: 'Üretimde' },
+  { value: 'production', label: 'Kesim' },
+  { value: 'installation', label: 'Montaj' },
   { value: 'done', label: 'Biten' },
 ];
 
@@ -271,7 +272,7 @@ export function WorkshopScreen() {
           <View style={styles.headerContent}>
             <View style={styles.summaryGrid}>
               <SummaryBox label="Onay" value={grouped.approved.length} />
-              <SummaryBox label="Uretim" value={grouped.production.length} />
+              <SummaryBox label="Kesim" value={grouped.production.length} />
               <SummaryBox label="Montaj" value={grouped.installation.length} />
               <SummaryBox label="Bitti" value={grouped.done.length} />
             </View>
@@ -323,6 +324,10 @@ export function WorkshopScreen() {
             action={<AppButton label="Yeni Tasarim" onPress={() => router.push(routes.newDesign)} />}
           />
         }
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
       />
     </AppScreen>
   );
@@ -393,6 +398,7 @@ function WorkshopJobCard({
       ).length
     : 0;
   const statusSummary = buildGroupStatusSummary(group.designs);
+  const stageStatus = getGroupStageStatus(group.designs);
   const paymentStatus = getPaymentStatusLabel(group.paymentPlan, group.quote);
   const nextStatus = getGroupNextStatus(group.designs);
   const firstDesign = group.designs[0] ?? null;
@@ -411,6 +417,7 @@ function WorkshopJobCard({
         </View>
       </View>
       <Text style={styles.caption}>{statusSummary}</Text>
+      <WorkshopStageRow status={stageStatus} />
       <Text numberOfLines={2} style={styles.designNames}>
         {group.designs.slice(0, 3).map((design) => design.name).join(', ')}
         {group.designs.length > 3 ? ` +${group.designs.length - 3}` : ''}
@@ -438,7 +445,7 @@ function WorkshopJobCard({
           style={styles.actionButton}
         />
         <AppButton
-          label={nextStatus.label}
+          label={nextStatus.status === 'production' ? 'Kesime Al' : nextStatus.label}
           size="medium"
           variant={nextStatus.status === null ? 'secondary' : 'primary'}
           disabled={nextStatus.status === null || updatingId === group.id}
@@ -601,10 +608,6 @@ function matchesWorkshopStatusFilter(design: DesignProject, filter: WorkshopStat
     return design.jobStatus !== 'done';
   }
 
-  if (filter === 'production') {
-    return design.jobStatus === 'production' || design.jobStatus === 'installation';
-  }
-
   return design.jobStatus === filter;
 }
 
@@ -652,10 +655,30 @@ function buildGroupStatusSummary(designs: DesignProject[]): string {
 
   return [
     counts.approved ? `${counts.approved} başlamadı` : null,
-    counts.production ? `${counts.production} üretimde` : null,
+    counts.production ? `${counts.production} kesimde` : null,
     counts.installation ? `${counts.installation} montajda` : null,
     counts.done ? `${counts.done} bitti` : null,
   ].filter(Boolean).join(' / ');
+}
+
+function getGroupStageStatus(designs: DesignProject[]): JobStatus {
+  if (designs.length === 0) {
+    return 'approved';
+  }
+
+  if (designs.every((design) => design.jobStatus === 'done')) {
+    return 'done';
+  }
+
+  if (designs.some((design) => design.jobStatus === 'installation')) {
+    return 'installation';
+  }
+
+  if (designs.some((design) => design.jobStatus === 'production')) {
+    return 'production';
+  }
+
+  return 'approved';
 }
 
 function getGroupNextStatus(designs: DesignProject[]): { label: string; status: JobStatus | null } {
@@ -671,7 +694,33 @@ function getGroupNextStatus(designs: DesignProject[]): { label: string; status: 
     return { label: 'Montaja Al', status: 'installation' };
   }
 
-  return { label: 'Üretime Al', status: 'production' };
+  return { label: 'Kesime Al', status: 'production' };
+}
+
+function WorkshopStageRow({ status }: { status: JobStatus }) {
+  const stages: { status: JobStatus; label: string }[] = [
+    { status: 'approved', label: 'Onay' },
+    { status: 'production', label: 'Kesim' },
+    { status: 'installation', label: 'Montaj' },
+    { status: 'done', label: 'Bitti' },
+  ];
+  const activeIndex = stages.findIndex((stage) => stage.status === status);
+
+  return (
+    <View style={styles.stageRow}>
+      {stages.map((stage, index) => {
+        const isComplete = index < activeIndex;
+        const isActive = index === activeIndex;
+
+        return (
+          <View key={stage.status} style={styles.stageItem}>
+            <View style={[styles.stageDot, isComplete || isActive ? styles.stageDotActive : null]} />
+            <Text style={[styles.stageLabel, isActive ? styles.stageLabelActive : null]}>{stage.label}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 function filterWorkshopDesigns(
@@ -855,6 +904,38 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '800',
     textAlign: 'center',
+  },
+  stageRow: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    padding: spacing.xs,
+  },
+  stageItem: {
+    alignItems: 'center',
+    flex: 1,
+    gap: spacing.xs,
+  },
+  stageDot: {
+    backgroundColor: colors.border,
+    borderRadius: radius.full,
+    height: 8,
+    width: 8,
+  },
+  stageDotActive: {
+    backgroundColor: colors.primary,
+  },
+  stageLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  stageLabelActive: {
+    color: colors.primary,
   },
   infoRow: {
     flexDirection: 'row',

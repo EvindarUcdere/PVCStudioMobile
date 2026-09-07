@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -58,6 +59,7 @@ export function CompanyProfileScreen() {
   const [operatorName, setOperatorName] = useState('');
   const [loginRole, setLoginRole] = useState<UserRole>('ADMIN');
   const [rolePassword, setRolePassword] = useState('');
+  const [rolePasswordVisible, setRolePasswordVisible] = useState(false);
   const [savedCompanyId, setSavedCompanyId] = useState('');
   const [isRoleAuthenticated, setIsRoleAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -436,6 +438,7 @@ export function CompanyProfileScreen() {
                         onPress={() => {
                           setLoginRole(option.value);
                           setRolePassword('');
+                          setRolePasswordVisible(false);
                           clearStatus();
                         }}
                         style={[styles.roleOption, selected ? styles.roleOptionSelected : null]}
@@ -450,20 +453,34 @@ export function CompanyProfileScreen() {
               </View>
               <View style={styles.field}>
                 <Text style={styles.label}>Sifre</Text>
-                <TextInput
-                  accessibilityLabel="Yetki sifresi"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  onChangeText={(value) => {
-                    setRolePassword(value);
-                    clearStatus();
-                  }}
-                  placeholder="Yetki sifresi"
-                  placeholderTextColor={colors.textSecondary}
-                  secureTextEntry
-                  style={styles.input}
-                  value={rolePassword}
-                />
+                <View style={styles.passwordField}>
+                  <TextInput
+                    accessibilityLabel="Yetki sifresi"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onChangeText={(value) => {
+                      setRolePassword(value);
+                      clearStatus();
+                    }}
+                    placeholder="Yetki sifresi"
+                    placeholderTextColor={colors.textSecondary}
+                    secureTextEntry={!rolePasswordVisible}
+                    style={[styles.input, styles.passwordInput]}
+                    value={rolePassword}
+                  />
+                  <Pressable
+                    accessibilityLabel={rolePasswordVisible ? 'Sifreyi gizle' : 'Sifreyi goster'}
+                    accessibilityRole="button"
+                    onPress={() => setRolePasswordVisible((value) => !value)}
+                    style={styles.passwordToggle}
+                  >
+                    <Ionicons
+                      name={rolePasswordVisible ? 'eye-off-outline' : 'eye-outline'}
+                      size={21}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+                </View>
               </View>
               {message ? <Text style={styles.success}>{message}</Text> : null}
               {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -549,6 +566,7 @@ export function CompanyProfileScreen() {
                       onPress={() => {
                         setLoginRole(option.value);
                         setRolePassword('');
+                        setRolePasswordVisible(false);
                         clearStatus();
                       }}
                       style={[styles.roleOption, selected ? styles.roleOptionSelected : null]}
@@ -562,20 +580,34 @@ export function CompanyProfileScreen() {
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Rol sifresi</Text>
-              <TextInput
-                accessibilityLabel="Rol sifresi"
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChangeText={(value) => {
-                  setRolePassword(value);
-                  clearStatus();
-                }}
-                placeholder="Secilen role ait sifre"
-                placeholderTextColor={colors.textSecondary}
-                secureTextEntry
-                style={styles.input}
-                value={rolePassword}
-              />
+              <View style={styles.passwordField}>
+                <TextInput
+                  accessibilityLabel="Rol sifresi"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onChangeText={(value) => {
+                    setRolePassword(value);
+                    clearStatus();
+                  }}
+                  placeholder="Secilen role ait sifre"
+                  placeholderTextColor={colors.textSecondary}
+                  secureTextEntry={!rolePasswordVisible}
+                  style={[styles.input, styles.passwordInput]}
+                  value={rolePassword}
+                />
+                <Pressable
+                  accessibilityLabel={rolePasswordVisible ? 'Sifreyi gizle' : 'Sifreyi goster'}
+                  accessibilityRole="button"
+                  onPress={() => setRolePasswordVisible((value) => !value)}
+                  style={styles.passwordToggle}
+                >
+                  <Ionicons
+                    name={rolePasswordVisible ? 'eye-off-outline' : 'eye-outline'}
+                    size={21}
+                    color={colors.textSecondary}
+                  />
+                </Pressable>
+              </View>
             </View>
             {fields.map((field) => (
               <View key={field.key} style={styles.field}>
@@ -787,6 +819,21 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     minHeight: controlSizes.large,
     paddingHorizontal: spacing.sm,
+  },
+  passwordField: {
+    position: 'relative',
+  },
+  passwordInput: {
+    paddingRight: controlSizes.medium,
+  },
+  passwordToggle: {
+    alignItems: 'center',
+    bottom: 0,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: controlSizes.medium,
   },
   multilineInput: {
     minHeight: 78,
