@@ -53,12 +53,10 @@ import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 import { preparePdfDataForDesign, PreparedPdfData } from '../../quotes/services/pdfDataPreparationService';
 import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import {
-  shareJobProductionPdf,
   shareJobProfileCutListPdf,
   shareJobPositionsAndProfileCutListPdf,
   shareProductionOrderPositionsAndProfileCutListPdf,
   shareProductionOrderProfileCutListPdf,
-  shareProductionOrderSnapshotPdf,
 } from '../../quotes/services/pdfService';
 
 type MaterialTotal = {
@@ -212,50 +210,21 @@ export function JobDetailsScreen() {
         : 'SAFE';
 
   async function shareJobPdf() {
-    if (!job || !rates || designs.length === 0 || isSharingPdf) {
-      setError('Toplu imalat PDF için bu işe bağlı en az bir tasarım olmalı.');
+    if (!job || designs.length === 0 || isSharingPdf) {
+      setError('Toplu imalat PDF icin bu ise bagli en az bir tasarim olmali.');
       return;
     }
 
-    setIsSharingPdf(true);
     setError(null);
-    try {
-      if (productionOrders.length > 0) {
-        for (const order of productionOrders) {
-          await shareProductionOrderSnapshotPdf(order, {
-            jobName: job.name,
-            customerName: customer?.fullName ?? '',
-            customerPhone: customer?.phone ?? '',
-            customerAddress: customer?.address ?? '',
-            accountTitle: customer?.fullName ?? '',
-            quoteTotal: showPrices ? quoteTotal : null,
-            showPrices,
-          });
-        }
-        return;
-      }
-
-      Alert.alert(
-        'Legacy imalat PDF',
-        'Bu iste ProductionOrder snapshot yok. PDF canli tasarim verisinden taslak olarak olusturulacak.',
-      );
-      await shareJobProductionPdf({
-        jobName: job.name,
-        customerName: customer?.fullName ?? '',
-        customerPhone: customer?.phone ?? '',
-        designs,
-        rates,
-        stockItems,
-        showPrices,
-      });
-    } catch (pdfError) {
-      logger.error('Job production PDF share failed', pdfError);
-      setError('Toplu imalat PDF paylaşılamadı.');
-    } finally {
-      setIsSharingPdf(false);
-    }
+    router.push(routes.designPdfPreview(
+      designs[0]!.id,
+      'production',
+      customer?.fullName ?? '',
+      customer?.phone ?? '',
+      '',
+      { jobId: job.id },
+    ));
   }
-
   async function shareJobCutListPdf() {
     if (!job || isSharingPdf || (productionOrders.length === 0 && (!rates || designs.length === 0))) {
       setError('Profil kesim PDF icin bu ise bagli en az bir tasarim olmali.');
@@ -445,31 +414,6 @@ export function JobDetailsScreen() {
       setError('Üretim emri oluşturulamadı. Firma yetkisi, internet ve iş tasarımlarını kontrol edin.');
     } finally {
       setIsCreatingProductionOrder(false);
-    }
-  }
-
-  async function shareProductionOrderPdf(order: ProductionOrder) {
-    if (isSharingPdf) {
-      return;
-    }
-
-    setIsSharingPdf(true);
-    setError(null);
-    try {
-      await shareProductionOrderSnapshotPdf(order, {
-        jobName: job?.name ?? '',
-        customerName: customer?.fullName ?? '',
-        customerPhone: customer?.phone ?? '',
-        customerAddress: customer?.address ?? '',
-        accountTitle: customer?.fullName ?? '',
-        quoteTotal: showPrices ? quoteTotal : null,
-        showPrices,
-      });
-    } catch (pdfError) {
-      logger.error('Production order snapshot PDF share failed', pdfError);
-      setError('Uretim emri PDF paylasilamadi.');
-    } finally {
-      setIsSharingPdf(false);
     }
   }
 
@@ -816,12 +760,22 @@ export function JobDetailsScreen() {
                   {needsRevision ? <Text style={styles.warningText}>Tasarim degismis; yeni revizyon gerekli.</Text> : null}
                 </View>
                 <AppButton
-                  label="PDF"
+                  label="Onizle"
                   size="small"
                   variant="secondary"
                   loading={isSharingPdf}
                   disabled={isSharingPdf}
-                  onPress={() => void shareProductionOrderPdf(order)}
+                  onPress={() => {
+                    const firstPosition = order.positions[0];
+                    router.push(routes.designPdfPreview(
+                      firstPosition?.designSnapshot.id ?? designs[0]?.id ?? order.id,
+                      'production',
+                      customer?.fullName ?? '',
+                      customer?.phone ?? '',
+                      '',
+                      { jobId: job.id },
+                    ));
+                  }}
                   style={styles.rowButton}
                 />
               </View>
@@ -927,7 +881,8 @@ export function JobDetailsScreen() {
         ) : null}
       </AppCard>
 
-      <AppCard style={styles.summaryCard}>
+      {showPrices ? (
+<AppCard style={styles.summaryCard}>
         <View style={styles.compactSectionHeader}>
           <View style={styles.sectionIcon}>
             <Ionicons name="receipt-outline" size={18} color={colors.primary} />
@@ -958,6 +913,8 @@ export function JobDetailsScreen() {
           }}
         /> : null}
       </AppCard>
+
+            ) : null}
 
       <AppCard style={styles.summaryCard}>
         <View style={styles.compactSectionHeader}>

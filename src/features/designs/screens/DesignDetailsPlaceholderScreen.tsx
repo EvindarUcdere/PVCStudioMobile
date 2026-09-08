@@ -114,7 +114,7 @@ export function DesignDetailsPlaceholderScreen() {
       if (deleted) {
         void backupDesignToCloud(deleted);
       }
-      router.replace(routes.designs);
+      router.replace(project.jobId ? routes.jobDetails(project.jobId) : routes.designs);
     } catch (deleteError) {
       logger.error('Design delete failed', deleteError);
       setError('Tasarım silinemedi. Lütfen tekrar deneyin.');

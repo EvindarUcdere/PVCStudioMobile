@@ -195,11 +195,31 @@ async function printAndShare(html: string, dialogTitle: string): Promise<void> {
   const result = await Print.printToFileAsync({ html });
 
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(result.uri, {
-      dialogTitle,
-      mimeType: 'application/pdf',
-      UTI: 'com.adobe.pdf',
-    });
+    await withTimeout(
+      Sharing.shareAsync(result.uri, {
+        dialogTitle,
+        mimeType: 'application/pdf',
+        UTI: 'com.adobe.pdf',
+      }),
+      15000,
+      'PDF paylaşım penceresi zamanında kapanmadı.',
+    );
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(message)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
   }
 }
 

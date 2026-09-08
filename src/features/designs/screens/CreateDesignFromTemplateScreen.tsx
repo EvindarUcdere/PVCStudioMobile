@@ -141,25 +141,12 @@ export function CreateDesignFromTemplateScreen() {
           activeProfileSystems.length > 0 || shutterOnly
             ? activeProfileSystems
             : createFallbackDemoProfileSystems(normalizedCompanyId || 'demo-pdf-company');
-        const defaultFrameProfileSystem = shutterOnly ? null : findDefaultProfileSystem(selectableProfileSystems, 'CASE');
         setCustomers(await customerRepository.list({ limit: 100 }));
         setProfileSystems(selectableProfileSystems);
-        setSelectedProfileSystemId(defaultFrameProfileSystem?.id ?? null);
-        setSelectedSashProfileSystemId(
-          defaultFrameProfileSystem
-            ? findDefaultRelatedProfileSystem(selectableProfileSystems, defaultFrameProfileSystem, 'SASH')?.id ?? null
-            : null,
-        );
-        setSelectedDoorSashProfileSystemId(
-          defaultFrameProfileSystem
-            ? findDefaultRelatedProfileSystem(selectableProfileSystems, defaultFrameProfileSystem, 'DOOR_SASH')?.id ?? null
-            : null,
-        );
-        setSelectedMullionProfileSystemId(
-          defaultFrameProfileSystem
-            ? findDefaultRelatedProfileSystem(selectableProfileSystems, defaultFrameProfileSystem, 'MULLION')?.id ?? null
-            : null,
-        );
+        setSelectedProfileSystemId(null);
+        setSelectedSashProfileSystemId(null);
+        setSelectedDoorSashProfileSystemId(null);
+        setSelectedMullionProfileSystemId(null);
         setLinkedJobName(linkedJob?.name ?? null);
         setSelectedCustomerId(customerId ?? linkedJob?.customerId ?? null);
         setTemplate(selectedTemplate);
@@ -266,21 +253,11 @@ export function CreateDesignFromTemplateScreen() {
   function handleSelectFrameProfileSystem(profileSystemId: string | null) {
     const frameProfileSystem = profileSystems.find((profileSystem) => profileSystem.id === profileSystemId) ?? null;
     setSelectedProfileSystemId(profileSystemId);
-    setSelectedSashProfileSystemId(
-      frameProfileSystem
-        ? findDefaultRelatedProfileSystem(profileSystems, frameProfileSystem, 'SASH')?.id ?? null
-        : null,
-    );
-    setSelectedDoorSashProfileSystemId(
-      frameProfileSystem
-        ? findDefaultRelatedProfileSystem(profileSystems, frameProfileSystem, 'DOOR_SASH')?.id ?? null
-        : null,
-    );
-    setSelectedMullionProfileSystemId(
-      frameProfileSystem
-        ? findDefaultRelatedProfileSystem(profileSystems, frameProfileSystem, 'MULLION')?.id ?? null
-        : null,
-    );
+    if (!frameProfileSystem) {
+      setSelectedSashProfileSystemId(null);
+      setSelectedDoorSashProfileSystemId(null);
+      setSelectedMullionProfileSystemId(null);
+    }
   }
 
   if (isLoading) {
@@ -707,45 +684,19 @@ function toDesignProfileSystemSelection({
   };
 
   assignOptionalProfileCode(selection, 'productionFrameProfileCode', getProfileStockCode(frameProfileSystem));
-  assignOptionalProfileCode(selection, 'productionSashProfileCode', getProfileStockCode(sashProfileSystem) ?? frameProfileSystem.sashProfileCode);
+  assignOptionalProfileCode(selection, 'productionSashProfileCode', getProfileStockCode(sashProfileSystem));
   assignOptionalProfileCode(
     selection,
     'productionDoorSashProfileCode',
-    getProfileStockCode(doorSashProfileSystem) ?? frameProfileSystem.doorSashProfileCode ?? frameProfileSystem.sashProfileCode,
+    getProfileStockCode(doorSashProfileSystem),
   );
-  assignOptionalProfileCode(selection, 'productionMullionProfileCode', getProfileStockCode(mullionProfileSystem) ?? frameProfileSystem.mullionProfileCode);
+  assignOptionalProfileCode(selection, 'productionMullionProfileCode', getProfileStockCode(mullionProfileSystem));
   assignOptionalProfileCode(selection, 'productionTransomProfileCode', frameProfileSystem.transomProfileCode);
   assignOptionalProfileCode(selection, 'productionGlazingBeadProfileCode', frameProfileSystem.glazingBeadProfileCode);
   assignOptionalProfileCode(selection, 'productionGasketCode', frameProfileSystem.gasketCode);
   assignOptionalProfileCode(selection, 'productionHardwareSetCode', frameProfileSystem.hardwareSetCode);
 
   return selection;
-}
-
-function findDefaultProfileSystem(
-  profileSystems: ProductionProfileSystem[],
-  profileType: NonNullable<ProductionProfileSystem['profileType']>,
-): ProductionProfileSystem | null {
-  return (
-    profileSystems.find((profileSystem) => (profileSystem.profileType ?? 'CASE') === profileType) ??
-    profileSystems[0] ??
-    null
-  );
-}
-
-function findDefaultRelatedProfileSystem(
-  profileSystems: ProductionProfileSystem[],
-  frameProfileSystem: ProductionProfileSystem,
-  profileType: NonNullable<ProductionProfileSystem['profileType']>,
-): ProductionProfileSystem | null {
-  const compatible = frameProfileSystem.companyCompatibilities?.find(
-    (compatibility) => compatibility.status === 'ACTIVE' && compatibility.compatibilityType === profileType,
-  );
-  return (
-    (compatible ? profileSystems.find((profileSystem) => profileSystem.id === compatible.targetProfileId) : null) ??
-    profileSystems.find((profileSystem) => profileSystem.profileType === profileType) ??
-    null
-  );
 }
 
 function getProfileStockCode(profileSystem: ProductionProfileSystem | null | undefined): string | undefined {

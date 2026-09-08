@@ -12,7 +12,6 @@ import {
   createCustomerRepository,
   createDesignRepository,
   createJobRepository,
-  createPaymentRepository,
   createQuoteRepository,
   createStockRepository,
 } from '../../../database/repositories/createRepositories';
@@ -27,16 +26,13 @@ import {
 import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDesignStockNeeds';
 import { StockItem } from '../../../domain/inventory/entities/StockItem';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
-import { PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
 import { ProductionOrder } from '../../../domain/production-orders/entities/ProductionOrder';
-import { Quote } from '../../../domain/quotes/entities/Quote';
 import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebase/fullSyncService';
 import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
 import { listProductionOrdersForCompany } from '../../../services/firebase/productionOrderCloudService';
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
-import { shareJobProductionPdf } from '../../quotes/services/pdfService';
 import { navigateBackOrReplace } from '../../../navigation/safeNavigation';
 import { useCurrentUserAccess } from '../../access/useCurrentUserAccess';
 
@@ -47,8 +43,6 @@ type WorkshopJobGroup = {
   title: string;
   job: JobProject | null;
   customer: Customer | null;
-  quote: Quote | null;
-  paymentPlan: PaymentPlan | null;
   productionOrderCount: number;
   designs: DesignProject[];
 };
@@ -68,8 +62,6 @@ export function WorkshopScreen() {
   const [designs, setDesigns] = useState<DesignProject[]>([]);
   const [jobs, setJobs] = useState<JobProject[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [quotes, setQuotes] = useState<Quote[]>([]);
-  const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>([]);
   const [productionOrders, setProductionOrders] = useState<ProductionOrder[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [rates, setRates] = useState<PriceEstimateRates | null>(null);
@@ -87,17 +79,12 @@ export function WorkshopScreen() {
       const designRepository = await createDesignRepository();
       const jobRepository = await createJobRepository();
       const quoteRepository = await createQuoteRepository();
-      const paymentRepository = await createPaymentRepository();
       const customerRepository = await createCustomerRepository();
       const stockRepository = await createStockRepository();
-      const [loadedDesigns, loadedJobs, loadedQuotes, loadedPaymentPlans, loadedCustomers, loadedStockItems, loadedRates] = await Promise.all([
+      const [loadedDesigns, loadedJobs, loadedQuotes, loadedCustomers, loadedStockItems, loadedRates] = await Promise.all([
         designRepository.list({ limit: 500 }),
         jobRepository.list({ limit: 500 }),
         quoteRepository.list({ limit: 500 }),
-        paymentRepository.listPlans({ limit: 500 }).catch((paymentLoadError) => {
-          logger.info('Workshop payment plans could not be loaded.', { error: paymentLoadError });
-          return [] as PaymentPlan[];
-        }),
         customerRepository.list({ limit: 500 }),
         stockRepository.list({ includeInactive: false, limit: 500 }),
         getPricingSettings(),
@@ -134,8 +121,6 @@ export function WorkshopScreen() {
       setDesigns(syncedDesigns.filter((design) => workshopStatuses.includes(design.jobStatus)));
       setJobs(loadedJobs);
       setCustomers(loadedCustomers);
-      setQuotes(loadedQuotes);
-      setPaymentPlans(loadedPaymentPlans);
       setProductionOrders(loadedProductionOrders);
       setStockItems(loadedStockItems);
       setRates(loadedRates);
@@ -173,8 +158,8 @@ export function WorkshopScreen() {
     [filteredDesigns, statusFilter],
   );
   const jobGroups = useMemo(
-    () => buildWorkshopJobGroups(statusFilteredDesigns, jobs, customers, quotes, paymentPlans, productionOrders),
-    [customers, statusFilteredDesigns, jobs, paymentPlans, productionOrders, quotes],
+    () => buildWorkshopJobGroups(statusFilteredDesigns, jobs, customers, productionOrders),
+    [customers, statusFilteredDesigns, jobs, productionOrders],
   );
   const showPrices = !access.isLoading && access.has('VIEW_PRICES');
 
@@ -222,30 +207,22 @@ export function WorkshopScreen() {
     }
   }
 
-  async function shareJobProductionForm(group: WorkshopJobGroup) {
-    if (!rates || group.designs.length === 0) {
+  function openJobProductionPreview(group: WorkshopJobGroup) {
+    const firstDesign = group.designs[0];
+    if (!firstDesign) {
       setError('Toplu imalat PDF icin bu ise bagli tasarim olmali.');
       return;
     }
 
-    setUpdatingId(group.id);
     setError(null);
-    try {
-      await shareJobProductionPdf({
-        jobName: group.title,
-        customerName: group.customer?.fullName ?? '',
-        customerPhone: group.customer?.phone ?? '',
-        designs: group.designs,
-        rates,
-        stockItems,
-        showPrices,
-      });
-    } catch (pdfError) {
-      logger.error('Workshop job production PDF share failed', pdfError);
-      setError('Toplu imalat PDF paylasilamadi.');
-    } finally {
-      setUpdatingId(null);
-    }
+    router.push(routes.designPdfPreview(
+      firstDesign.id,
+      'production',
+      group.customer?.fullName ?? '',
+      group.customer?.phone ?? '',
+      '',
+      { jobId: group.job?.id ?? firstDesign.jobId },
+    ));
   }
 
   if (isLoading) {
@@ -321,7 +298,7 @@ export function WorkshopScreen() {
                 router.push(routes.designEditor(firstDesign.id));
               }
             }}
-            onShareJobPdf={() => void shareJobProductionForm(item)}
+            onShareJobPdf={() => openJobProductionPreview(item)}
             onAdvanceGroup={(status) => void updateGroupStatus(item, status)}
           />
         )}
@@ -407,7 +384,6 @@ function WorkshopJobCard({
     : 0;
   const statusSummary = buildGroupStatusSummary(group.designs);
   const stageStatus = getGroupStageStatus(group.designs);
-  const paymentStatus = getPaymentStatusLabel(group.paymentPlan, group.quote);
   const nextStatus = getGroupNextStatus(group.designs);
   const firstDesign = group.designs[0] ?? null;
   const needsProductionOrder = Boolean(group.job && group.productionOrderCount === 0);
@@ -421,8 +397,8 @@ function WorkshopJobCard({
             {group.customer?.fullName ?? 'Musterisiz'} - {group.designs.length} tasarim - {totalQuantity} adet
           </Text>
         </View>
-        <View style={[styles.badge, styles.paymentBadge]}>
-          <Text style={styles.paymentBadgeText}>{paymentStatus}</Text>
+        <View style={[styles.badge, getStageBadgeStyle(stageStatus)]}>
+          <Text style={styles.badgeText}>{jobStatusLabels[stageStatus]}</Text>
         </View>
       </View>
       {needsProductionOrder ? (
@@ -444,7 +420,7 @@ function WorkshopJobCard({
       {showPrices ? <Info label="Toplam ücret" value={formatCurrency(totalPrice)} /> : null}
       <View style={styles.actions}>
         <AppButton
-          label={group.job ? 'Detay' : 'Tasarim'}
+          label={group.job ? 'Stok/Detay' : 'Tasarim'}
           variant="secondary"
           size="medium"
           disabled={!group.job && !firstDesign}
@@ -452,7 +428,7 @@ function WorkshopJobCard({
           style={styles.actionButton}
         />
         <AppButton
-          label="PDF"
+          label="Imalat"
           size="medium"
           disabled={updatingId === group.id}
           loading={updatingId === group.id}
@@ -467,6 +443,16 @@ function WorkshopJobCard({
           onPress={() => (nextStatus.status ? onAdvanceGroup(nextStatus.status) : undefined)}
           style={styles.actionButton}
         />
+        {nextStatus.status && nextStatus.status !== 'done' ? (
+          <AppButton
+            label="Direkt Bitir"
+            size="medium"
+            variant="secondary"
+            disabled={updatingId === group.id}
+            onPress={() => onAdvanceGroup('done')}
+            style={styles.actionButton}
+          />
+        ) : null}
       </View>
     </AppCard>
   );
@@ -577,13 +563,10 @@ function buildWorkshopJobGroups(
   designs: DesignProject[],
   jobs: JobProject[],
   customers: Customer[],
-  quotes: Quote[],
-  paymentPlans: PaymentPlan[],
   productionOrders: ProductionOrder[],
 ): WorkshopJobGroup[] {
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const customerById = new Map(customers.map((customer) => [customer.id, customer]));
-  const paymentPlanByQuoteId = new Map(paymentPlans.map((paymentPlan) => [paymentPlan.quoteId, paymentPlan]));
   const productionOrderCountByJobId = productionOrders.reduce((counts, order) => {
     counts.set(order.jobId, (counts.get(order.jobId) ?? 0) + 1);
     return counts;
@@ -593,17 +576,11 @@ function buildWorkshopJobGroups(
   designs.forEach((design) => {
     const job = design.jobId ? jobById.get(design.jobId) ?? null : null;
     const customer = job?.customerId ? customerById.get(job.customerId) ?? null : null;
-    const quote = findQuoteForWorkshopGroup(quotes, job?.id ?? null, design.id);
-    const paymentPlan = quote ? paymentPlanByQuoteId.get(quote.id) ?? null : null;
     const groupId = job?.id ?? `single:${design.id}`;
     const existing = groups.get(groupId);
 
     if (existing) {
       existing.designs.push(design);
-      if (!existing.quote && quote) {
-        existing.quote = quote;
-        existing.paymentPlan = paymentPlan;
-      }
       existing.productionOrderCount = Math.max(existing.productionOrderCount, job ? productionOrderCountByJobId.get(job.id) ?? 0 : 0);
       return;
     }
@@ -613,8 +590,6 @@ function buildWorkshopJobGroups(
       title: job?.name ?? design.jobName ?? design.name,
       job,
       customer,
-      quote,
-      paymentPlan,
       productionOrderCount: job ? productionOrderCountByJobId.get(job.id) ?? 0 : 0,
       designs: [design],
     });
@@ -657,37 +632,6 @@ function matchesWorkshopStatusFilter(design: DesignProject, filter: WorkshopStat
   }
 
   return design.jobStatus === filter;
-}
-
-function findQuoteForWorkshopGroup(quotes: Quote[], jobId: string | null, designId: string): Quote | null {
-  return (
-    quotes.find(
-      (quote) =>
-        (jobId ? quote.jobId === jobId : false) ||
-        quote.designId === designId ||
-        quote.items.some((item) => item.designId === designId),
-    ) ?? null
-  );
-}
-
-function getPaymentStatusLabel(paymentPlan: PaymentPlan | null, quote: Quote | null): string {
-  if (!quote) {
-    return 'Teklif yok';
-  }
-
-  if (!paymentPlan) {
-    return 'Plan yok';
-  }
-
-  if (paymentPlan.remainingAmount <= 0) {
-    return 'Ödendi';
-  }
-
-  if (paymentPlan.paidNowAmount > 0) {
-    return 'Kısmi ödendi';
-  }
-
-  return 'Planlandı';
 }
 
 function buildGroupStatusSummary(designs: DesignProject[]): string {
@@ -743,6 +687,19 @@ function getGroupNextStatus(designs: DesignProject[]): { label: string; status: 
   }
 
   return { label: 'Kesime Al', status: 'production' };
+}
+
+function getStageBadgeStyle(status: JobStatus) {
+  switch (status) {
+    case 'production':
+      return styles.badgeProduction;
+    case 'installation':
+      return styles.badgeInstallation;
+    case 'done':
+      return styles.badgeDone;
+    default:
+      return styles.badgeApproved;
+  }
 }
 
 function WorkshopStageRow({ status }: { status: JobStatus }) {
@@ -941,18 +898,6 @@ const styles = StyleSheet.create({
     color: colors.surface,
     fontWeight: '700',
   },
-  paymentBadge: {
-    backgroundColor: colors.background,
-    borderColor: colors.border,
-    borderWidth: 1,
-    maxWidth: 128,
-  },
-  paymentBadgeText: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
   warningBox: {
     backgroundColor: '#FFF8E8',
     borderColor: colors.warning,
@@ -1042,10 +987,12 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
   },
   actionButton: {
     flex: 1,
+    minWidth: 112,
     minHeight: controlSizes.medium,
   },
   error: {
