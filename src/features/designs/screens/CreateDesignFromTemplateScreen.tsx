@@ -83,6 +83,7 @@ export function CreateDesignFromTemplateScreen() {
   const [selectedProfileSystemId, setSelectedProfileSystemId] = useState<string | null>(null);
   const [selectedSashProfileSystemId, setSelectedSashProfileSystemId] = useState<string | null>(null);
   const [selectedDoorSashProfileSystemId, setSelectedDoorSashProfileSystemId] = useState<string | null>(null);
+  const [selectedMullionProfileSystemId, setSelectedMullionProfileSystemId] = useState<string | null>(null);
   const [selectedRollerShutterColorId, setSelectedRollerShutterColorId] = useState('white');
   const [selectedRollerShutterQualityId, setSelectedRollerShutterQualityId] = useState('standard');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -152,6 +153,11 @@ export function CreateDesignFromTemplateScreen() {
         setSelectedDoorSashProfileSystemId(
           defaultFrameProfileSystem
             ? findDefaultRelatedProfileSystem(selectableProfileSystems, defaultFrameProfileSystem, 'DOOR_SASH')?.id ?? null
+            : null,
+        );
+        setSelectedMullionProfileSystemId(
+          defaultFrameProfileSystem
+            ? findDefaultRelatedProfileSystem(selectableProfileSystems, defaultFrameProfileSystem, 'MULLION')?.id ?? null
             : null,
         );
         setLinkedJobName(linkedJob?.name ?? null);
@@ -230,6 +236,9 @@ export function CreateDesignFromTemplateScreen() {
       const selectedDoorSashProfileSystem = shutterOnly
         ? null
         : profileSystems.find((profileSystem) => profileSystem.id === selectedDoorSashProfileSystemId) ?? null;
+      const selectedMullionProfileSystem = shutterOnly
+        ? null
+        : profileSystems.find((profileSystem) => profileSystem.id === selectedMullionProfileSystemId) ?? null;
       const project = await service.createDesign({
         templateId: template.id,
         ...parsed.data,
@@ -237,6 +246,7 @@ export function CreateDesignFromTemplateScreen() {
           frameProfileSystem: selectedProfileSystem,
           sashProfileSystem: selectedSashProfileSystem,
           doorSashProfileSystem: selectedDoorSashProfileSystem,
+          mullionProfileSystem: selectedMullionProfileSystem,
         }),
         rootShapeOverride,
         rollerShutterColorId: shutterOnly ? selectedRollerShutterColorId : null,
@@ -264,6 +274,11 @@ export function CreateDesignFromTemplateScreen() {
     setSelectedDoorSashProfileSystemId(
       frameProfileSystem
         ? findDefaultRelatedProfileSystem(profileSystems, frameProfileSystem, 'DOOR_SASH')?.id ?? null
+        : null,
+    );
+    setSelectedMullionProfileSystemId(
+      frameProfileSystem
+        ? findDefaultRelatedProfileSystem(profileSystems, frameProfileSystem, 'MULLION')?.id ?? null
         : null,
     );
   }
@@ -394,9 +409,11 @@ export function CreateDesignFromTemplateScreen() {
               selectedProfileSystemId={selectedProfileSystemId}
               selectedSashProfileSystemId={selectedSashProfileSystemId}
               selectedDoorSashProfileSystemId={selectedDoorSashProfileSystemId}
+              selectedMullionProfileSystemId={selectedMullionProfileSystemId}
               onSelectFrameProfileSystem={handleSelectFrameProfileSystem}
               onSelectSashProfileSystem={setSelectedSashProfileSystemId}
               onSelectDoorSashProfileSystem={setSelectedDoorSashProfileSystemId}
+              onSelectMullionProfileSystem={setSelectedMullionProfileSystemId}
             />
           ) : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -508,17 +525,21 @@ function ProfileSystemSelector({
   selectedProfileSystemId,
   selectedSashProfileSystemId,
   selectedDoorSashProfileSystemId,
+  selectedMullionProfileSystemId,
   onSelectFrameProfileSystem,
   onSelectSashProfileSystem,
   onSelectDoorSashProfileSystem,
+  onSelectMullionProfileSystem,
 }: {
   profileSystems: ProductionProfileSystem[];
   selectedProfileSystemId: string | null;
   selectedSashProfileSystemId: string | null;
   selectedDoorSashProfileSystemId: string | null;
+  selectedMullionProfileSystemId: string | null;
   onSelectFrameProfileSystem: (profileSystemId: string | null) => void;
   onSelectSashProfileSystem: (profileSystemId: string | null) => void;
   onSelectDoorSashProfileSystem: (profileSystemId: string | null) => void;
+  onSelectMullionProfileSystem: (profileSystemId: string | null) => void;
 }) {
   if (profileSystems.length === 0) {
     return (
@@ -539,6 +560,7 @@ function ProfileSystemSelector({
           onSelectFrameProfileSystem(null);
           onSelectSashProfileSystem(null);
           onSelectDoorSashProfileSystem(null);
+          onSelectMullionProfileSystem(null);
         }}>
           <Text style={styles.clearSelection}>Secme</Text>
         </Pressable>
@@ -549,6 +571,14 @@ function ProfileSystemSelector({
         options={profileSystems.filter((profileSystem) => (profileSystem.profileType ?? 'CASE') === 'CASE')}
         selectedProfileSystemId={selectedProfileSystemId}
         onSelectProfileSystem={onSelectFrameProfileSystem}
+      />
+      <ProfileSelectionGroup
+        title="Orta kayit / T kayit profili"
+        caption="Dikey bolme, yatay kayit ve T kayit kesimleri icin kullanilir."
+        options={profileSystems.filter((profileSystem) => profileSystem.profileType === 'MULLION')}
+        selectedProfileSystemId={selectedMullionProfileSystemId}
+        onSelectProfileSystem={onSelectMullionProfileSystem}
+        optional
       />
       <ProfileSelectionGroup
         title="Kanat profili"
@@ -646,10 +676,12 @@ function toDesignProfileSystemSelection({
   frameProfileSystem,
   sashProfileSystem,
   doorSashProfileSystem,
+  mullionProfileSystem,
 }: {
   frameProfileSystem: ProductionProfileSystem | null;
   sashProfileSystem: ProductionProfileSystem | null;
   doorSashProfileSystem: ProductionProfileSystem | null;
+  mullionProfileSystem: ProductionProfileSystem | null;
 }): ProfileSystemSelection | null {
   if (!frameProfileSystem) {
     return null;
@@ -681,7 +713,7 @@ function toDesignProfileSystemSelection({
     'productionDoorSashProfileCode',
     getProfileStockCode(doorSashProfileSystem) ?? frameProfileSystem.doorSashProfileCode ?? frameProfileSystem.sashProfileCode,
   );
-  assignOptionalProfileCode(selection, 'productionMullionProfileCode', frameProfileSystem.mullionProfileCode);
+  assignOptionalProfileCode(selection, 'productionMullionProfileCode', getProfileStockCode(mullionProfileSystem) ?? frameProfileSystem.mullionProfileCode);
   assignOptionalProfileCode(selection, 'productionTransomProfileCode', frameProfileSystem.transomProfileCode);
   assignOptionalProfileCode(selection, 'productionGlazingBeadProfileCode', frameProfileSystem.glazingBeadProfileCode);
   assignOptionalProfileCode(selection, 'productionGasketCode', frameProfileSystem.gasketCode);

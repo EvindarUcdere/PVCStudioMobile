@@ -68,6 +68,7 @@ export function QuotePreviewScreen() {
   const [paidNowAmount, setPaidNowAmount] = useState('');
   const [installmentCount, setInstallmentCount] = useState('0');
   const [firstDueDate, setFirstDueDate] = useState(getLocalDateString());
+  const [isEditingPaymentPlan, setIsEditingPaymentPlan] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -141,6 +142,7 @@ export function QuotePreviewScreen() {
             setQuoteTotal(existingQuoteMatchesDesign ? existingQuote.total : currentQuoteTotal);
             const plan = await paymentRepository.getPlanByQuoteId(existingQuote.id);
             setPaymentPlan(plan);
+            setIsEditingPaymentPlan(false);
             if (plan) {
               setPaidNowAmount(String(plan.paidNowAmount));
               setInstallmentCount(String(plan.installmentCount));
@@ -308,12 +310,6 @@ export function QuotePreviewScreen() {
     const count = Number(installmentCount.trim());
     const displayedTotal = Math.round(getCurrentQuoteTotal(estimate, quoteTotal, jobDesigns, jobEstimates));
 
-    if (isFullyPaid) {
-      setSaveMessage('Bu teklif icin odeme zaten tamamlanmis.');
-      setError(null);
-      return;
-    }
-
     if (
       paidNow < 0 ||
       paidNow > displayedTotal ||
@@ -391,6 +387,7 @@ export function QuotePreviewScreen() {
           logger.error('Paid quote approval after cash payment failed', approvalError);
         }
         setPaymentPlan(savedPlan);
+        setIsEditingPaymentPlan(false);
         setPaymentInstallments([]);
         setSaveMessage(
           approvalFailed
@@ -446,6 +443,7 @@ export function QuotePreviewScreen() {
         logger.error('Paid quote approval after payment plan save failed', approvalError);
       }
       setPaymentPlan(savedPlan);
+      setIsEditingPaymentPlan(false);
       setPaymentInstallments(await paymentRepository.listInstallmentsByPlan(savedPlan.id));
       setSaveMessage(
         approvalFailed
@@ -604,6 +602,7 @@ export function QuotePreviewScreen() {
   const isJobQuote = jobDesigns.length > 1;
   const displayedQuoteItems = quoteItems.length > 0 ? quoteItems : getCurrentQuoteItems(design, estimate, jobDesigns, jobEstimates);
   const displayedTotal = quoteTotal ?? (sumQuoteItems(displayedQuoteItems) || estimate.total);
+  const paymentInputsLocked = Boolean(paymentPlan && isFullyPaid && !isEditingPaymentPlan);
 
   return (
     <AppScreen>
@@ -735,7 +734,7 @@ export function QuotePreviewScreen() {
             placeholder="Simdi alinacak"
             placeholderTextColor={colors.textSecondary}
             style={[styles.input, styles.actionButton, styles.compactInput]}
-            editable={!isFullyPaid}
+            editable={!paymentInputsLocked}
             value={paidNowAmount}
           />
           <TextInput
@@ -745,7 +744,7 @@ export function QuotePreviewScreen() {
             placeholder="Taksit (0 pesin)"
             placeholderTextColor={colors.textSecondary}
             style={[styles.input, styles.actionButton, styles.compactInput]}
-            editable={!isFullyPaid}
+            editable={!paymentInputsLocked}
             value={installmentCount}
           />
         </View>
@@ -758,15 +757,23 @@ export function QuotePreviewScreen() {
           placeholder="YYYY-AA-GG"
           placeholderTextColor={colors.textSecondary}
           style={[styles.input, styles.compactInput]}
-          editable={!isFullyPaid}
+          editable={!paymentInputsLocked}
           value={firstDueDate}
         />
         <AppButton
-          label={isFullyPaid ? 'Odeme tamamlandi' : 'Odemeyi Kaydet'}
+          label={paymentInputsLocked ? 'Odeme Planini Duzenle' : paymentPlan ? 'Odeme Planini Guncelle' : 'Odemeyi Kaydet'}
           size="medium"
           loading={isSaving}
-          disabled={isSaving || isFullyPaid}
-          onPress={() => void savePaymentPlan()}
+          disabled={isSaving}
+          onPress={() => {
+            if (paymentInputsLocked) {
+              setIsEditingPaymentPlan(true);
+              setSaveMessage('Odeme plani duzenlemeye acildi.');
+              setError(null);
+              return;
+            }
+            void savePaymentPlan();
+          }}
         />
         {paymentPlan ? (
           <View style={styles.installments}>

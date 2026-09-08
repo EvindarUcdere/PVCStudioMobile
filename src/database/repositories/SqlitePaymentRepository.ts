@@ -50,6 +50,9 @@ export class SqlitePaymentRepository implements PaymentRepository {
     const createdAt = existing?.createdAt ?? now;
     const remainingAmount = Math.max(0, input.totalAmount - input.paidNowAmount);
 
+    const oldInstallments = existing ? await this.listInstallmentsByPlan(id) : [];
+    const oldInstallmentBySequence = new Map(oldInstallments.map((installment) => [installment.sequence, installment]));
+
     await this.database.execAsync('BEGIN TRANSACTION;');
     try {
       await this.database.runAsync(
@@ -84,7 +87,7 @@ export class SqlitePaymentRepository implements PaymentRepository {
         remainingAmount,
         installmentCount: input.installmentCount,
         firstDueDate: input.firstDueDate,
-      });
+      }).map((installment) => preserveInstallmentPayment(installment, oldInstallmentBySequence.get(installment.sequence)));
 
       for (const installment of installments) {
         await this.database.runAsync(
@@ -318,5 +321,20 @@ function toInstallment(row: PaymentInstallmentRow): PaymentInstallment {
     paidAt: row.paid_at,
     status: row.status,
     customerName: row.customer_name,
+  };
+}
+
+function preserveInstallmentPayment(
+  next: PaymentInstallment,
+  previous: PaymentInstallment | undefined,
+): PaymentInstallment {
+  if (!previous || previous.status !== 'paid' || previous.amount !== next.amount) {
+    return next;
+  }
+
+  return {
+    ...next,
+    paidAt: previous.paidAt,
+    status: 'paid',
   };
 }

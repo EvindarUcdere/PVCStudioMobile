@@ -28,8 +28,11 @@ import { calculateDesignStockNeeds } from '../../../domain/inventory/calculateDe
 import { StockItem } from '../../../domain/inventory/entities/StockItem';
 import { JobProject } from '../../../domain/jobs/entities/JobProject';
 import { PaymentPlan } from '../../../domain/payments/entities/PaymentPlan';
+import { ProductionOrder } from '../../../domain/production-orders/entities/ProductionOrder';
 import { Quote } from '../../../domain/quotes/entities/Quote';
 import { backupDesignToCloud, backupJobToCloud } from '../../../services/firebase/fullSyncService';
+import { getActiveCompanyId } from '../../../services/firebase/companyWorkspaceService';
+import { listProductionOrdersForCompany } from '../../../services/firebase/productionOrderCloudService';
 import { recordActivity } from '../../../services/activityLogService';
 import { logger } from '../../../services/logger';
 import { controlSizes, colors, radius, spacing, typography } from '../../../theme';
@@ -46,6 +49,7 @@ type WorkshopJobGroup = {
   customer: Customer | null;
   quote: Quote | null;
   paymentPlan: PaymentPlan | null;
+  productionOrderCount: number;
   designs: DesignProject[];
 };
 
@@ -66,6 +70,7 @@ export function WorkshopScreen() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>([]);
+  const [productionOrders, setProductionOrders] = useState<ProductionOrder[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [rates, setRates] = useState<PriceEstimateRates | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -97,6 +102,8 @@ export function WorkshopScreen() {
         stockRepository.list({ includeInactive: false, limit: 500 }),
         getPricingSettings(),
       ]);
+      const companyId = await getActiveCompanyId();
+      const loadedProductionOrders = companyId ? await listProductionOrdersForCompany(companyId) : [];
       const acceptedQuoteDesignIds = new Set(
         loadedQuotes
           .filter((quote) => quote.status === 'accepted')
@@ -129,6 +136,7 @@ export function WorkshopScreen() {
       setCustomers(loadedCustomers);
       setQuotes(loadedQuotes);
       setPaymentPlans(loadedPaymentPlans);
+      setProductionOrders(loadedProductionOrders);
       setStockItems(loadedStockItems);
       setRates(loadedRates);
     } catch (loadError) {
@@ -165,8 +173,8 @@ export function WorkshopScreen() {
     [filteredDesigns, statusFilter],
   );
   const jobGroups = useMemo(
-    () => buildWorkshopJobGroups(statusFilteredDesigns, jobs, customers, quotes, paymentPlans),
-    [customers, statusFilteredDesigns, jobs, paymentPlans, quotes],
+    () => buildWorkshopJobGroups(statusFilteredDesigns, jobs, customers, quotes, paymentPlans, productionOrders),
+    [customers, statusFilteredDesigns, jobs, paymentPlans, productionOrders, quotes],
   );
   const showPrices = !access.isLoading && access.has('VIEW_PRICES');
 
@@ -402,6 +410,7 @@ function WorkshopJobCard({
   const paymentStatus = getPaymentStatusLabel(group.paymentPlan, group.quote);
   const nextStatus = getGroupNextStatus(group.designs);
   const firstDesign = group.designs[0] ?? null;
+  const needsProductionOrder = Boolean(group.job && group.productionOrderCount === 0);
 
   return (
     <AppCard style={styles.jobGroupCard} onPress={onOpenJob}>
@@ -416,6 +425,12 @@ function WorkshopJobCard({
           <Text style={styles.paymentBadgeText}>{paymentStatus}</Text>
         </View>
       </View>
+      {needsProductionOrder ? (
+        <View style={styles.warningBox}>
+          <Text style={styles.warningTitle}>Uretim emri yok</Text>
+          <Text style={styles.warningText}>Bu is atolyede gorunuyor ama kesim PDF/recete icin uretim emri henuz olusturulmamis.</Text>
+        </View>
+      ) : null}
       <Text style={styles.caption}>{statusSummary}</Text>
       <WorkshopStageRow status={stageStatus} />
       <Text numberOfLines={2} style={styles.designNames}>
@@ -564,10 +579,15 @@ function buildWorkshopJobGroups(
   customers: Customer[],
   quotes: Quote[],
   paymentPlans: PaymentPlan[],
+  productionOrders: ProductionOrder[],
 ): WorkshopJobGroup[] {
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const customerById = new Map(customers.map((customer) => [customer.id, customer]));
   const paymentPlanByQuoteId = new Map(paymentPlans.map((paymentPlan) => [paymentPlan.quoteId, paymentPlan]));
+  const productionOrderCountByJobId = productionOrders.reduce((counts, order) => {
+    counts.set(order.jobId, (counts.get(order.jobId) ?? 0) + 1);
+    return counts;
+  }, new Map<string, number>());
   const groups = new Map<string, WorkshopJobGroup>();
 
   designs.forEach((design) => {
@@ -584,6 +604,7 @@ function buildWorkshopJobGroups(
         existing.quote = quote;
         existing.paymentPlan = paymentPlan;
       }
+      existing.productionOrderCount = Math.max(existing.productionOrderCount, job ? productionOrderCountByJobId.get(job.id) ?? 0 : 0);
       return;
     }
 
@@ -594,12 +615,39 @@ function buildWorkshopJobGroups(
       customer,
       quote,
       paymentPlan,
+      productionOrderCount: job ? productionOrderCountByJobId.get(job.id) ?? 0 : 0,
       designs: [design],
     });
   });
 
   return Array.from(groups.values()).sort(
-    (first, second) => second.designs.length - first.designs.length,
+    (first, second) =>
+      getWorkshopGroupPriority(second) - getWorkshopGroupPriority(first) ||
+      getWorkshopGroupUpdatedAt(second).localeCompare(getWorkshopGroupUpdatedAt(first)) ||
+      second.designs.length - first.designs.length,
+  );
+}
+
+function getWorkshopGroupPriority(group: WorkshopJobGroup): number {
+  if (group.designs.some((design) => design.jobStatus === 'production')) {
+    return 4;
+  }
+  if (group.designs.some((design) => design.jobStatus === 'installation')) {
+    return 3;
+  }
+  if (group.productionOrderCount === 0) {
+    return 2;
+  }
+  if (group.designs.some((design) => design.jobStatus === 'approved')) {
+    return 1;
+  }
+  return 0;
+}
+
+function getWorkshopGroupUpdatedAt(group: WorkshopJobGroup): string {
+  return group.designs.reduce(
+    (latest, design) => (design.updatedAt > latest ? design.updatedAt : latest),
+    group.job?.updatedAt ?? '',
   );
 }
 
@@ -904,6 +952,23 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '800',
     textAlign: 'center',
+  },
+  warningBox: {
+    backgroundColor: '#FFF8E8',
+    borderColor: colors.warning,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
+  warningTitle: {
+    ...typography.caption,
+    color: colors.warning,
+    fontWeight: '800',
+  },
+  warningText: {
+    ...typography.caption,
+    color: colors.textPrimary,
   },
   stageRow: {
     backgroundColor: colors.background,

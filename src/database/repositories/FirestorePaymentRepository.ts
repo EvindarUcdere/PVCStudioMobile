@@ -95,6 +95,8 @@ export class FirestorePaymentRepository implements PaymentRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     });
+    const oldInstallments = await this.listInstallmentsByPlan(id);
+    const oldInstallmentBySequence = new Map(oldInstallments.map((installment) => [installment.sequence, installment]));
     const installments = buildInstallments({
       planId: id,
       quoteId: input.quoteId,
@@ -103,10 +105,11 @@ export class FirestorePaymentRepository implements PaymentRepository {
       remainingAmount,
       installmentCount: input.installmentCount,
       firstDueDate: input.firstDueDate,
-    }).map((installment) => paymentInstallmentSchema.parse(installment));
+    }).map((installment) =>
+      paymentInstallmentSchema.parse(preserveInstallmentPayment(installment, oldInstallmentBySequence.get(installment.sequence))),
+    );
 
     const batch = writeBatch(services.firestore);
-    const oldInstallments = await this.listInstallmentsByPlan(id);
     oldInstallments.forEach((installment) => {
       batch.delete(
         doc(services.firestore, workspace.rootCollection, workspace.rootId, COMPANY_COLLECTIONS.paymentInstallments, installment.id),
@@ -357,4 +360,19 @@ function parseCloudPaymentInstallment(value: unknown): PaymentInstallment | null
 function normalizeOptionalText(value: string | null | undefined): string | null {
   const normalized = value?.trim();
   return normalized ? normalized : null;
+}
+
+function preserveInstallmentPayment(
+  next: PaymentInstallment,
+  previous: PaymentInstallment | undefined,
+): PaymentInstallment {
+  if (!previous || previous.status !== 'paid' || previous.amount !== next.amount) {
+    return next;
+  }
+
+  return {
+    ...next,
+    paidAt: previous.paidAt,
+    status: 'paid',
+  };
 }

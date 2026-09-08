@@ -54,6 +54,12 @@ type ProductionOrderCounter = {
 };
 
 export async function listProductionOrdersForJob(companyId: string, jobId: string): Promise<ProductionOrder[]> {
+  return (await listProductionOrdersForCompany(companyId))
+    .filter((order) => order.jobId === jobId)
+    .sort((first, second) => second.revisionNumber - first.revisionNumber || second.createdAt.localeCompare(first.createdAt));
+}
+
+export async function listProductionOrdersForCompany(companyId: string): Promise<ProductionOrder[]> {
   const services = getFirebaseServices();
   const workspace = await getCloudWorkspacePath();
   if (!services || !workspace || workspace.rootId !== companyId) {
@@ -67,7 +73,6 @@ export async function listProductionOrdersForJob(companyId: string, jobId: strin
     return snapshots.docs
       .map((snapshot) => parseProductionOrder(snapshot.data(), snapshot.id))
       .filter((order): order is ProductionOrder => order !== null)
-      .filter((order) => order.jobId === jobId)
       .sort((first, second) => second.revisionNumber - first.revisionNumber || second.createdAt.localeCompare(first.createdAt));
   } catch (error) {
     logger.error('Production order list failed', error);

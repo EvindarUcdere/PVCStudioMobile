@@ -483,6 +483,12 @@ export function DesignEditorScreen() {
                 </Text>
               </View>
               <View style={styles.profileInfoRow}>
+                <Text style={styles.profileInfoLabel}>Orta kayit</Text>
+                <Text numberOfLines={1} style={styles.profileInfoValue}>
+                  {profileInfo.mullion}
+                </Text>
+              </View>
+              <View style={styles.profileInfoRow}>
                 <Text style={styles.profileInfoLabel}>Kapi kanadi</Text>
                 <Text numberOfLines={1} style={styles.profileInfoValue}>
                   {profileInfo.doorSash}
@@ -1350,6 +1356,7 @@ function getEditorProfileInfo(design: NonNullable<ReturnType<typeof useDesignEdi
   const frameCode = profileSystem?.productionFrameProfileCode?.trim();
   const sashCode = profileSystem?.productionSashProfileCode?.trim();
   const doorSashCode = profileSystem?.productionDoorSashProfileCode?.trim();
+  const mullionCode = profileSystem?.productionMullionProfileCode?.trim();
 
   return {
     system,
@@ -1357,6 +1364,7 @@ function getEditorProfileInfo(design: NonNullable<ReturnType<typeof useDesignEdi
       ? `${frameCode} / ${summary.frameWidth} mm`
       : `Kasa ${summary.frameWidth} mm; kod secilmedi`,
     sash: sashCode ? `${sashCode}` : 'Kanat kodu secilmedi',
+    mullion: mullionCode ? `${mullionCode}` : 'Orta kayit kodu secilmedi',
     doorSash: doorSashCode ? `${doorSashCode}` : 'Kapi kanadi kodu secilmedi',
   };
 }
